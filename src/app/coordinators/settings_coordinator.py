@@ -33,6 +33,7 @@ class SettingsCoordinator(QObject):
     icon_picker_created = Signal(object)
     index_rebuilt = Signal(dict)
     world_availability_changed = Signal(bool, str)
+    world_context_changed = Signal()
     view_created = Signal(object)
 
     def __init__(
@@ -65,6 +66,7 @@ class SettingsCoordinator(QObject):
         self._reset_workspace = False
         self._after_apply: Callable[[], None] | None = None
         self.dictionary_transition: Callable[[], bool] | None = None
+        self.dictionary_release: Callable[[], None] | None = None
         self.dictionary_has_pending: Callable[[], bool] | None = None
         self._apply_errors: list[str] = []
         self._poll = QTimer(self)
@@ -90,8 +92,7 @@ class SettingsCoordinator(QObject):
             self.view.render_values(self.draft.values)
             self.operation_requested.emit("index-status")
         context = self._context()
-        self.view.world_name = context.get("name", "No world loaded")
-        self.view.scope.setItemText(1, f"This World — {self.view.world_name}")
+        self.view.set_world_name(context.get("name", "No world loaded"))
         self.view.navigate(setting_id, scope)
         self.view.show()
         self.view.raise_()
@@ -109,14 +110,19 @@ class SettingsCoordinator(QObject):
         """Request only snapshots for the active database and request generation."""
         context = self._context()
         database = context.get("database", "")
-        if not database:
-            self.relation_vocabulary_changed.emit({})
-            self._set_world_enabled(False, "No world is loaded.")
-            return
         if database != self._database:
             self.relation_vocabulary_changed.emit({})
             self._database = database
             self._token = str(uuid.uuid4())
+            self.world_context_changed.emit()
+            if self.view:
+                self.view.set_world_name(context.get("name", "No world loaded"))
+            if database:
+                self._set_world_enabled(False, "Loading this world's settings…")
+        if not database:
+            self.relation_vocabulary_changed.emit({})
+            self._set_world_enabled(False, "No world is loaded.")
+            return
         seed = (
             self.seed if context.get("created_at", 0) < self.seed["captured_at"] else {}
         )
@@ -178,8 +184,7 @@ class SettingsCoordinator(QObject):
             return
         context = self._context()
         self.world_data["assets_dir"] = context.get("assets_dir")
-        view.world_name = context.get("name", "World")
-        view.scope.setItemText(1, f"This World — {view.world_name}")
+        view.set_world_name(context.get("name", "World"))
         view.build_world_pages(self.world_data)
         self._attach_graph_form(view.lexicon)
         self._render_clean_world(self.draft.values)
@@ -209,7 +214,6 @@ class SettingsCoordinator(QObject):
     def _set_world_enabled(
         self, enabled: bool, message: str, *, allow_dictionary_inspection: bool = False
     ) -> None:
-        self.world_availability_changed.emit(enabled, message)
         if self.view is not None:
             for (scope, category), page in self.view.pages.items():
                 if scope == "world":
@@ -221,6 +225,7 @@ class SettingsCoordinator(QObject):
                     page.setToolTip(message)
             if message:
                 self.view.message.setText(message)
+        self.world_availability_changed.emit(enabled, message)
 
     def _capture(self) -> None:
         if self.view is None:
@@ -330,6 +335,8 @@ class SettingsCoordinator(QObject):
         """Validate the complete draft before any backend write."""
         if self._pending is not None or self.view is None:
             return
+        if close_after and not self._allow_dictionary_transition():
+            return
         self._capture()
         self.draft.merge(self.local.snapshot())
         self._resolve_conflicts()
@@ -343,6 +350,7 @@ class SettingsCoordinator(QObject):
         try:
             self._validate(changes)
         except ValueError as exc:
+            self._after_apply = None
             self.view.message.setText(str(exc))
             self.view.navigate(
                 "world.calendar" if "Calendar" in str(exc) else "world.ai"
@@ -359,6 +367,7 @@ class SettingsCoordinator(QObject):
             key: value for key, value in changes.items() if BY_ID[key].scope == "world"
         }
         if world and not self.world_data.get("writable"):
+            self._after_apply = None
             self.view.message.setText("World settings are not available for editing.")
             return
         local = {
@@ -438,6 +447,7 @@ class SettingsCoordinator(QObject):
             )
             if close_after:
                 self.view.hide()
+                self._release_dictionary()
         if self._after_apply is not None:
             callback, self._after_apply = self._after_apply, None
             callback()
@@ -446,27 +456,46 @@ class SettingsCoordinator(QObject):
         """Discard only unacknowledged settings edits, preserving authoring state."""
         if self._pending is not None or not self._allow_dictionary_transition():
             return
+        self._discard_settings()
+
+    def _discard_settings(self) -> None:
         self.draft.replace(self.draft.baseline)
         self._reset_workspace = False
         if self.view:
             self.view.hide()
+            self._release_dictionary()
             self.view.deleteLater()
             self.view = None
 
     def request_close(self) -> None:
         """Protect pending edits on window-manager close."""
-        self.request_transition(self.cancel)
+        self._request_transition(self._discard_settings, world_only=False)
 
     def request_transition(self, continuation: Callable[[], None]) -> None:
-        """Guard world selection/closing without blocking an asynchronous Apply."""
-        self._request_transition(continuation, world_only=False)
+        """Resolve Settings drafts before continuing application shutdown."""
+
+        def finish() -> None:
+            if self.view is not None:
+                self.view.hide()
+                self._release_dictionary()
+            continuation()
+
+        self._request_transition(finish, world_only=False)
 
     def request_world_transition(self, continuation: Callable[[], None]) -> None:
         """Protect world edits while retaining independent Kraken drafts."""
         self._request_transition(continuation, world_only=True)
 
     def _allow_dictionary_transition(self) -> bool:
-        return self.dictionary_transition is None or self.dictionary_transition()
+        if self.dictionary_transition is None or self.dictionary_transition():
+            return True
+        if self.view is not None:
+            self.view.reveal_dictionary()
+        return False
+
+    def _release_dictionary(self) -> None:
+        if self.dictionary_release is not None:
+            self.dictionary_release()
 
     def _request_transition(
         self, continuation: Callable[[], None], *, world_only: bool
@@ -507,7 +536,7 @@ class SettingsCoordinator(QObject):
                     self.view.ai._template_editor_dirty = False
                     self._render_clean_world(self.world_values)
             else:
-                self.cancel()
+                self._discard_settings()
             continuation()
 
     def reset(self, target: str) -> None:

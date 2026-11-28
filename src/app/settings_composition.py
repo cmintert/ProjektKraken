@@ -168,10 +168,18 @@ def _attach_relation_dictionary(
     )
 
     def bind(view: SettingsCenter) -> None:
-        view.relation_dictionary_requested.connect(lambda: controller.open(view))
+        view.relation_dictionary_created.connect(controller.bind)
+        view.relation_dictionary_selected.connect(controller.open)
+
+    def activate_available_dictionary(_writable: bool, _message: str) -> None:
+        if coordinator.view is not None and coordinator.view.isVisible():
+            coordinator.view.activate_dictionary()
 
     coordinator.view_created.connect(bind)
+    coordinator.world_context_changed.connect(controller.release)
+    coordinator.world_availability_changed.connect(activate_available_dictionary)
     coordinator.dictionary_transition = controller.allow_transition
+    coordinator.dictionary_release = controller.release
     coordinator.dictionary_has_pending = controller.has_pending_changes
 
 

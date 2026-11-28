@@ -197,8 +197,7 @@ Use the Relation Dictionary to give a relation type a forward label and a
 reverse label. A relation type has a stable key, such as `member_of`. All
 connections with that exact key in the current world use the saved wording.
 
-1. Open **Settings**, select **This World → Relation Dictionary**, and choose
-   **Open Relation Dictionary**.
+1. Open **Settings → This World → Relation Dictionary** to see the definitions.
 2. Select a saved definition, a used key, or a suggestion from **Kraken defaults**,
    then choose **Open definition**. Choose **Add definition** to enter a new key.
 3. Enter the labels and description. Expand **Advanced** if you want to write
@@ -207,6 +206,10 @@ connections with that exact key in the current world use the saved wording.
    this key and compare the before and after wording.
 5. Choose **Save definition**, then open a connection that uses the key to
    see the new wording. The save creates one Undo action.
+
+Use **Back to definitions** to return to the list. You can visit other Settings
+pages and return to the same draft. **Save definition** saves the reviewed
+definition independently of **Apply**, which saves Settings preferences.
 
 Saved definitions travel with the world in full-world packages and backups.
 

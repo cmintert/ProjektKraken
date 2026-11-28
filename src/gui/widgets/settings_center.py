@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, cast
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -29,6 +29,7 @@ from src.core.timeline_visibility import (
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.relation_dictionary import RelationDictionaryPane
 from src.gui.widgets.responsive_form import scrollable_form_page
 from src.gui.widgets.settings_forms import (
     AI_BINDINGS,
@@ -99,7 +100,8 @@ class SettingsCenter(QDialog):
     operation_requested = Signal(str)
     connection_requested = Signal(dict)
     graph_form_created = Signal(object)
-    relation_dictionary_requested = Signal()
+    relation_dictionary_created = Signal(object)
+    relation_dictionary_selected = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """Initialize detached settings state and explicit dependencies."""
@@ -112,6 +114,7 @@ class SettingsCenter(QDialog):
         self.pages: dict[tuple[str, str], QWidget] = {}
         self.world_name = "No world loaded"
         self.world_forms_ready = False
+        self.relation_dictionary: RelationDictionaryPane | None = None
         self.invalid_fields: dict[str, str] = {}
         self._build_shell()
         self._build_local_pages()
@@ -317,22 +320,32 @@ class SettingsCenter(QDialog):
         cast(QVBoxLayout, layout_of(advanced)).addStretch()
 
     def _build_dictionary_page(self) -> None:
-        page = self._simple_page("world", RELATION_DICTIONARY_CATEGORY)
-        layout = layout_of(page)
-        description = QLabel(
-            "Customize how connections read in this world. Review and save each "
-            "definition in the dictionary."
-        )
-        description.setWordWrap(True)
-        layout.addWidget(description)
-        self.relation_dictionary_button = declare_inspection(
-            WrappingPushButton("Open Relation Dictionary"),
+        pane = declare_inspection(
+            RelationDictionaryPane(self.stack),
             "settings.dictionary.open|settings.relation-dictionary|help-inspect-relation-dictionary-open",
         )
-        self.relation_dictionary_button.clicked.connect(
-            self.relation_dictionary_requested.emit
-        )
-        layout.addWidget(self.relation_dictionary_button)
+        self.relation_dictionary = pane
+        self.pages["world", RELATION_DICTIONARY_CATEGORY] = pane
+        self.stack.addWidget(pane)
+        self.relation_dictionary_created.emit(pane)
+
+    def activate_dictionary(self) -> None:
+        """Start loading only when the available dictionary is selected."""
+        pane = self.relation_dictionary
+        if pane is not None and self.stack.currentWidget() is pane and pane.isEnabled():
+            self.relation_dictionary_selected.emit(pane)
+
+    def reveal_dictionary(self) -> None:
+        """Return to the current dictionary step after a declined transition."""
+        pane = self.relation_dictionary
+        focused = pane.focusWidget() if pane is not None else None
+        self.navigate(scope="world")
+        self.select_category("world", RELATION_DICTIONARY_CATEGORY)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        if focused is not None and focused.isVisible() and focused.isEnabled():
+            focused.setFocus()
 
     def build_world_pages(self, snapshot: dict[str, Any]) -> None:
         """Replace world forms only for a new world/session, never on polling."""
@@ -516,6 +529,19 @@ class SettingsCenter(QDialog):
             tuple(item.data(Qt.ItemDataRole.UserRole)) if item else ("kraken", "", "")
         )
 
+    def set_world_name(self, name: str) -> None:
+        """Update both world labels, including on a dictionary already in view."""
+        self.world_name = name
+        self.scope.setItemText(1, f"This World — {name}")
+        self._update_scope_caption(self.selected_target()[0])
+
+    def _update_scope_caption(self, scope: str) -> None:
+        self.scope_caption.setText(
+            f"This World — {self.world_name}. These settings travel with the world."
+            if scope == "world"
+            else "Kraken — local preferences. Connections and credentials stay on this computer."
+        )
+
     def _refresh_navigation(self) -> None:
         previous = self.selected_target()
         self.navigation.clear()
@@ -569,17 +595,14 @@ class SettingsCenter(QDialog):
             return
         scope, category, key = current.data(Qt.ItemDataRole.UserRole)
         self.stack.setCurrentWidget(self.pages[(scope, category)])
-        self.scope_caption.setText(
-            f"This World — {self.world_name}. These settings travel with the world."
-            if scope == "world"
-            else "Kraken — local preferences. Connections and credentials stay on this computer."
-        )
+        self._update_scope_caption(scope)
         self.reset_setting.setEnabled(bool(key and BY_ID[key].resettable))
         self.reset_page.setEnabled(
             category not in {"Integrations", RELATION_DICTIONARY_CATEGORY}
         )
         if key in self.controls:
             self.controls[key].setFocus()
+        self.activate_dictionary()
 
     def _apply_theme(self, _theme: dict[str, Any] | None = None) -> None:
         self.setStyleSheet(StyleHelper.get_dialog_base_style())
@@ -592,7 +615,9 @@ class SettingsCenter(QDialog):
     def keyPressEvent(self, event: Any) -> None:  # noqa: N802
         """Escape protects the Center draft; focused child editors keep Enter."""
         if event.key() == Qt.Key.Key_Escape:
-            self.close_requested.emit()
+            pane = self.relation_dictionary
+            if pane is None or not pane.owns_focus() or not pane.go_back():
+                self.close_requested.emit()
             event.accept()
         else:
             QWidget.keyPressEvent(self, event)
@@ -610,3 +635,10 @@ class SettingsCenter(QDialog):
         )
         self.navigation.setMaximumWidth(16777215 if narrow else 290)
         self.navigation.setMaximumHeight(140 if narrow else 16777215)
+        if narrow:
+            QTimer.singleShot(0, self, self._reveal_current_category)
+
+    def _reveal_current_category(self) -> None:
+        current = self.navigation.currentItem()
+        if current is not None:
+            self.navigation.scrollToItem(current)

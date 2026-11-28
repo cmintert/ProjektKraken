@@ -7,7 +7,7 @@ community. The entries in your world give the relations their setting.
 ## Import into a world
 
 1. Extract this ZIP and open your destination world in Kraken.
-2. Go to **Settings → This World → Relation Dictionary → Open Relation Dictionary**.
+2. Go to **Settings → This World → Relation Dictionary**.
 3. Choose **Import preset…** and open **world-relations.json** for all 63
    definitions, or choose a JSON file under **categories** to import one group.
 4. Review the proposed definitions and the number of existing connections that

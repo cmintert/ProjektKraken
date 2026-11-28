@@ -6,13 +6,14 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QFormLayout, QMessageBox
 
 from src.app.coordinators.relation_dictionary_coordinator import (
     RelationDictionaryCoordinator,
 )
 from src.commands.relation_dictionary_command import EditRelationDefinitionCommand
 from src.commands.relation_preset_command import ImportRelationPresetCommand
+from src.core.command import CommandResult
 from src.core.entities import Entity
 from src.core.relation_dictionary import (
     edit_document,
@@ -23,12 +24,13 @@ from src.core.relation_guidance import relation_hint
 from src.core.relation_presets import read_preset, write_preset
 from src.core.relation_vocabulary import VOCABULARY_KEY, load_document, parse_vocabulary
 from src.core.theme_manager import ThemeManager
-from src.gui.widgets.relation_dictionary import RelationDictionaryDialog
+from src.gui.widgets.relation_dictionary import RelationDictionaryPane
 from src.gui.widgets.settings_center import SettingsCenter
 from src.services.backup_service import BackupConfig, BackupService
 from src.services.db_service import DatabaseService
 from src.services.relation_dictionary import RelationDictionaryReader, usage
 from src.services.repositories.settings_repository import SettingsRepository
+from src.services.settings_snapshot import world_snapshot
 from src.services.transfer_worker import TransferWorker
 from src.services.world_transfer import export_world, import_world
 
@@ -268,9 +270,13 @@ def test_preset_routes_review_conflicts_and_export_selection(
     )
     coordinator.requested.connect(reader.load, Qt.ConnectionType.QueuedConnection)
     reader.finished.connect(coordinator.on_snapshot, Qt.ConnectionType.QueuedConnection)
-    coordinator.open(parent)
-    view = coordinator.view
-    assert isinstance(view, RelationDictionaryDialog)
+    parent._build_dictionary_page()
+    view = parent.relation_dictionary
+    coordinator.bind(view)
+    parent.relation_dictionary_selected.connect(coordinator.open)
+    parent.navigate(scope="world")
+    parent.select_category("world", "Relation Dictionary")
+    assert isinstance(view, RelationDictionaryPane)
     qtbot.waitUntil(view.import_preset.isEnabled)
     view.import_preset.click()
     panel = view.preset_review
@@ -293,9 +299,9 @@ def test_preset_routes_review_conflicts_and_export_selection(
         )
         for theme in manager.get_available_themes():
             manager.set_theme(theme, persist=False)
-            for width in (620, 360):
-                view.resize(width, 600)
-                qtbot.waitUntil(lambda: view.width() == width)
+            for width in (960, 420):
+                parent.resize(width, 740)
+                qtbot.waitUntil(lambda: (view.width() < 480) == (width == 420))
                 assert panel.details_scroll.horizontalScrollBar().maximum() == 0
                 assert panel.decision.isVisible()
                 assert view.grab().save(str(tmp_path / f"preset-{theme}-{width}.png"))
@@ -532,17 +538,14 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
     connection = _seed(db_service, 240)
     parent = SettingsCenter()
     qtbot.addWidget(parent)
-    parent._build_dictionary_page()
+    parent.set_world_name("Fixture world")
+    parent.build_world_pages({"values": world_snapshot(db_service), "tags": []})
     parent.show()
-    parent.search.setText("relation dictionary")
-    assert parent.selected_target()[:2] == ("world", "Relation Dictionary")
-    assert parent.relation_dictionary_button.isVisible()
     reader = RelationDictionaryReader(lambda: db_service)
+    submitted = []
 
     def execute(command):
-        result = command.execute(db_service)
-        result.data["command_id"] = command.command_id
-        coordinator.on_command_finished(result)
+        submitted.append(command)
         return True
 
     coordinator = RelationDictionaryCoordinator(
@@ -553,9 +556,12 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
     )
     coordinator.requested.connect(reader.load, Qt.ConnectionType.QueuedConnection)
     reader.finished.connect(coordinator.on_snapshot, Qt.ConnectionType.QueuedConnection)
-    parent.relation_dictionary_requested.connect(lambda: coordinator.open(parent))
-    qtbot.mouseClick(parent.relation_dictionary_button, Qt.MouseButton.LeftButton)
-    view = coordinator.view
+    view = parent.relation_dictionary
+    coordinator.bind(view)
+    parent.relation_dictionary_selected.connect(coordinator.open)
+    parent.search.setText("relation dictionary")
+    assert parent.selected_target()[:2] == ("world", "Relation Dictionary")
+    assert view.isVisible() and view.window() is parent
     qtbot.waitUntil(lambda: view.entries.count() > 0)
     catalog_item = next(
         view.entries.item(index)
@@ -564,16 +570,30 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
         == ("default", "member_of")
     )
     view.entries.setCurrentItem(catalog_item)
-    qtbot.mouseClick(view.open_button, Qt.MouseButton.LeftButton)
+    view.entries.setFocus()
+    qtbot.keyClick(view.entries, Qt.Key.Key_Return)
     assert view.fields["key"].isReadOnly()
+    qtbot.keyClick(view.fields["forward_label"], Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: view.entries.count() > 0)
+    assert tuple(view.entries.currentItem().data(Qt.ItemDataRole.UserRole)) == (
+        "default",
+        "member_of",
+    )
+    assert view.entries.hasFocus()
+    qtbot.mouseClick(view.open_button, Qt.MouseButton.LeftButton)
     qtbot.keyClicks(view.fields["forward_label"], " (reviewed)")
     view.advanced.setChecked(True)
     assert view.migration.isVisible() and not view.migration.isEnabled()
     monkeypatch.setattr(
-        QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Cancel
+        QMessageBox, "exec", lambda *args: QMessageBox.StandardButton.Cancel
     )
     assert coordinator.has_pending_changes()
     assert not coordinator.allow_transition()
+    parent.navigate(scope="kraken")
+    assert not view.isVisible()
+    parent.navigate(scope="world")
+    parent.select_category("world", "Relation Dictionary")
+    assert view.edit_page.isVisible()
     assert view.fields["forward_label"].text().endswith("(reviewed)")
     manager = ThemeManager()
     qss = Path("src/resources/main.qss").read_text(encoding="utf-8")
@@ -584,11 +604,34 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
         assert len(themes) == 6
         for theme in themes:
             manager.set_theme(theme, persist=False)
-            for width in (620, 360):
-                view.resize(width, 600)
-                qtbot.waitUntil(lambda: view.width() == width)
-                assert view.form_scroll.horizontalScrollBar().maximum() == 0
-                assert view.grab().save(str(tmp_path / f"{theme}-{width}-edit.png"))
+            for width in (960, 420):
+                parent.resize(width, 740)
+                narrow = width == 420
+                qtbot.waitUntil(
+                    lambda: (
+                        parent.stack.geometry().top()
+                        > parent.navigation.geometry().bottom()
+                    )
+                    == narrow
+                )
+                assert (view.width() < 480) == narrow
+                assert (
+                    view.form_layout.rowWrapPolicy()
+                    == QFormLayout.RowWrapPolicy.WrapAllRows
+                ) == narrow
+                qtbot.waitUntil(
+                    lambda: view.form_scroll.horizontalScrollBar().maximum() == 0
+                )
+                qtbot.waitUntil(
+                    lambda: parent.navigation.viewport()
+                    .rect()
+                    .contains(
+                        parent.navigation.visualItemRect(
+                            parent.navigation.currentItem()
+                        )
+                    )
+                )
+                assert parent.grab().save(str(tmp_path / f"{theme}-{width}-edit.png"))
                 qtbot.mouseClick(view.review, Qt.MouseButton.LeftButton)
                 qtbot.waitUntil(lambda: view.save.isVisible() and view.save.isEnabled())
                 assert "240 stored connections" in view.review_text.text()
@@ -602,7 +645,7 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
                 assert image.toImage().pixelColor(2, 2) == QColor(
                     manager.get_theme()["app_bg"]
                 )
-                assert image.save(str(tmp_path / f"{theme}-{width}-review.png"))
+                assert parent.grab().save(str(tmp_path / f"{theme}-{width}-review.png"))
                 qtbot.mouseClick(view.edit, Qt.MouseButton.LeftButton)
                 assert not view.save.isVisible()
     finally:
@@ -618,6 +661,13 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
     qtbot.mouseClick(view.review, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: view.save.isVisible() and view.save.isEnabled())
     qtbot.keyClick(view.save, Qt.Key.Key_Space)
+    assert not coordinator.allow_transition()
+    assert not view.save.isEnabled()
+    assert SettingsRepository(connection).raw(VOCABULARY_KEY) is None
+    command = submitted[0]
+    result = command.execute(db_service)
+    result.data["command_id"] = command.command_id
+    coordinator.on_command_finished(result)
     qtbot.waitUntil(lambda: view.entries.count() > 0)
     assert "saved" in view.message.text()
     assert (
@@ -627,3 +677,20 @@ def test_settings_route_reviews_and_saves_at_standard_and_narrow_sizes(
         ]["forward_label"]
     )
     assert coordinator.allow_transition()
+
+    command.undo(db_service)
+    coordinator.on_command_finished(
+        CommandResult(True, command_name="Undo_EditRelationDefinitionCommand")
+    )
+    qtbot.waitUntil(view.open_button.isEnabled)
+    assert SettingsRepository(connection).raw(VOCABULARY_KEY) is None
+
+    coordinator.release()
+    monkeypatch.setattr(db_service, "read_only", True)
+    parent.activate_dictionary()
+    qtbot.waitUntil(view.open_button.isEnabled)
+    assert not view.add_button.isEnabled()
+    assert not view.import_preset.isEnabled()
+    view.open_button.click()
+    assert view.fields["forward_label"].isReadOnly()
+    assert not view.review.isEnabled()

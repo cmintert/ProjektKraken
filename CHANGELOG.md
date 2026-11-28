@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-11-27
-**Commit:** 9c660a0e
+**Last Updated:** 2026-11-28
+**Commit:** 73be55d7
 ---
 
 # Changelog
@@ -96,6 +96,11 @@ All notable changes to this project will be documented in this file.
   conflicting editor saves.
 
 ### Changed
+
+- *(2026-11-28)* **Relation Dictionary**: Embedded the dictionary in This
+  World settings. Definition drafts survive navigation between Settings pages,
+  and reviewed definitions save independently of Settings preferences. Updated
+  contextual Help, preset import instructions, and regression coverage.
 
 - *(2026-11-27)* **Sheet performance (KRT-187)**: Deferred hidden Sheet rows,
   reduced the cost of building them, and reused attribute controls during

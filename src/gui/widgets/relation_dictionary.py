@@ -7,7 +7,6 @@ from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QFormLayout,
     QLabel,
     QLineEdit,
@@ -22,7 +21,6 @@ from src.core.relation_vocabulary import ENDPOINTS, FLAGS, OPTIONAL_TEXT, REQUIR
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
-from src.gui.utils.theme_presentation import register_theme_scope
 from src.gui.widgets.action_flow_layout import ActionFlowLayout
 from src.gui.widgets.relation_migration_review import RelationMigrationReview
 from src.gui.widgets.relation_preset_review import RelationPresetReview
@@ -32,7 +30,7 @@ from src.gui.widgets.standard_buttons import PrimaryButton, StandardButton
 _NARROW_DICTIONARY_WIDTH = 480
 
 
-class RelationDictionaryDialog(QDialog):
+class RelationDictionaryPane(QWidget):
     """Render a list, the current definition, and its review without persistence."""
 
     selected = Signal(str, str)
@@ -41,21 +39,17 @@ class RelationDictionaryDialog(QDialog):
     edit_requested = Signal()
     save_requested = Signal()
     back_requested = Signal()
-    close_requested = Signal()
     export_requested = Signal()
     import_requested = Signal()
     removal_requested = Signal()
     migration_requested = Signal()
 
-    def __init__(self, world: str, parent: QWidget) -> None:
+    def __init__(self, parent: QWidget) -> None:
         """Create a scrollable editor with an always reachable action row."""
         super().__init__(parent)
-        self.setWindowTitle("Relation Dictionary")
-        self.setWindowModality(Qt.WindowModality.WindowModal)
-        self.resize(620, 640)
         layout = QVBoxLayout(self)
         StyleHelper.apply_standard_list_spacing(layout)
-        layout.addWidget(self._text(f"This World — {world}"))
+        layout.addWidget(self._text("Review and save definitions here."))
         self.pages = QStackedWidget()
         layout.addWidget(self.pages, 1)
         self.message = self._text()
@@ -71,9 +65,8 @@ class RelationDictionaryDialog(QDialog):
         self.pages.addWidget(self.preset_review)
         self.migration_review = RelationMigrationReview()
         self.pages.addWidget(self.migration_review)
-        connect_theme(self, self._apply_theme)
-        register_theme_scope(self, priority=True)
-        self._apply_theme()
+        connect_theme(self, self._style_message)
+        self.show_entries([], False, None)
 
     @staticmethod
     def _text(text: str = "") -> QLabel:
@@ -104,18 +97,15 @@ class RelationDictionaryDialog(QDialog):
             StandardButton("Import preset…"),
             "settings.dictionary.import-preset|settings.relation-dictionary|help-inspect-relation-preset-import",
         )
-        close = StandardButton("Close")
         for button in (
             self.open_button,
             self.add_button,
             self.export_preset,
             self.import_preset,
-            close,
         ):
             button.setAutoDefault(False)
             actions.addWidget(button)
         layout.addLayout(actions)
-        close.clicked.connect(self.close_requested.emit)
         self.open_button.clicked.connect(self._open_selected)
         self.entries.itemActivated.connect(self._open_selected)
         self.add_button.clicked.connect(lambda: self.selected.emit("new", ""))
@@ -205,7 +195,7 @@ class RelationDictionaryDialog(QDialog):
         self.form_scroll = scrollable_form_page(self.form)
         layout.addWidget(self.form_scroll, 1)
         actions = ActionFlowLayout()
-        self.back = StandardButton("Back")
+        self.back = StandardButton("Back to definitions")
         self.review = declare_inspection(
             PrimaryButton("Review impact"),
             "settings.dictionary.review|settings.relation-dictionary|help-inspect-relation-dictionary-review",
@@ -267,17 +257,18 @@ class RelationDictionaryDialog(QDialog):
         self,
         rows: list[tuple[str, str, str]],
         writable: bool,
-        selected_key: str,
+        selected: tuple[str, str] | None,
         *,
         exportable: bool = False,
     ) -> None:
         """List world entries and explicitly labelled catalog suggestions."""
+        restore_focus = self.owns_focus()
         self.entries.clear()
         for source, key, caption in rows:
             item = QListWidgetItem(caption)
             item.setData(Qt.ItemDataRole.UserRole, (source, key))
             self.entries.addItem(item)
-            if key == selected_key and self.entries.currentItem() is None:
+            if (source, key) == selected:
                 self.entries.setCurrentItem(item)
         if self.entries.currentItem() is None and rows:
             self.entries.setCurrentRow(0)
@@ -286,7 +277,8 @@ class RelationDictionaryDialog(QDialog):
         self.import_preset.setEnabled(writable)
         self.export_preset.setEnabled(exportable)
         self.pages.setCurrentWidget(self.list_page)
-        self.entries.setFocus()
+        if restore_focus:
+            self.entries.setFocus()
 
     def show_definition(
         self, definition: dict[str, Any], locked: bool, writable: bool
@@ -348,15 +340,19 @@ class RelationDictionaryDialog(QDialog):
 
     def show_review(self, text: str) -> None:
         """Present the scope of the change on a dedicated review page."""
+        restore_focus = self.owns_focus()
         self.review_text.setText(text)
         self.pages.setCurrentWidget(self.review_page)
         self.review_scroll.verticalScrollBar().setValue(0)
-        self.save.setFocus()
+        if restore_focus:
+            self.save.setFocus()
 
     def return_to_edit(self) -> None:
         """Return to the unchanged form for revisions or another review."""
+        restore_focus = self.owns_focus()
         self.pages.setCurrentWidget(self.edit_page)
-        self.review.setFocus()
+        if restore_focus:
+            self.review.setFocus()
 
     def _style_message(self) -> None:
         self.message.setStyleSheet(
@@ -365,9 +361,25 @@ class RelationDictionaryDialog(QDialog):
             else ""
         )
 
-    def _apply_theme(self) -> None:
-        self.setStyleSheet(StyleHelper.get_dialog_base_style())
-        self._style_message()
+    def owns_focus(self) -> bool:
+        """Keep local focus changes from interrupting Settings navigation."""
+        focused = self.window().focusWidget()
+        return self.isVisible() and focused is not None and self.isAncestorOf(focused)
+
+    def go_back(self) -> bool:
+        """Handle local Escape before Settings can close."""
+        page = self.pages.currentWidget()
+        if page is self.list_page:
+            return False
+        if page is self.review_page:
+            self.edit_requested.emit()
+        elif page is self.preset_review:
+            self.preset_review.cancel.click()
+        elif page is self.migration_review:
+            self.migration_review.back.click()
+        else:
+            self.back_requested.emit()
+        return True
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         """Stack labels above fields where the combined row would overflow."""
@@ -379,7 +391,3 @@ class RelationDictionaryDialog(QDialog):
         self.form_layout.setRowWrapPolicy(policy)
         self.advanced_layout.setRowWrapPolicy(policy)
         super().resizeEvent(event)
-
-    def reject(self) -> None:
-        """Route Escape and window closing through the draft guard."""
-        self.close_requested.emit()

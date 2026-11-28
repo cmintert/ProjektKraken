@@ -7,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, QSignalBlocker, Signal, Slot
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.commands.relation_dictionary_command import EditRelationDefinitionCommand
 from src.commands.relation_preset_command import ImportRelationPresetCommand
@@ -25,7 +25,7 @@ from src.core.relation_dictionary import (
 )
 from src.core.relation_presets import candidate, read_preset, write_preset
 from src.core.relation_vocabulary import ENDPOINTS, load_document
-from src.gui.widgets.relation_dictionary import RelationDictionaryDialog
+from src.gui.widgets.relation_dictionary import RelationDictionaryPane
 from src.services.relation_identifier_migration import is_custom_key
 from src.services.transfer_files import staged_output
 
@@ -100,7 +100,7 @@ class RelationDictionaryCoordinator(QObject):
         self._execute = execute
         self._reader = reader
         self._migrate = migrate
-        self.view: RelationDictionaryDialog | None = None
+        self.view: RelationDictionaryPane | None = None
         self._database = ""
         self._request = ""
         self._pending = ""
@@ -110,7 +110,7 @@ class RelationDictionaryCoordinator(QObject):
         self._counts: dict[str, int] = {}
         self._defaults = kraken_defaults()
         self._original: str | None = None
-        self._selected = ""
+        self._selected: tuple[str, str] | None = None
         self._baseline: dict[str, Any] | None = None
         self._reviewed: dict[str, Any] | None = None
         self._list_message = ""
@@ -120,26 +120,14 @@ class RelationDictionaryCoordinator(QObject):
         self._removing = False
         self._migration: dict[str, Any] = {}
 
-    def open(self, parent: QWidget) -> None:
-        """Open one editor and request current world data."""
-        if self.view is not None:
-            self.view.raise_()
-            self.view.activateWindow()
-            return
-        context = self._context()
-        if not context.get("database"):
-            return
-        self._database = context["database"]
-        self._selected = ""
-        self._list_message = ""
-        view = self.view = RelationDictionaryDialog(context["name"], parent)
+    def bind(self, view: RelationDictionaryPane) -> None:
+        """Connect each Settings-owned pane once for its lifetime."""
         view.selected.connect(self._select)
         view.draft_changed.connect(self._draft_changed)
         view.review_requested.connect(self._review)
         view.edit_requested.connect(self._edit)
         view.save_requested.connect(self._save)
         view.back_requested.connect(self._back)
-        view.close_requested.connect(self.allow_transition)
         view.export_requested.connect(self._select_export)
         view.import_requested.connect(self._open_preset)
         view.removal_requested.connect(self._review_removal)
@@ -152,7 +140,15 @@ class RelationDictionaryCoordinator(QObject):
         view.migration_review.apply.clicked.connect(self._confirm_migration)
         view.preset_review.cancel.clicked.connect(lambda: self._load_list())
         view.preset_review.confirm.clicked.connect(self._confirm_preset)
-        view.show()
+
+    def open(self, view: RelationDictionaryPane) -> None:
+        """Load the selected pane once per active world and Settings session."""
+        database = self._context().get("database")
+        if not database or self.view is view:
+            return
+        self.view = view
+        self._database = database
+        self._selected = None
         self._load_list()
 
     def allow_transition(self) -> bool:
@@ -163,13 +159,20 @@ class RelationDictionaryCoordinator(QObject):
         if self._pending:
             view.show_message("Wait for the dictionary change to finish saving.")
             return False
-        if not self._may_discard(view):
-            return False
+        return self._may_discard(view)
+
+    def release(self) -> None:
+        """Clear the pane only after Settings closes or the world changes."""
+        view = self.view
         self._request = ""
+        self._pending = ""
+        self._baseline = None
         self.view = None
-        view.hide()
-        view.deleteLater()
-        return True
+        if view is not None:
+            view.preset_review.setEnabled(True)
+            view.migration_review.setEnabled(True)
+            view.show_entries([], False, None)
+            view.show_message()
 
     def has_pending_changes(self) -> bool:
         """Report unsaved work to the existing application close guard."""
@@ -182,17 +185,20 @@ class RelationDictionaryCoordinator(QObject):
             )
         )
 
-    def _may_discard(self, view: RelationDictionaryDialog) -> bool:
+    def _may_discard(self, view: RelationDictionaryPane) -> bool:
         if self._baseline is None or view.definition() == self._baseline:
             return True
-        result = QMessageBox.question(
-            view,
+        dialog = QMessageBox(
+            QMessageBox.Icon.Question,
             "Discard definition draft?",
             "Discard the changes to this relation definition?",
             QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel,
+            view,
         )
-        return result == QMessageBox.StandardButton.Discard
+        keep = dialog.button(QMessageBox.StandardButton.Cancel)
+        keep.setText("Keep editing")
+        dialog.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        return dialog.exec() == QMessageBox.StandardButton.Discard
 
     def _back(self) -> None:
         view = self.view
@@ -210,7 +216,7 @@ class RelationDictionaryCoordinator(QObject):
             self._removing = False
             self._migration = {}
             self._list_message = message
-            view.show_entries([], False, "")
+            view.show_entries([], False, None)
             view.show_message(message or "Loading relation definitions…")
             self._load()
 
@@ -228,7 +234,6 @@ class RelationDictionaryCoordinator(QObject):
         if view is None or payload["token"] != self._request:
             return
         if self._context().get("database") != self._database:
-            self.allow_transition()
             return
         if error := payload.get("error"):
             view.show_message(error, error=True)
@@ -294,7 +299,8 @@ class RelationDictionaryCoordinator(QObject):
         self._request = ""
         self._removing = False
         self._migration = {}
-        self._selected = key
+        if source != "new":
+            self._selected = (source, key)
         self._original = key if source == "world" else None
         entry = (
             self._defaults.get(key)
@@ -374,7 +380,7 @@ class RelationDictionaryCoordinator(QObject):
             self._load(view.definition()["key"])
 
     def _show_review(
-        self, view: RelationDictionaryDialog, payload: dict[str, Any]
+        self, view: RelationDictionaryPane, payload: dict[str, Any]
     ) -> None:
         if payload["raw"] != self._raw or not payload["writable"]:
             view.show_message(
@@ -407,7 +413,7 @@ class RelationDictionaryCoordinator(QObject):
         )
 
     def _show_removal_review(
-        self, view: RelationDictionaryDialog, payload: dict[str, Any], key: str
+        self, view: RelationDictionaryPane, payload: dict[str, Any], key: str
     ) -> None:
         evidence = payload["usage"]
         updated = remove_definition(self._raw, key)
@@ -462,7 +468,7 @@ class RelationDictionaryCoordinator(QObject):
         )
 
     def _show_migration_review(
-        self, view: RelationDictionaryDialog, payload: dict[str, Any]
+        self, view: RelationDictionaryPane, payload: dict[str, Any]
     ) -> None:
         if not payload["writable"]:
             view.show_message("This world is read-only.", error=True)
@@ -519,7 +525,7 @@ class RelationDictionaryCoordinator(QObject):
             self._clear_migration_review()
             view.show_message(error, error=True)
         else:
-            self._selected = result["new"]
+            self._selected = ("world", result["new"])
             self._load_list(
                 f"Migrated {result['old']} → {result['new']}. Checkpoint: {result['checkpoint']}"
             )
@@ -606,7 +612,7 @@ class RelationDictionaryCoordinator(QObject):
         )
 
     def _show_preset(
-        self, view: RelationDictionaryDialog, payload: dict[str, Any]
+        self, view: RelationDictionaryPane, payload: dict[str, Any]
     ) -> None:
         if not payload["writable"]:
             view.show_message("This world is read-only.", error=True)
@@ -649,7 +655,7 @@ class RelationDictionaryCoordinator(QObject):
             self._import_preset(view, choices)
 
     def _write_preset(
-        self, view: RelationDictionaryDialog, choices: dict[str, str]
+        self, view: RelationDictionaryPane, choices: dict[str, str]
     ) -> None:
         try:
             contents = write_preset(
@@ -675,7 +681,7 @@ class RelationDictionaryCoordinator(QObject):
         self._load_list("Relation preset exported.")
 
     def _import_preset(
-        self, view: RelationDictionaryDialog, choices: dict[str, str]
+        self, view: RelationDictionaryPane, choices: dict[str, str]
     ) -> None:
         command = ImportRelationPresetCommand(
             self._database,
@@ -700,11 +706,23 @@ class RelationDictionaryCoordinator(QObject):
     def on_command_finished(self, result: CommandResult) -> None:
         """Acknowledge only the editor's outstanding save."""
         view = self.view
-        if (
-            view is None
-            or not self._pending
-            or result.data.get("command_id") != self._pending
-        ):
+        if view is None or self._context().get("database") != self._database:
+            return
+        if not self._pending:
+            if (
+                result.success
+                and view.pages.currentWidget() is view.list_page
+                and result.command_name.endswith(
+                    (
+                        "EditRelationDefinitionCommand",
+                        "ImportRelationPresetCommand",
+                        "RemoveRelationDefinitionCommand",
+                    )
+                )
+            ):
+                self._load_list()
+            return
+        if result.data.get("command_id") != self._pending:
             return
         self._pending = ""
         if self._preset:
@@ -717,7 +735,7 @@ class RelationDictionaryCoordinator(QObject):
         self._reviewed = None
         view.edit.setEnabled(True)
         if result.success:
-            self._selected = view.definition()["key"]
+            self._selected = ("world", view.definition()["key"])
             self._load_list(result.message)
         else:
             self._removing = False

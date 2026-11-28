@@ -9057,16 +9057,16 @@
       "target": "help-inspect-relation-dictionary-open",
       "source": "src/gui/widgets/settings_center.py",
       "symbol": "SettingsCenter._build_dictionary_page",
-      "binding": "self.relation_dictionary_button",
-      "label": "Open Relation Dictionary",
-      "kind": "WrappingPushButton"
+      "binding": "pane",
+      "label": "Relation Dictionary",
+      "kind": "RelationDictionaryPane"
     },
     {
       "id": "settings.dictionary.list",
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-dictionary-list",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_list",
+      "symbol": "RelationDictionaryPane._build_list",
       "binding": "self.entries",
       "label": "Relation definitions",
       "kind": "QListWidget"
@@ -9076,7 +9076,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-dictionary-wording",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._add_field",
+      "symbol": "RelationDictionaryPane._add_field",
       "binding": "field",
       "label": "Definition fields",
       "kind": "QLineEdit"
@@ -9086,7 +9086,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-dictionary-endpoints",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_editor",
+      "symbol": "RelationDictionaryPane._build_editor",
       "binding": "field",
       "label": "Preferred source and target",
       "kind": "QComboBox"
@@ -9096,7 +9096,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-dictionary-flags",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_editor",
+      "symbol": "RelationDictionaryPane._build_editor",
       "binding": "checkbox",
       "label": "Definition enabled and symmetric meaning",
       "kind": "QCheckBox"
@@ -9106,7 +9106,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-dictionary-review",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_editor",
+      "symbol": "RelationDictionaryPane._build_editor",
       "binding": "self.review",
       "label": "Review impact",
       "kind": "PrimaryButton"
@@ -9116,7 +9116,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-dictionary-save",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_review",
+      "symbol": "RelationDictionaryPane._build_review",
       "binding": "self.save",
       "label": "Save definition",
       "kind": "PrimaryButton"
@@ -9126,7 +9126,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-preset-export",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_list",
+      "symbol": "RelationDictionaryPane._build_list",
       "binding": "self.export_preset",
       "label": "Export preset",
       "kind": "StandardButton"
@@ -9136,7 +9136,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-preset-import",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_list",
+      "symbol": "RelationDictionaryPane._build_list",
       "binding": "self.import_preset",
       "label": "Import preset",
       "kind": "StandardButton"
@@ -9166,7 +9166,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-migration",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_editor",
+      "symbol": "RelationDictionaryPane._build_editor",
       "binding": "self.migration",
       "label": "Migrate identifier",
       "kind": "StandardButton"
@@ -9176,7 +9176,7 @@
       "topic_id": "settings.relation-dictionary",
       "target": "help-inspect-relation-removal",
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_editor",
+      "symbol": "RelationDictionaryPane._build_editor",
       "binding": "self.remove_definition",
       "label": "Remove definition",
       "kind": "StandardButton"
@@ -17612,35 +17612,35 @@
       "source": "src/gui/widgets/settings_center.py",
       "symbol": "SettingsCenter.build_world_pages",
       "sha256": "683a8dcfee9971d39f17e5014c46ad2e2dc5ebf01b85b89c33d046c29709db65",
-      "review_note": "KRT-73: added the Relation Dictionary launcher with an independent review and save. The embedded world index exclusions retain their existing Apply and explicit rebuild workflow."
+      "review_note": "KRT-188: the Relation Dictionary is embedded and retains independent review and save. The embedded world index exclusions retain their existing Apply and explicit rebuild workflow."
     },
     {
       "source": "src/gui/widgets/settings_center.py",
       "symbol": "SettingsCenter._build_dictionary_page",
-      "sha256": "7152230272027d17187e3409972e1b3f214bec5760e01b8862490c4423a0f188",
-      "review_note": "KRT-73: Opens a world-scoped editor with an independent review and save."
+      "sha256": "4028a4bb68cff72a218d548799093dd5aba99034b29c792532344b550ff3e7b4",
+      "review_note": "KRT-188: The Settings category shows the world dictionary directly. Review and save remain local to the dictionary."
     },
     {
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_list",
-      "sha256": "ffc2eabb64bf6f36bbf3e095012bda4055bf7a0861f9e9c9b6e84b4aa8acd0f3",
-      "review_note": "KRT-73: Selects existing world entries or a copied catalog suggestion."
+      "symbol": "RelationDictionaryPane._build_list",
+      "sha256": "b2c897fa7de8bbd271bdbb6693d6e95da87db71124069a619c718df33bbc8557",
+      "review_note": "KRT-188: Browses world definitions and catalog suggestions in Settings. Open definition opens the selected row in the same pane."
     },
     {
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._add_field",
+      "symbol": "RelationDictionaryPane._add_field",
       "sha256": "2ec50816bb982bd280c1bfc53ba77833d1ac1b11927f9f2d303b799757b1ed87",
       "review_note": "KRT-73: Edits labels, optional sentences and a new key. Saved keys are read-only."
     },
     {
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_editor",
-      "sha256": "47db02f72190599926a14cf6caf3f36dac5e8830fbae6297638122d0dbedc751",
-      "review_note": "KRT-73: Shows advisory endpoint kinds, enabled state and symmetry without changing relation rows. KRT-76 and KRT-185 add separate advanced review actions."
+      "symbol": "RelationDictionaryPane._build_editor",
+      "sha256": "155677e89335baf55056200374adce3b81da0b734eed02432e921c62d3cf94a1",
+      "review_note": "KRT-188: Back returns to the embedded list. Endpoint, wording, and advanced controls retain their existing meanings and review routes."
     },
     {
       "source": "src/gui/widgets/relation_dictionary.py",
-      "symbol": "RelationDictionaryDialog._build_review",
+      "symbol": "RelationDictionaryPane._build_review",
       "sha256": "82cc5c3655717f51e27a3cf88ee183a430c8196164067e530b0b45c578eaf1d6",
       "review_note": "KRT-73: Commits one reviewed definition. The worker checks evidence and preserves the key."
     },
@@ -17737,8 +17737,8 @@
     {
       "source": "src/app/help_composition.py",
       "symbol": "HelpSurfaceBindings.bind",
-      "sha256": "4b84a3482a032004bdfe468837d1eb3f7ef51419222a2fbedff8d780b935ef93",
-      "review_note": "KRT-70: The retired reciprocal creation checkbox has no live Help binding."
+      "sha256": "ce23e4bf3c19b229d3f3d293300830472d82d15960b2f87547e667354c6a019d",
+      "review_note": "KRT-188: The embedded dictionary registers its existing topic as a Settings panel. The retired reciprocal control remains absent."
     },
     {
       "source": "src/gui/workspace/focus_navigation.py",

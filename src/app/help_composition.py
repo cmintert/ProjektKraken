@@ -22,7 +22,6 @@ class HelpSurfaceBindings(QObject):
     DIALOG_TOPICS = {
         "BatchMetadataDialog": "explorer.batch-edit",
         "SettingsCenter": "settings.center",
-        "RelationDictionaryDialog": "settings.relation-dictionary",
         "GoToDateDialog": "timeline.viewing",
         "RelationEditDialog": "relations.create",
         "TemporalValidityDialog": "map.visibility",
@@ -51,6 +50,8 @@ class HelpSurfaceBindings(QObject):
         name = type(widget).__name__
         if name == "ActivityBar":
             registry.register_panel(widget, "workspace.navigation")
+        if name == "RelationDictionaryPane":
+            registry.register_panel(widget, "settings.relation-dictionary")
         if name == "McpAccessWidget":
             registry.register_control(widget, "integrations.mcp")
         topic = self.DIALOG_TOPICS.get(name)

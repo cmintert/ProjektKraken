@@ -321,6 +321,39 @@ def test_world_apply_failure_retains_world_draft(settings_coordinator):
     assert coordinator.view.stack.isEnabled()
 
 
+def test_ok_releases_dictionary_only_after_settings_save_succeeds(
+    settings_coordinator, db_service
+):
+    from src.core.command import CommandResult
+
+    coordinator, submitted = settings_coordinator
+    view = coordinator.view
+    guard = coordinator.dictionary_transition = Mock(return_value=False)
+    release = coordinator.dictionary_release = Mock()
+    view.controls["world.auto_relations"].setChecked(True)
+    view.ok_button.click()
+    assert not submitted
+    assert view.stack.currentWidget() is view.relation_dictionary
+    release.assert_not_called()
+
+    guard.return_value = True
+    view.ok_button.click()
+    coordinator.on_command_finished(
+        CommandResult(
+            False, "Save failed", data={"command_id": submitted[0].command_id}
+        )
+    )
+    assert view.isVisible()
+    release.assert_not_called()
+
+    view.ok_button.click()
+    result = submitted[-1].execute(db_service)
+    result.data["command_id"] = submitted[-1].command_id
+    coordinator.on_command_finished(result)
+    assert not view.isVisible()
+    release.assert_called_once_with()
+
+
 def test_external_contextual_change_creates_conflict(settings_coordinator):
     coordinator, _ = settings_coordinator
     coordinator.view.controls["SpellCheck/language"].setText("de-DE")
