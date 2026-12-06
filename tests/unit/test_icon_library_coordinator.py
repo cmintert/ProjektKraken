@@ -113,10 +113,10 @@ def test_queued_batch_remains_open_and_survives_parent_cancel(
     assert new_picker._catalog.resolve_id(definition.id).name == "Watchtower"
     source.unlink()
     commands.undo()
-    qtbot.waitUntil(lambda: not commands._undo_redo_in_progress)
+    qtbot.waitUntil(lambda: not commands.history_operation_pending)
     assert not new_picker._catalog.custom()
     commands.redo()
-    qtbot.waitUntil(lambda: not commands._undo_redo_in_progress)
+    qtbot.waitUntil(lambda: not commands.history_operation_pending)
     assert new_picker._catalog.resolve_id(definition.id) == definition
     with qtbot.waitSignal(worker.history_loaded, timeout=5000):
         QMetaObject.invokeMethod(
@@ -127,7 +127,7 @@ def test_queued_batch_remains_open_and_survives_parent_cancel(
         )
     assert len(commands.undo_stack) == 1
     commands.undo()
-    qtbot.waitUntil(lambda: not commands._undo_redo_in_progress)
+    qtbot.waitUntil(lambda: not commands.history_operation_pending)
     assert not new_picker._catalog.custom()
 
 
@@ -182,13 +182,13 @@ def test_open_lexicon_draft_blocks_import_undo(queued_library, qtbot, tmp_path):
     coordinator.attach_draft(draft)
     with patch.object(commands, "_show_error") as error:
         commands.undo()
-        qtbot.waitUntil(lambda: not commands._undo_redo_in_progress)
+        qtbot.waitUntil(lambda: not commands.history_operation_pending)
     assert "Open Visual Lexicon draft: Tower" in error.call_args.args[0]
     assert len(commands.undo_stack) == 1 and not commands.redo_stack
     assert picker._catalog.resolve_id(definition.id)
     draft.reject()
     commands.undo()
-    qtbot.waitUntil(lambda: not commands._undo_redo_in_progress)
+    qtbot.waitUntil(lambda: not commands.history_operation_pending)
     assert not picker._catalog.custom()
 
 
@@ -380,11 +380,11 @@ def test_library_requests_and_undo_cannot_overlap(queued_library, qtbot, tmp_pat
         }
     )
     commands.undo()
-    assert not commands._undo_redo_in_progress
+    assert not commands.history_operation_pending
     qtbot.waitUntil(lambda: not picker._pending)
     assert len(commands.undo_stack) == 2
     commands.undo()
     assert picker._pending and not picker._import_btn.isEnabled()
     assert not picker._tabs.isEnabled()
-    qtbot.waitUntil(lambda: not commands._undo_redo_in_progress)
+    qtbot.waitUntil(lambda: not commands.history_operation_pending)
     assert not picker._pending and len(picker._catalog.custom()) == 1

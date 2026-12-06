@@ -6,12 +6,14 @@ database worker thread.
 
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Dict, List, Optional, cast
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Dict, List, Literal, Optional, cast
 
 from PySide6.QtCore import QObject, Signal, Slot
 
 from src.app.command_feedback import present_deletion_feedback
 from src.core.operation_trace import event as trace_event
+from src.core.operation_trace import from_request as trace_from_request
 from src.core.operation_trace import new_trace, safe_id
 
 if TYPE_CHECKING:
@@ -19,6 +21,30 @@ if TYPE_CHECKING:
     from src.core.protocols import MainWindowProtocol
 
 logger = logging.getLogger(__name__)
+
+_HistoryAction = Literal["undo", "redo"]
+
+
+@dataclass
+class _PendingHistoryAction:
+    action: _HistoryAction
+    command: "BaseCommand"
+    command_id: str
+    world_id: str
+    epoch: int
+    operation_id: str | None = None
+
+    def matches(self, trace: dict[str, str | int | float], result_name: str) -> bool:
+        """Check that the result acknowledges this dispatched attempt."""
+        return (
+            self.operation_id is not None
+            and trace["operation_id"] == self.operation_id
+            and trace["action"] == self.action
+            and result_name.startswith(f"{self.action.title()}_")
+            and trace["command_id"] == self.command_id
+            and trace["world_id"] == safe_id(self.world_id)
+            and trace["epoch"] == self.epoch
+        )
 
 
 class CommandCoordinator(QObject):
@@ -61,8 +87,7 @@ class CommandCoordinator(QObject):
         self.undo_stack: List["BaseCommand"] = []
         self.redo_stack: List["BaseCommand"] = []
         self.max_stack_size = 100  # Limit memory usage
-        self._undo_redo_in_progress = False
-        self._pending_history_action: Optional[tuple[str, "BaseCommand"]] = None
+        self._pending_history_action: _PendingHistoryAction | None = None
         self._pending_commands: Dict[str, "BaseCommand"] = {}
         self._history_epoch = 0
         self.mutations_suspended = False
@@ -119,17 +144,20 @@ class CommandCoordinator(QObject):
         self, command: "BaseCommand", action: str = "save"
     ) -> dict[str, object]:
         """Create a worker-safe command intent without sharing a live object."""
-        world = getattr(self.window, "current_world", None)
-        world_id = getattr(world, "id", "") if world is not None else ""
+        world_id = self._current_world_id()
         payload: dict[str, object] = {
             "type": command.__class__.__name__,
             "data": command.to_dict(),
             "base": command.base_state_dict(),
         }
-        trace = new_trace(command, action, str(world_id), self._history_epoch)
+        trace = new_trace(command, action, world_id, self._history_epoch)
         payload["trace"] = trace
         trace_event(trace, "requested")
         return payload
+
+    def _current_world_id(self) -> str:
+        world = getattr(self.window, "current_world", None)
+        return str(getattr(world, "id", ""))
 
     @staticmethod
     def _restore_command(
@@ -166,24 +194,37 @@ class CommandCoordinator(QObject):
         """Restore both ordered stacks, or expose no unsafe partial history."""
         from src.app.history_payloads import restore_stacks
 
-        world = getattr(self.window, "current_world", None)
-        if isinstance(payloads, dict) and payloads.get("world_id") is not None:
-            if world is not None and payloads["world_id"] != world.id:
-                return
+        world_id = self._current_world_id()
+        payload_world = payloads.get("world_id") if isinstance(payloads, dict) else None
+        if world_id and payload_world is not None and payload_world != world_id:
+            return
         try:
             undo, redo = restore_stacks(payloads, self.max_stack_size)
         except Exception:
             logger.exception("Could not restore command history")
             undo, redo = [], []
+        else:
+            pending = self._pending_history_action
+            if (
+                pending is not None
+                and payload_world == world_id
+                and pending.world_id != world_id
+            ):
+                self._pending_history_action = None
         self.undo_stack, self.redo_stack = undo, redo
         self._emit_history_changed()
+
+    @property
+    def history_operation_pending(self) -> bool:
+        """Whether undo or redo is being prepared or awaiting its result."""
+        return self._pending_history_action is not None
 
     def begin_exclusive_mutation(self) -> bool:
         """Reserve mutation dispatch after earlier commands have settled."""
         if (
             self.mutations_suspended
             or self._pending_commands
-            or self._undo_redo_in_progress
+            or self.history_operation_pending
         ):
             return False
         self.mutations_suspended = True
@@ -214,52 +255,69 @@ class CommandCoordinator(QObject):
 
     @Slot()
     def undo(self) -> None:
-        """Undo the last executed command.
-
-        Pops a command from the undo stack, requests its undo execution,
-        and pushes it to the redo stack.
-
-        Guarded: only one undo/redo can be in-flight at a time to
-        prevent overlapping UI rebuilds that crash Qt.
-        """
-        if self.mutations_suspended or not self.can_undo():
-            logger.warning("Undo called with empty undo stack")
-            return
-
-        if self._undo_redo_in_progress or self._pending_commands:
-            logger.debug("Undo skipped — previous operation in progress")
-            return
-
-        self._undo_redo_in_progress = True
-        command = self.undo_stack[-1]
-        self.command_preparing.emit(command)
-        self._pending_history_action = ("undo", command)
-        logger.debug(f"Undoing command: {command.__class__.__name__}")
-        self.undo_requested.emit(self._serialize_command(command, "undo"))
+        """Request undo of the last executed command."""
+        self._request_history_action("undo")
 
     @Slot()
     def redo(self) -> None:
-        """Redo the last undone command.
+        """Request redo of the last undone command."""
+        self._request_history_action("redo")
 
-        Pops a command from the redo stack, requests its re-execution,
-        and pushes it to the undo stack.
-
-        Guarded: only one undo/redo can be in-flight at a time.
-        """
-        if self.mutations_suspended or not self.can_redo():
-            logger.warning("Redo called with empty redo stack")
+    def _request_history_action(self, action: _HistoryAction) -> None:
+        """Reserve the history operation before calling Qt preparation handlers."""
+        stack = self.undo_stack if action == "undo" else self.redo_stack
+        if self.mutations_suspended or not stack:
+            return
+        if self.history_operation_pending or self._pending_commands:
+            logger.debug("%s skipped while another operation is in progress", action)
             return
 
-        if self._undo_redo_in_progress or self._pending_commands:
-            logger.debug("Redo skipped — previous operation in progress")
-            return
+        command = stack[-1]
+        pending = _PendingHistoryAction(
+            action,
+            command,
+            safe_id(command.command_id),
+            self._current_world_id(),
+            self._history_epoch,
+        )
+        self._pending_history_action = pending
+        try:
+            self.command_preparing.emit(command)
+            if not self._can_dispatch_history_action(pending):
+                self._release_history_action(pending)
+                return
+            payload = self._serialize_command(command, action)
+            if not self._can_dispatch_history_action(pending):
+                self._release_history_action(pending)
+                return
+            trace = trace_from_request(payload)
+            if trace is None or trace["command_id"] != pending.command_id:
+                raise ValueError("Invalid history request trace")
+            pending.operation_id = str(trace["operation_id"])
+            signal = self.undo_requested if action == "undo" else self.redo_requested
+            signal.emit(payload)
+        except Exception as exc:
+            logger.error("Could not submit %s: %s", action, type(exc).__name__)
+            if self._release_history_action(pending):
+                self._show_error(f"Could not request {action}.")
 
-        self._undo_redo_in_progress = True
-        command = self.redo_stack[-1]
-        self.command_preparing.emit(command)
-        self._pending_history_action = ("redo", command)
-        logger.debug(f"Redoing command: {command.__class__.__name__}")
-        self.redo_requested.emit(self._serialize_command(command, "redo"))
+    def _can_dispatch_history_action(self, pending: _PendingHistoryAction) -> bool:
+        stack = self.undo_stack if pending.action == "undo" else self.redo_stack
+        return (
+            self._pending_history_action is pending
+            and pending.epoch == self._history_epoch
+            and pending.world_id == self._current_world_id()
+            and bool(stack)
+            and stack[-1] is pending.command
+            and not self.mutations_suspended
+            and not self._pending_commands
+        )
+
+    def _release_history_action(self, pending: _PendingHistoryAction) -> bool:
+        if self._pending_history_action is not pending:
+            return False
+        self._pending_history_action = None
+        return True
 
     def can_undo(self) -> bool:
         """Check if undo operation is available.
@@ -290,7 +348,6 @@ class CommandCoordinator(QObject):
         self.redo_stack.clear()
         self._pending_commands.clear()
         self._pending_history_action = None
-        self._undo_redo_in_progress = False
         self._history_epoch += 1
         self.clear_persistent_history_requested.emit()
         self._emit_history_changed()
@@ -303,14 +360,9 @@ class CommandCoordinator(QObject):
         if trace.get("epoch") != self._history_epoch:
             trace_event(trace, "discarded", reason="history_reset")
             return False
-        world = getattr(self.window, "current_world", None)
-        current_world_id = getattr(world, "id", "") if world is not None else ""
-        if trace.get("world_id") != safe_id(current_world_id):
+        if trace.get("world_id") != safe_id(self._current_world_id()):
             trace_event(trace, "discarded", reason="world_changed")
             self._pending_commands.pop(str(trace.get("command_id", "")), None)
-            if trace.get("action") in {"undo", "redo"}:
-                self._pending_history_action = None
-                self._undo_redo_in_progress = False
             return False
         trace_event(
             trace, "received", outcome="succeeded" if result.success else "failed"
@@ -331,20 +383,16 @@ class CommandCoordinator(QObject):
             result: CommandResult object containing execution status.
 
         """
-        if not self._accept_result_trace(result):
+        is_undo_redo = result.command_name.startswith(("Undo_", "Redo_"))
+        accept_result = (
+            self._finish_history_action if is_undo_redo else self._accept_result_trace
+        )
+        if not accept_result(result):
             return
+
         from src.core.command import is_graph_connection_result
 
         graph_result = is_graph_connection_result(result)
-        is_undo_redo = result.command_name.startswith(
-            (
-                "Undo_",
-                "Redo_",
-            )
-        )
-        if is_undo_redo:
-            self._apply_history_transition(result)
-
         command_id = str(result.data.get("command_id", ""))
         tracked_command = (
             self._pending_commands.pop(command_id, None)
@@ -420,23 +468,46 @@ class CommandCoordinator(QObject):
         if is_graph_connection_result(result):
             self.graph_command_finished.emit(result)
 
-    def _apply_history_transition(self, result: "CommandResult") -> None:
-        self._undo_redo_in_progress = False
+    def _finish_history_action(self, result: "CommandResult") -> bool:
+        """Consume the matching attempt and allow feedback for the current context."""
         pending = self._pending_history_action
+        trace = trace_from_request({"trace": result.data.get("operation_trace")})
+        if (
+            pending is None
+            or trace is None
+            or not pending.matches(trace, result.command_name)
+        ):
+            if trace is not None:
+                trace_event(trace, "discarded", reason="history_attempt_mismatch")
+            return False
+
         self._pending_history_action = None
-        if not result.success or pending is None:
+        if pending.world_id != self._current_world_id():
+            trace_event(trace, "discarded", reason="world_changed")
+            return False
+        if not self._accept_result_trace(result):
+            return False
+        if result.success:
+            self._apply_history_transition(pending, result)
+        return True
+
+    def _apply_history_transition(
+        self, pending: _PendingHistoryAction, result: "CommandResult"
+    ) -> None:
+        pending_command = pending.command
+        source, destination = (
+            (self.undo_stack, self.redo_stack)
+            if pending.action == "undo"
+            else (self.redo_stack, self.undo_stack)
+        )
+        if not source or source[-1] is not pending_command:
             return
-        action, pending_command = pending
         canonical = (
             self._restore_command(result.data.get("command_state"), pending_command)
             or pending_command
         )
-        if action == "undo" and self.undo_stack[-1:] == [pending_command]:
-            self.undo_stack.pop()
-            self.redo_stack.append(canonical)
-        elif action == "redo" and self.redo_stack[-1:] == [pending_command]:
-            self.redo_stack.pop()
-            self.undo_stack.append(canonical)
+        source.pop()
+        destination.append(canonical)
         self._emit_history_changed()
         self.log_stack_state()
 

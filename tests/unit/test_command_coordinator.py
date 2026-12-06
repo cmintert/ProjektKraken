@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtCore import QObject
 
 from src.app.command_coordinator import CommandCoordinator
+from src.app.coordinators.transfer_coordinator import create_transfer_coordinator
 from src.commands.base_command import BaseCommand, CommandResult
 from src.core.operation_trace import safe_id
 from src.services.db_service import DatabaseService
@@ -63,6 +64,16 @@ def main_window():
 @pytest.fixture
 def coordinator(main_window):
     return CommandCoordinator(main_window)
+
+
+def history_result(payload, *, success=True):
+    trace = payload["trace"]
+    return CommandResult(
+        success=success,
+        message="Completed" if success else "No change",
+        command_name=f"{trace['action'].title()}_{payload['type']}",
+        data={"command_id": trace["command_id"], "operation_trace": trace.copy()},
+    )
 
 
 def test_initialization(coordinator, main_window):
@@ -303,9 +314,7 @@ def test_undo_moves_to_redo_stack(coordinator):
 
     assert coordinator.undo_stack == [cmd]
     assert coordinator.redo_stack == []
-    coordinator.on_command_result(
-        CommandResult(True, "Undone", command_name="Undo_MockCommand")
-    )
+    coordinator.on_command_result(history_result(signal_spy.call_args.args[0]))
 
     assert len(coordinator.undo_stack) == 0
     assert len(coordinator.redo_stack) == 1
@@ -330,9 +339,7 @@ def test_redo_moves_to_undo_stack(coordinator):
 
     assert coordinator.redo_stack == [cmd]
     assert coordinator.undo_stack == []
-    coordinator.on_command_result(
-        CommandResult(True, "Redone", command_name="Redo_MockCommand")
-    )
+    coordinator.on_command_result(history_result(signal_spy.call_args.args[0]))
 
     assert len(coordinator.redo_stack) == 0
     assert len(coordinator.undo_stack) == 1
@@ -413,12 +420,12 @@ def test_history_changed_signal_on_undo(coordinator):
     signal_spy = MagicMock()
     coordinator.history_changed.connect(signal_spy)
 
+    requests = []
+    coordinator.undo_requested.connect(requests.append)
     coordinator.undo()
 
     signal_spy.assert_not_called()
-    coordinator.on_command_result(
-        CommandResult(True, "Undone", command_name="Undo_MockCommand")
-    )
+    coordinator.on_command_result(history_result(requests[0]))
     signal_spy.assert_called_once()
     # Signal emits (undo_snapshots, redo_snapshots)
     undo_snaps, redo_snaps = signal_spy.call_args[0]
@@ -435,12 +442,12 @@ def test_history_changed_signal_on_redo(coordinator):
     signal_spy = MagicMock()
     coordinator.history_changed.connect(signal_spy)
 
+    requests = []
+    coordinator.redo_requested.connect(requests.append)
     coordinator.redo()
 
     signal_spy.assert_not_called()
-    coordinator.on_command_result(
-        CommandResult(True, "Redone", command_name="Redo_MockCommand")
-    )
+    coordinator.on_command_result(history_result(requests[0]))
     signal_spy.assert_called_once()
     # Signal emits (undo_snapshots, redo_snapshots)
     undo_snaps, redo_snaps = signal_spy.call_args[0]
@@ -455,10 +462,10 @@ def test_failed_undo_retains_stack(mock_message_box, coordinator):
     command = MockCommand("Stable")
     coordinator.undo_stack.append(command)
 
+    requests = []
+    coordinator.undo_requested.connect(requests.append)
     coordinator.undo()
-    coordinator.on_command_result(
-        CommandResult(False, "No change", command_name="Undo_MockCommand")
-    )
+    coordinator.on_command_result(history_result(requests[0], success=False))
 
     assert coordinator.undo_stack == [command]
     assert coordinator.redo_stack == []
@@ -467,9 +474,7 @@ def test_failed_undo_retains_stack(mock_message_box, coordinator):
 
 @patch("PySide6.QtWidgets.QMessageBox")
 def test_on_command_result_failure(mock_msg_box, coordinator, main_window):
-    mock_result = MagicMock()
-    mock_result.success = False
-    mock_result.message = "Failed"
+    mock_result = CommandResult(False, "Failed", command_name="MockCommand")
 
     coordinator.on_command_result(mock_result)
 
@@ -482,6 +487,176 @@ def test_on_command_result_failure(mock_msg_box, coordinator, main_window):
 
     # Should NOT trigger load_data
     main_window.load_data.assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["undo", "redo"])
+def test_serialization_failure_releases_reservation_and_allows_retry(
+    coordinator, monkeypatch, action
+):
+    stack = getattr(coordinator, f"{action}_stack")
+    command = MockCommand()
+    stack.append(command)
+    errors = []
+    monkeypatch.setattr(coordinator, "_show_error", errors.append)
+    requests = []
+    getattr(coordinator, f"{action}_requested").connect(requests.append)
+
+    def fail():
+        raise ValueError("This state cannot be serialized")
+
+    with monkeypatch.context() as injection:
+        injection.setattr(command, "to_dict", fail)
+        getattr(coordinator, action)()
+
+    assert errors == [f"Could not request {action}."]
+    assert requests == []
+    assert stack == [command]
+    assert not coordinator.history_operation_pending
+    assert coordinator.begin_exclusive_mutation()
+    coordinator.mutations_suspended = False
+    getattr(coordinator, action)()
+    coordinator.on_command_result(history_result(requests[0]))
+    assert stack == []
+    assert not coordinator.history_operation_pending
+
+
+def test_preparation_and_dispatched_history_block_overlap_and_transfer(
+    coordinator, monkeypatch
+):
+    coordinator.undo_stack.append(MockCommand("Undo"))
+    coordinator.redo_stack.append(MockCommand("Redo"))
+    undo_requests = []
+    redo_requests = []
+    coordinator.undo_requested.connect(undo_requests.append)
+    coordinator.redo_requested.connect(redo_requests.append)
+
+    editor = SimpleNamespace(has_unsaved_changes=lambda: False)
+    window = MagicMock()
+    window.command_coordinator = coordinator
+    window.event_editor = window.entity_editor = editor
+    factory = MagicMock()
+    monkeypatch.setattr(
+        "src.app.coordinators.transfer_coordinator.TransferCoordinator", factory
+    )
+    create_transfer_coordinator(window)
+    saves_ready = factory.call_args.args[-1]
+    checks = []
+
+    def during_preparation(_command):
+        checks.append((coordinator.history_operation_pending, saves_ready()))
+        checks.append((coordinator.begin_exclusive_mutation(), bool(undo_requests)))
+        coordinator.undo()
+        coordinator.redo()
+
+    coordinator.command_preparing.connect(during_preparation)
+    assert saves_ready()
+    coordinator.undo()
+    coordinator.redo()
+    assert checks == [(True, False), (False, False)]
+    assert len(undo_requests) == 1
+    assert redo_requests == []
+    assert not saves_ready()
+    assert not coordinator.begin_exclusive_mutation()
+    coordinator.on_command_result(history_result(undo_requests[0]))
+    assert saves_ready()
+    assert coordinator.begin_exclusive_mutation()
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("operation_id", "older-attempt"),
+        ("command_id", "unrelated-command"),
+        ("action", "redo"),
+        ("epoch", 10),
+        ("world_id", "another-world"),
+        (None, None),
+    ],
+)
+def test_unrelated_history_result_leaves_reservation_pending(coordinator, field, value):
+    command = MockCommand()
+    coordinator.undo_stack.append(command)
+    requests = []
+    coordinator.undo_requested.connect(requests.append)
+    coordinator.undo()
+    unrelated = history_result(requests[0])
+    if field is None:
+        del unrelated.data["operation_trace"]
+    else:
+        unrelated.data["operation_trace"][field] = value
+    coordinator.on_command_result(unrelated)
+    assert coordinator.history_operation_pending
+    assert coordinator.undo_stack == [command]
+
+    result = history_result(requests[0])
+    coordinator.on_command_result(result)
+    coordinator.on_command_result(result)
+    assert not coordinator.history_operation_pending
+    assert coordinator.undo_stack == []
+    assert coordinator.redo_stack == [command]
+
+
+def test_clear_history_during_preparation_cancels_dispatch(coordinator):
+    command = MockCommand()
+    coordinator.undo_stack.append(command)
+    requests = []
+    coordinator.undo_requested.connect(requests.append)
+    coordinator.command_preparing.connect(lambda _: coordinator.clear_history())
+
+    coordinator.undo()
+
+    assert requests == []
+    assert coordinator.undo_stack == coordinator.redo_stack == []
+    assert not coordinator.history_operation_pending
+
+
+@pytest.mark.parametrize("reset", ["clear", "world"])
+def test_old_history_result_cannot_consume_new_reservation(coordinator, reset):
+    command = MockCommand()
+    coordinator.window.current_world = SimpleNamespace(id="world-one")
+    coordinator.undo_stack.append(command)
+    requests = []
+    coordinator.undo_requested.connect(requests.append)
+    coordinator.undo()
+    old_result = history_result(requests[0])
+
+    if reset == "clear":
+        coordinator.clear_history()
+    else:
+        coordinator.window.current_world = SimpleNamespace(id="world-two")
+        coordinator.load_history_payloads(
+            {"world_id": "world-one", "undo": [], "redo": []}
+        )
+        assert coordinator.history_operation_pending
+        coordinator.load_history_payloads(
+            {"world_id": "world-two", "undo": [], "redo": []}
+        )
+    assert not coordinator.history_operation_pending
+
+    coordinator.undo_stack.append(command)
+    coordinator.undo()
+    coordinator.on_command_result(old_result)
+    assert coordinator.history_operation_pending
+    assert coordinator.undo_stack == [command]
+    coordinator.on_command_result(history_result(requests[1]))
+    assert coordinator.redo_stack == [command]
+    assert not coordinator.history_operation_pending
+
+
+def test_matching_acknowledgement_after_world_switch_only_releases(coordinator):
+    command = MockCommand()
+    coordinator.window.current_world = SimpleNamespace(id="world-one")
+    coordinator.undo_stack.append(command)
+    requests = []
+    coordinator.undo_requested.connect(requests.append)
+    coordinator.undo()
+
+    coordinator.window.current_world = SimpleNamespace(id="world-two")
+    coordinator.on_command_result(history_result(requests[0]))
+
+    assert not coordinator.history_operation_pending
+    assert coordinator.undo_stack == [command]
+    assert coordinator.redo_stack == []
 
 
 def test_worker_result_resolves_command_by_serializable_id(coordinator):

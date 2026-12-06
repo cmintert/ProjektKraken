@@ -533,7 +533,7 @@ def create_transfer_coordinator(window: MainWindow) -> TransferCoordinator:
         return (
             not window.command_coordinator._pending_commands
             and not any(editor.has_unsaved_changes() for editor in editors)
-            and not window.command_coordinator._undo_redo_in_progress
+            and not window.command_coordinator.history_operation_pending
         )
 
     return TransferCoordinator(

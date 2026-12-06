@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-06
-**Commit:** 96dd7322
+**Commit:** 0afa4a71
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-06)* **Undo and redo (KRT-192)**. Unified pending history state so
+  failed preparation can be retried and delayed acknowledgements cannot
+  consume a newer request. Added regression coverage for overlap, history
+  clearing, and world switches.
 
 - *(2026-12-06)* **Explorer performance (KRT-189)**. Added opt-in click-to-render
   tracing, Windows benchmark scenarios, reports, documentation, and regression
