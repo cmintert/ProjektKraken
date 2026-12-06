@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-11-28
-**Commit:** 73be55d7
+**Last Updated:** 2026-12-06
+**Commit:** cf303953
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-06)* **Command execution (KRT-191)**. Unified the worker's execute,
+  undo, and redo paths. Prepared undo state before commit and added tests for
+  serialization rollback, retry, and acknowledgement after diagnostic failures.
 
 - *(2026-11-27)* **Tests**: Checked theme delivery after pending frame work
   drains, including when a paint schedules delivery before a window hides.

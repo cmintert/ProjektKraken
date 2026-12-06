@@ -5,7 +5,10 @@ import pytest
 
 from src.commands.base_command import CommandResult
 from src.commands.entity_commands import CreateEntityCommand, UpdateEntityCommand
+from src.commands.event_timing_commands import ApplyEventTimingPlanCommand
+from src.commands.graph_connection_command import GraphConnectionCommand
 from src.commands.registry import get_command_types
+from src.core.command import is_graph_connection_result
 from src.core.entities import Entity
 from src.core.operation_trace import new_trace
 from src.core.temporal_state import ResolvedEntityState
@@ -213,6 +216,143 @@ def test_serialized_command_result_retains_original_trace(worker, mock_db_servic
     result = finished_spy.call_args.args[0]
     assert result.data["operation_trace"] == trace
     assert result.data["command_id"] == command.command_id
+
+
+@pytest.mark.parametrize(
+    ("slot", "action", "prefix", "start", "finish", "invalid", "failed"),
+    [
+        (
+            "run_command",
+            "execute",
+            "",
+            "Executing",
+            "Finished",
+            "Invalid command request.",
+            "An unexpected error occurred during execution.",
+        ),
+        (
+            "run_undo",
+            "undo",
+            "Undo_",
+            "Undoing",
+            "Undone",
+            "Invalid undo request.",
+            "Failed to undo operation.",
+        ),
+        (
+            "run_redo",
+            "redo",
+            "Redo_",
+            "Redoing",
+            "Redone",
+            "Invalid redo request.",
+            "Failed to redo operation.",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "outcome", ["success", "rejection", "exception", "offline", "invalid"]
+)
+def test_command_action_result_contract(
+    worker,
+    mock_db_service,
+    monkeypatch,
+    slot,
+    action,
+    prefix,
+    start,
+    finish,
+    invalid,
+    failed,
+    outcome,
+):
+    command = CreateEntityCommand({"name": "Trace", "type": "Concept"})
+    trace = new_trace(command, action, "world-one", 0)
+    request = {
+        "type": "Unknown" if outcome == "invalid" else "CreateEntityCommand",
+        "data": command.to_dict(),
+        "base": command.base_state_dict(),
+        "trace": trace,
+    }
+    worker.db_service = None if outcome == "offline" else mock_db_service
+    worker.temporal_manager = MagicMock()
+    events = []
+    results = []
+    worker.operation_started.connect(events.append)
+    worker.operation_finished.connect(events.append)
+
+    def receive(result):
+        events.append("result")
+        results.append(result)
+
+    worker.command_finished.connect(receive)
+    cache = worker.temporal_manager.clear_all_cache
+    cache.side_effect = lambda: events.append("cache")
+
+    def execute(_db, _history, command, actual_action, *, snapshot_command):
+        assert actual_action == action
+        assert outcome not in {"offline", "invalid"}
+        if outcome == "exception":
+            raise RuntimeError("execution exception")
+        if outcome == "rejection":
+            return CommandResult(
+                False, "Rejected", errors={"name": "Required"}, data={"detail": 42}
+            )
+        return CommandResult(True, data={"command_state": snapshot_command(command)})
+
+    monkeypatch.setattr("src.services.worker.execute_with_history", execute)
+    getattr(worker, slot)(request)
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.success == (outcome == "success")
+    assert result.data["command_id"] == command.command_id
+    assert result.data["operation_trace"] == trace
+    name = "InvalidCommand" if outcome == "invalid" else "CreateEntityCommand"
+    assert result.command_name == f"{prefix}{name}"
+    if outcome in {"offline", "invalid"}:
+        assert events == ["result"]
+        assert result.message == (
+            invalid if outcome == "invalid" else "Database is not ready for editing."
+        )
+    elif outcome == "exception":
+        assert events == [f"{start} {name}...", "result"]
+        assert result.message == failed
+    elif outcome == "rejection":
+        assert events == [f"{start} {name}...", "result", f"{finish} {name}."]
+        assert result.errors == {"name": "Required"}
+        assert result.data["detail"] == 42
+    else:
+        assert events == [f"{start} {name}...", "cache", "result", f"{finish} {name}."]
+        assert result.data["command_state"]["base"] == command.base_state_dict()
+
+
+def test_timing_wrapped_graph_rejection_uses_request_state(
+    worker, mock_db_service, monkeypatch
+):
+    worker.db_service = mock_db_service
+    wrapper = ApplyEventTimingPlanCommand(GraphConnectionCommand([]), "plan", "proof")
+    request = {
+        "type": type(wrapper).__name__,
+        "data": wrapper.to_dict(),
+        "base": wrapper.base_state_dict(),
+    }
+    snapshot = MagicMock(side_effect=RuntimeError("must not serialize failure"))
+    monkeypatch.setattr(worker, "_command_state", snapshot)
+    monkeypatch.setattr(
+        ApplyEventTimingPlanCommand,
+        "execute",
+        lambda *_: CommandResult(False, "Timing rejected", data={"detail": 42}),
+    )
+    results = []
+    worker.command_finished.connect(results.append)
+    worker.run_command(request)
+
+    snapshot.assert_not_called()
+    assert len(results) == 1
+    assert not results[0].success
+    assert is_graph_connection_result(results[0])
+    assert results[0].data["detail"] == 42
 
 
 def test_summary_failure_log_excludes_exception_content(worker, caplog):

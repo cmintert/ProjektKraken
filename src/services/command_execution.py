@@ -1,5 +1,6 @@
 """Atomic command effects and persistent history, behind worker entry points."""
 
+from collections.abc import Callable
 from typing import Literal
 
 from src.core.command import CommandProtocol, CommandResult
@@ -22,8 +23,10 @@ def execute_with_history(
     history: HistoryService | None,
     command: CommandProtocol,
     action: Action,
+    *,
+    snapshot_command: Callable[[CommandProtocol], dict[str, object]] | None = None,
 ) -> CommandResult:
-    """Publish success only after both authoring and history have committed."""
+    """Commit command effects, history, and any required acknowledgement state."""
     try:
         with command_transaction(database, restore_retry_state=True):
             raw = (
@@ -36,6 +39,12 @@ def execute_with_history(
                 raise _FailedResult(result)
             if history is not None and getattr(command, "is_undoable", True):
                 history.record_transition(command, action)
+            if snapshot_command is not None:
+                try:
+                    result.data["command_state"] = snapshot_command(command)
+                except Exception as exc:
+                    # The database transaction logs exception messages on rollback.
+                    raise RuntimeError("Command state snapshot failed.") from exc
         return result
     except _FailedResult as failure:
         return failure.result

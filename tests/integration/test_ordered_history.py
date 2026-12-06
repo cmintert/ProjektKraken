@@ -189,6 +189,102 @@ def test_history_failure_rolls_back_effects_and_stack(db_service, monkeypatch, a
     assert command.is_executed == executed
 
 
+@pytest.mark.parametrize(
+    ("action", "persistent"),
+    [("execute", True), ("undo", True), ("redo", True), ("execute", False)],
+)
+def test_snapshot_failure_rolls_back_and_allows_retry(
+    tmp_path, qapp, monkeypatch, caplog, action, persistent
+):
+    db, worker, coordinator, results = open_session(tmp_path / "world.kraken")
+    try:
+        db.insert_map(Map("Original", "map.png", id="map"))
+        monkeypatch.setattr(coordinator, "_show_error", lambda message: None)
+        if not persistent:
+            monkeypatch.setattr(
+                UpdateMapCommand, "persist_to_history", property(lambda self: False)
+            )
+        command = UpdateMapCommand("map", {"name": "Edited"})
+        if action != "execute":
+            coordinator.execute_command(command)
+            assert results[-1].success
+        if action == "redo":
+            coordinator.undo()
+            assert results[-1].success
+
+        dispatch = {
+            "execute": lambda: coordinator.execute_command(command),
+            "undo": coordinator.undo,
+            "redo": coordinator.redo,
+        }[action]
+        before = db.get_map("map").to_dict()
+        history_before = worker.history_service.load_stacks()
+        stacks_before = list(coordinator.undo_stack), list(coordinator.redo_stack)
+        results.clear()
+        attempts = []
+
+        def fail_snapshot(worker_command):
+            attempts.append(worker_command.command_id)
+            raise RuntimeError("private snapshot details")
+
+        with monkeypatch.context() as injection:
+            injection.setattr(worker, "_command_state", fail_snapshot)
+            dispatch()
+        assert attempts == [command.command_id]
+        assert len(results) == 1
+        assert not results[0].success
+        assert results[0].data["command_id"] == command.command_id
+        assert "private snapshot details" not in caplog.text
+        assert db.get_map("map").to_dict() == before
+        assert worker.history_service.load_stacks() == history_before
+        assert (coordinator.undo_stack, coordinator.redo_stack) == stacks_before
+
+        dispatch()
+        assert len(results) == 2
+        assert results[1].success
+        assert db.get_map("map").name == ("Original" if action == "undo" else "Edited")
+    finally:
+        close_session(db, worker)
+
+
+@pytest.mark.parametrize("failing_diagnostic", ["cache", "trace"])
+def test_committed_acknowledgement_preserves_live_undo(
+    tmp_path, qapp, monkeypatch, caplog, failing_diagnostic
+):
+    db, worker, coordinator, results = open_session(tmp_path / "world.kraken")
+    try:
+        db.insert_map(Map("Original", "map.png", id="map"))
+        command = UpdateMapCommand("map", {"name": "Edited"})
+
+        def fail(*args):
+            raise RuntimeError("private diagnostic details")
+
+        with monkeypatch.context() as injection:
+            if failing_diagnostic == "cache":
+                injection.setattr(
+                    worker, "temporal_manager", SimpleNamespace(clear_all_cache=fail)
+                )
+            else:
+                injection.setattr("src.services.worker.finish_trace", fail)
+            coordinator.execute_command(command)
+        assert len(results) == 1
+        assert results[0].success
+        assert results[0].data["operation_trace"]["command_id"] == command.command_id
+        assert "post-commit" in caplog.text
+        assert "private diagnostic details" not in caplog.text
+        assert db.get_map("map").name == "Edited"
+        assert len(worker.history_service.load_stacks()["undo"]) == 1
+
+        coordinator.undo()
+        assert results[-1].success
+        assert db.get_map("map").name == "Original"
+        coordinator.redo()
+        assert results[-1].success
+        assert db.get_map("map").name == "Edited"
+    finally:
+        close_session(db, worker)
+
+
 def test_invalid_active_history_is_not_partially_loaded(tmp_path, qapp):
     db, worker, coordinator, _ = open_session(tmp_path / "world.kraken")
     for key in "ab":

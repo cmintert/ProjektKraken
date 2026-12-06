@@ -596,6 +596,21 @@ def test_timeline_preparation_and_worker_dependencies(relative, allowed):
         ), "Layout workers must not measure or manipulate GUI objects"
 
 
+def test_command_execution_stays_below_worker_and_command_layers():
+    modules = {
+        module
+        for _, module in _imported_modules(
+            _SOURCE_ROOT / "services/command_execution.py"
+        )
+    }
+    assert not any(
+        module.startswith(
+            ("PySide6", "src.app", "src.gui", "src.commands", "src.services.worker")
+        )
+        for module in modules
+    )
+
+
 def test_entity_context_projection_has_no_ui_or_mutation_dependencies():
     for relative in (
         "services/entity_context_projection.py",

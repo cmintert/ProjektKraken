@@ -8,7 +8,7 @@ import logging
 import sqlite3
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, List, Optional, Set, Union, cast
+from typing import TYPE_CHECKING, Any, List, NamedTuple, Optional, Set, Union, cast
 
 from PySide6.QtCore import QObject, Signal, SignalInstance, Slot
 
@@ -24,7 +24,7 @@ from src.services import longform_builder
 from src.services.asset_store import AssetStore
 from src.services.attachment_service import AttachmentService
 from src.services.calendar_context_service import ensure_active_calendar
-from src.services.command_execution import execute_with_history
+from src.services.command_execution import Action, execute_with_history
 from src.services.db_service import DatabaseService
 from src.services.detail_snapshot_service import DetailSnapshotService
 from src.services.migrations import MigrationError
@@ -47,6 +47,39 @@ logger = logging.getLogger(__name__)
 
 _LEGACY_ANALYSIS_ARG_COUNT = 3
 _SCOPED_ANALYSIS_ARG_COUNT = 6
+
+
+class _CommandMessages(NamedTuple):
+    prefix: str
+    invalid: str
+    started: str
+    finished: str
+    failed: str
+
+
+_COMMAND_MESSAGES: dict[Action, _CommandMessages] = {
+    "execute": _CommandMessages(
+        "",
+        "Invalid command request.",
+        "Executing",
+        "Finished",
+        "An unexpected error occurred during execution.",
+    ),
+    "undo": _CommandMessages(
+        "Undo_",
+        "Invalid undo request.",
+        "Undoing",
+        "Undone",
+        "Failed to undo operation.",
+    ),
+    "redo": _CommandMessages(
+        "Redo_",
+        "Invalid redo request.",
+        "Redoing",
+        "Redone",
+        "Failed to redo operation.",
+    ),
+}
 
 
 class DatabaseWorker(QObject):
@@ -703,238 +736,140 @@ class DatabaseWorker(QObject):
 
     @Slot(object)
     def run_command(self, request: object) -> None:
-        """Execute a serialized command intent with the worker-owned database.
-
-        Args:
-            request: Serializable command payload. A command object is accepted
-                temporarily for compatibility with direct unit tests.
-
-        Emits:
-            command_finished (CommandResult): The result of the command
-                                               execution.
-            error_occurred (str): If a critical error prevents execution
-                                  (though usually captured in result).
-            operation_started (str): Status update.
-            operation_finished (str): Status update.
-
-        """
-        trace = trace_from_request(request)
-        if trace is not None:
-            trace_event(trace, "started")
-        try:
-            command = self._command_from_request(request)
-        except Exception as exc:
-            logger.error("Invalid command request type=%s", type(exc).__name__)
-            self.command_finished.emit(
-                finish_trace(
-                    trace,
-                    CommandResult(
-                        success=False,
-                        message="Invalid command request.",
-                        command_name="InvalidCommand",
-                    ),
-                )
-            )
-            return
-
-        if not self.db_service:
-            cmd_name = command.__class__.__name__
-            self.command_finished.emit(
-                finish_trace(
-                    trace,
-                    CommandResult(
-                        success=False,
-                        message="Database is not ready for editing.",
-                        command_name=cmd_name,
-                        data={"command_id": command.command_id},
-                    ),
-                )
-            )
-            return
-
-        command_name = command.__class__.__name__
-        try:
-            self.operation_started.emit(f"Executing {command_name}...")
-
-            result_obj = execute_with_history(
-                self.db_service, self.history_service, command, "execute"
-            )
-            result_obj.command_name = command_name
-            result_obj.data.setdefault("command_id", command.command_id)
-            if result_obj.success and self.temporal_manager is not None:
-                self.temporal_manager.clear_all_cache()
-            result_obj.data["command_state"] = self._command_state(command)
-            self.command_finished.emit(finish_trace(trace, result_obj))
-            self.operation_finished.emit(f"Finished {command_name}.")
-
-        except Exception as exc:
-            logger.error(
-                "Command execution failed operation_id=%s error_type=%s stack=%s",
-                trace["operation_id"] if trace else "unknown",
-                type(exc).__name__,
-                safe_stack(exc),
-            )
-            # Emit failure result
-            fail_res = CommandResult(
-                success=False,
-                message="An unexpected error occurred during execution.",
-                command_name=command_name,
-                data={
-                    "command_id": command.command_id,
-                    "command_state": self._command_state(command),
-                },
-            )
-            self.command_finished.emit(finish_trace(trace, fail_res))
+        """Execute a command with the worker-owned database."""
+        self._run_command_action(request, "execute")
 
     @Slot(object)
     def run_undo(self, request: object) -> None:
-        """Undoes a command.
-
-        Args:
-            request: Serialized command state to undo.
-
-        Emits:
-            command_finished (CommandResult): Result indicating undo success.
-
-        """
-        trace = trace_from_request(request)
-        if trace is not None:
-            trace_event(trace, "started")
-        try:
-            command = self._command_from_request(request)
-        except Exception:
-            self.command_finished.emit(
-                finish_trace(
-                    trace,
-                    CommandResult(
-                        success=False,
-                        message="Invalid undo request.",
-                        command_name="Undo_InvalidCommand",
-                    ),
-                )
-            )
-            return
-
-        if not self.db_service:
-            self.command_finished.emit(
-                finish_trace(
-                    trace,
-                    CommandResult(
-                        success=False,
-                        message="Database is not ready for editing.",
-                        command_name=f"Undo_{command.__class__.__name__}",
-                        data={"command_id": command.command_id},
-                    ),
-                )
-            )
-            return
-
-        command_name = command.__class__.__name__
-        try:
-            self.operation_started.emit(f"Undoing {command_name}...")
-            result_obj = execute_with_history(
-                self.db_service, self.history_service, command, "undo"
-            )
-            result_obj.command_name = f"Undo_{command_name}"
-            result_obj.data.setdefault("command_id", command.command_id)
-            if result_obj.success and self.temporal_manager is not None:
-                self.temporal_manager.clear_all_cache()
-            result_obj.data["command_state"] = self._command_state(command)
-            self.command_finished.emit(finish_trace(trace, result_obj))
-            self.operation_finished.emit(f"Undone {command_name}.")
-
-        except Exception as exc:
-            logger.error(
-                "Undo failed operation_id=%s error_type=%s stack=%s",
-                trace["operation_id"] if trace else "unknown",
-                type(exc).__name__,
-                safe_stack(exc),
-            )
-            fail_res = CommandResult(
-                success=False,
-                message="Failed to undo operation.",
-                command_name=f"Undo_{command_name}",
-                data={
-                    "command_id": command.command_id,
-                    "command_state": self._command_state(command),
-                },
-            )
-            self.command_finished.emit(finish_trace(trace, fail_res))
+        """Undo a command with the worker-owned database."""
+        self._run_command_action(request, "undo")
 
     @Slot(object)
     def run_redo(self, request: object) -> None:
-        """Redoes a command.
+        """Redo a command with the worker-owned database."""
+        self._run_command_action(request, "redo")
 
-        Args:
-            request: Serialized command state to redo.
-
-        Emits:
-            command_finished (CommandResult): Result indicating redo success.
-
-        """
+    def _run_command_action(self, request: object, action: Action) -> None:
+        """Run one command and publish its result from the database worker."""
+        messages = _COMMAND_MESSAGES[action]
         trace = trace_from_request(request)
         if trace is not None:
-            trace_event(trace, "started")
+            try:
+                trace_event(trace, "started")
+            except Exception as exc:
+                self._log_command_error("start trace", trace, exc)
         try:
             command = self._command_from_request(request)
-        except Exception:
-            self.command_finished.emit(
-                finish_trace(
-                    trace,
-                    CommandResult(
-                        success=False,
-                        message="Invalid redo request.",
-                        command_name="Redo_InvalidCommand",
-                    ),
-                )
-            )
-            return
-
-        if not self.db_service:
-            self.command_finished.emit(
-                finish_trace(
-                    trace,
-                    CommandResult(
-                        success=False,
-                        message="Database is not ready for editing.",
-                        command_name=f"Redo_{command.__class__.__name__}",
-                        data={"command_id": command.command_id},
-                    ),
-                )
+            command_id = command.command_id
+        except Exception as exc:
+            self._log_command_error("request reconstruction", trace, exc)
+            self._publish_command_result(
+                trace,
+                CommandResult(
+                    success=False,
+                    message=messages.invalid,
+                    command_name=f"{messages.prefix}InvalidCommand",
+                ),
             )
             return
 
         command_name = command.__class__.__name__
-        try:
-            self.operation_started.emit(f"Redoing {command_name}...")
-            result_obj = execute_with_history(
-                self.db_service, self.history_service, command, "redo"
+        result_name = f"{messages.prefix}{command_name}"
+        database = self.db_service
+        if not database:
+            self._publish_command_result(
+                trace,
+                CommandResult(
+                    success=False,
+                    message="Database is not ready for editing.",
+                    command_name=result_name,
+                    data={"command_id": command_id},
+                ),
             )
-            result_obj.command_name = f"Redo_{command_name}"
-            result_obj.data.setdefault("command_id", command.command_id)
-            if result_obj.success and self.temporal_manager is not None:
-                self.temporal_manager.clear_all_cache()
-            result_obj.data["command_state"] = self._command_state(command)
-            self.command_finished.emit(finish_trace(trace, result_obj))
-            self.operation_finished.emit(f"Redone {command_name}.")
+            return
 
-        except Exception as exc:
-            logger.error(
-                "Redo failed operation_id=%s error_type=%s stack=%s",
-                trace["operation_id"] if trace else "unknown",
-                type(exc).__name__,
-                safe_stack(exc),
+        try:
+            self.operation_started.emit(f"{messages.started} {command_name}...")
+            result = execute_with_history(
+                database,
+                self.history_service,
+                command,
+                action,
+                snapshot_command=self._command_state,
             )
-            fail_res = CommandResult(
-                success=False,
-                message="Failed to redo operation.",
-                command_name=f"Redo_{command_name}",
-                data={
-                    "command_id": command.command_id,
-                    "command_state": self._command_state(command),
+        except Exception as exc:
+            self._log_command_error("execution", trace, exc)
+            result = CommandResult(success=False, message=messages.failed)
+            self._complete_command(request, trace, command_id, result_name, result)
+            return
+
+        self._complete_command(request, trace, command_id, result_name, result)
+        self.operation_finished.emit(f"{messages.finished} {command_name}.")
+
+    def _complete_command(
+        self,
+        request: object,
+        trace: dict[str, str | int | float] | None,
+        command_id: str,
+        result_name: str,
+        result: CommandResult,
+    ) -> None:
+        """Enrich the final outcome and deliver it after any cache invalidation."""
+        result.command_name = result_name
+        result.data.setdefault("command_id", command_id)
+        if result.success:
+            if self.temporal_manager is not None:
+                try:
+                    self.temporal_manager.clear_all_cache()
+                except Exception as exc:
+                    self._log_command_error(
+                        "post-commit cache invalidation", trace, exc
+                    )
+        elif isinstance(request, dict):
+            # Reconstruction already validated these fields. Reuse intent for
+            # failure routing, including timing wrappers around graph commands.
+            result.data.setdefault(
+                "command_state",
+                {
+                    "type": request.get("type"),
+                    "data": request.get("data", {}),
+                    "base": request.get("base", {}),
                 },
             )
-            self.command_finished.emit(finish_trace(trace, fail_res))
+        self._publish_command_result(trace, result)
+
+    def _publish_command_result(
+        self, trace: dict[str, str | int | float] | None, result: CommandResult
+    ) -> None:
+        """Keep correlation independent of diagnostic logging and emit once."""
+        if trace is not None:
+            result.data.setdefault("command_id", trace["command_id"])
+            result.data["operation_trace"] = trace
+            try:
+                finish_trace(trace, result)
+            except Exception as exc:
+                phase = (
+                    "post-commit result trace" if result.success else "failure trace"
+                )
+                self._log_command_error(phase, trace, exc)
+        try:
+            self.command_finished.emit(result)
+        except Exception as exc:
+            phase = "post-commit delivery" if result.success else "failure delivery"
+            self._log_command_error(phase, trace, exc)
+
+    @staticmethod
+    def _log_command_error(
+        phase: str, trace: dict[str, str | int | float] | None, exc: Exception
+    ) -> None:
+        """Record a command lifecycle error without including authored text."""
+        logger.error(
+            "Command %s failed operation_id=%s error_type=%s stack=%s",
+            phase,
+            trace["operation_id"] if trace else "unknown",
+            type(exc).__name__,
+            safe_stack(exc),
+        )
 
     @Slot()
     def load_current_time(self) -> None:
