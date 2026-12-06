@@ -2,7 +2,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QSignalSpy
-from PySide6.QtWidgets import QAbstractItemView, QComboBox
+from PySide6.QtWidgets import QAbstractItemView, QComboBox, QHeaderView
 
 from src.core.theme_manager import ThemeManager
 from src.gui.widgets.attribute_editor import AttributeEditorWidget
@@ -92,6 +92,25 @@ def test_parse_value_logic(editor):
     assert editor._parse_value("false", "Boolean") is False
 
     assert editor._parse_value("anything", "String") == "anything"
+
+
+def test_bulk_refresh_preserves_sources_and_row_controls(editor):
+    attributes = {f"field {index}": index for index in range(100)}
+    editor.load_attributes(attributes)
+    type_control = editor.table.cellWidget(90, 2)
+    changed = QSignalSpy(editor.attributes_changed)
+    attributes["field 90"] = True
+    editor.refresh_attributes(attributes)
+    editor.set_source_labels({"field 90": {"kind": "relation", "event_name": "Change"}})
+
+    assert editor.get_attributes() == attributes
+    assert editor.table.cellWidget(90, 2) is type_control
+    assert type_control.currentText() == "Boolean"
+    assert editor.table.item(90, 3).text() == "Change"
+    assert editor.table.verticalHeader().sectionResizeMode(90) == (
+        QHeaderView.ResizeMode.ResizeToContents
+    )
+    assert changed.count() == 0
 
 
 def _has_focus_frame(table, row, column):

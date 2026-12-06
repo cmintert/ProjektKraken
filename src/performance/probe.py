@@ -50,6 +50,7 @@ class PerformanceProbeOptions:
     visible: bool
     timeout_seconds: float
     trace_path: Path | None
+    editor_clicks: str | None = None
 
 
 def parse_performance_probe_options(
@@ -71,6 +72,10 @@ def parse_performance_probe_options(
     parser.add_argument("--performance-probe-timeout", type=float, default=600.0)
     parser.add_argument("--performance-probe-visible", action="store_true")
     parser.add_argument("--performance-probe-trace", type=Path)
+    parser.add_argument(
+        "--performance-probe-editor-clicks",
+        choices=("warm", "event", "entity", "entity-stress"),
+    )
     options, _unknown = parser.parse_known_args(argv[1:])
     return PerformanceProbeOptions(
         report_path=options.performance_probe_report.resolve(),
@@ -87,6 +92,7 @@ def parse_performance_probe_options(
             if options.performance_probe_trace
             else None
         ),
+        editor_clicks=options.performance_probe_editor_clicks,
     )
 
 
@@ -175,7 +181,23 @@ class PerformanceProbeController(QObject):
             self._errors.append("Application startup reported failure.")
             self._finish(1)
             return
-        QTimer.singleShot(0, self._run)
+        QTimer.singleShot(
+            0, self._run_editor_clicks if self._options.editor_clicks else self._run
+        )
+
+    def _run_editor_clicks(self) -> None:
+        from src.performance.editor_clicks import run_editor_clicks
+
+        try:
+            run_editor_clicks(
+                self._window,
+                self._options.editor_clicks or "",
+                self._options.repetitions,
+                self._record,
+            )
+        except RuntimeError as exc:
+            self._errors.append(str(exc))
+        self._finish(int(bool(self._errors)))
 
     def _run(self) -> None:
         monitor = EventLoopMonitor()

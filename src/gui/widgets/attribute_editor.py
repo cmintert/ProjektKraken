@@ -4,6 +4,8 @@ Provides a table-based interface for editing key-value attribute pairs with supp
 different data types.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal, Slot
@@ -127,9 +129,6 @@ class AttributeEditorWidget(QWidget):
         Hidden values remain preserved by :meth:`get_attributes` even though
         their rows are not displayed.
         """
-        self._block_signals = True
-        self.table.setRowCount(0)
-        self.table.setColumnHidden(3, True)
         self._hidden_attributes = (
             {}
             if show_hidden
@@ -147,10 +146,37 @@ class AttributeEditorWidget(QWidget):
             }
         )
 
-        for key, value in display_attributes.items():
-            self._add_row(key, value)
+        with self._bulk_table_update():
+            self.table.setRowCount(0)
+            self.table.setColumnHidden(3, True)
+            self.table.setRowCount(len(display_attributes))
+            for row, (key, value) in enumerate(display_attributes.items()):
+                self._populate_row(row, key, value)
 
-        self._block_signals = False
+    @contextmanager
+    def _bulk_table_update(self) -> Iterator[None]:
+        """Avoid recalculating content-based sizes as individual cells change."""
+        table = self.table
+        vertical = table.verticalHeader()
+        horizontal = table.horizontalHeader()
+        columns = (2, 3)
+        column_modes = [horizontal.sectionResizeMode(col) for col in columns]
+        previous = self._block_signals
+        updates = table.updatesEnabled()
+        self._block_signals = True
+        table.setUpdatesEnabled(False)
+        fixed = QHeaderView.ResizeMode.Fixed
+        vertical.setSectionResizeMode(fixed)
+        for column in columns:
+            horizontal.setSectionResizeMode(column, fixed)
+        try:
+            yield
+        finally:
+            vertical.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            for column, mode in zip(columns, column_modes, strict=True):
+                horizontal.setSectionResizeMode(column, mode)
+            table.setUpdatesEnabled(updates)
+            self._block_signals = previous
 
     def refresh_attributes(self, attributes: dict[str, Any]) -> None:
         """Refresh resolved values in place when the table structure is unchanged."""
@@ -163,13 +189,9 @@ class AttributeEditorWidget(QWidget):
         self._hidden_attributes = {
             key: value for key, value in attributes.items() if key.startswith("_")
         }
-        previous = self._block_signals
-        self._block_signals = True
-        try:
+        with self._bulk_table_update():
             for row, (_, value) in enumerate(visible):
                 self._set_row_value(row, value)
-        finally:
-            self._block_signals = previous
 
     def _row_keys(self) -> list[str]:
         keys: list[str] = []
@@ -221,9 +243,7 @@ class AttributeEditorWidget(QWidget):
 
     def set_source_labels(self, sources: dict[str, dict[str, Any]]) -> None:
         """Show the effective owner of each visible attribute as a row tooltip."""
-        previous = self._block_signals
-        self._block_signals = True
-        try:
+        with self._bulk_table_update():
             self.table.setColumnHidden(3, False)
             for row in range(self.table.rowCount()):
                 name_item = self.table.item(row, 0)
@@ -256,8 +276,6 @@ class AttributeEditorWidget(QWidget):
                 source_item.setToolTip(label)
                 source_item.setFlags(source_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table.setItem(row, 3, source_item)
-        finally:
-            self._block_signals = previous
 
     def update_attribute_value(self, key: str, value: Any) -> None:
         """Updates the value of an existing attribute in the table without breaking focus.
@@ -286,7 +304,9 @@ class AttributeEditorWidget(QWidget):
         """
         row = self.table.rowCount()
         self.table.insertRow(row)
+        self._populate_row(row, key, value)
 
+    def _populate_row(self, row: int, key: str, value: Any) -> None:
         val_type, str_val = self._display_value(value)
 
         # Key

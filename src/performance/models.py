@@ -57,3 +57,4 @@ PROFILES: dict[str, FixtureProfile] = {
     ),
 }
 
+EDITOR_SMALL_PROFILE = FixtureProfile("editor-small", 150, 350, 600)

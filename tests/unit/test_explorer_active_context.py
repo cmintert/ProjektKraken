@@ -33,7 +33,13 @@ def context(qtbot):
         editor.relation_authoring = None
     window.navigation_coordinator = NavigationCoordinator(window)
     window.unified_list.item_selected.connect(
-        window.navigation_coordinator.on_item_selected
+        window.navigation_coordinator.on_explorer_item_selected
+    )
+    window.unified_list.list_widget.pointer_selection_finished.connect(
+        window.navigation_coordinator.on_explorer_pointer_finished
+    )
+    window.unified_list.drag_started.connect(
+        window.navigation_coordinator.on_drag_started
     )
     return window
 
@@ -44,6 +50,64 @@ def identities(widget):
         (index.data(ExplorerModel.ItemTypeRole), index.data(ExplorerModel.ItemIdRole))
         for index in (proxy.index(row, 0) for row in range(proxy.rowCount()))
     ]
+
+
+@pytest.mark.parametrize("gesture", ["click", "drag", "release_elsewhere"])
+def test_explorer_routes_only_completed_pointer_selection(context, qtbot, gesture):
+    widget = context.unified_list
+    nav = context.navigation_coordinator
+    widget.set_data(
+        [Event(id="next", name="Next", lore_date=1.0)],
+        [Entity(id="prior", name="Prior", type="Person")],
+    )
+    nav.set_global_selection("entity", "prior")
+    context.show()
+    view = widget.list_widget
+    target = widget._proxy_model.index(0, 0)
+    assert target.data(ExplorerModel.ItemIdRole) == "next"
+    point = view.visualRect(target).center()
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=point)
+    qtbot.wait(300)
+    assert nav.selected_id == "prior"
+    context.data_coordinator.load_event_details.assert_not_called()
+
+    if gesture == "drag":
+        with patch.object(QDrag, "exec", return_value=Qt.DropAction.IgnoreAction):
+            view.startDrag(Qt.DropAction.CopyAction)
+    elif gesture == "release_elsewhere":
+        point = view.visualRect(widget._proxy_model.index(1, 0)).center()
+    qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=point)
+    if gesture == "click":
+        assert nav.selected_id == "next"
+        context.data_coordinator.load_event_details.assert_called_once_with("next")
+    else:
+        assert nav.selected_id == "prior"
+        context.data_coordinator.load_event_details.assert_not_called()
+
+
+def test_visible_to_visible_selection_does_not_invalidate_filters(context):
+    widget = context.unified_list
+    widget.set_data(
+        [],
+        [
+            Entity(id="one", name="Visible one", type="Person"),
+            Entity(id="two", name="Visible two", type="Person"),
+            Entity(id="hidden", name="Hidden", type="Person"),
+        ],
+    )
+    widget.search_bar.setText("Visible")
+    proxy = widget._proxy_model
+    with patch.object(
+        proxy, "_invalidate_with_pin", wraps=proxy._invalidate_with_pin
+    ) as refresh:
+        widget.set_active_item("entity", "one")
+        widget.set_active_item("entity", "two")
+        refresh.assert_not_called()
+        widget.set_active_item("entity", "hidden")
+        assert identities(widget)[0] == ("entity", "hidden")
+        widget.set_active_item("entity", "one")
+        assert identities(widget) == [("entity", "one"), ("entity", "two")]
+        assert refresh.call_count == 2
 
 
 @pytest.mark.parametrize("kind", ["entity", "event"])

@@ -54,7 +54,9 @@ class ExplorerFilterProxyModel(QSortFilterProxyModel):
     def set_active_item(self, identity: tuple[str, str] | None) -> None:
         """Keep an accepted active object available through restrictive filters."""
         self._active_item = identity
-        self.invalidate()
+        pinned = self._find_pinned_row()
+        if pinned != self._pinned_source_row:
+            self._invalidate_with_pin(pinned)
 
     def _is_pinned(self, index: QModelIndex | QPersistentModelIndex) -> bool:
         """Read the pin decision cached once for this source/filter snapshot."""
@@ -62,14 +64,20 @@ class ExplorerFilterProxyModel(QSortFilterProxyModel):
 
     def invalidate(self) -> None:
         """Evaluate the active filter exception once, outside sorting callbacks."""
-        self._pinned_source_row = None
+        self._invalidate_with_pin(self._find_pinned_row())
+
+    def _find_pinned_row(self) -> int | None:
         source = self.sourceModel()
         if isinstance(source, ExplorerModel) and self._active_item is not None:
             index = source.find_item_index(*self._active_item)
             if index is not None:
                 item = source.get_item(index)
                 if item is not None and not self._matches_filters(*item):
-                    self._pinned_source_row = index.row()
+                    return index.row()
+        return None
+
+    def _invalidate_with_pin(self, pinned: int | None) -> None:
+        self._pinned_source_row = pinned
         if self.sortRole() == self.SourceOrderRole:
             # Native source order needs no Python comparator when nothing is pinned.
             super().sort(

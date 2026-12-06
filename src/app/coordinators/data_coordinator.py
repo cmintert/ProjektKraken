@@ -39,10 +39,13 @@ from src.core.events import Event
 from src.core.summary_data import SummaryData
 
 if TYPE_CHECKING:
+    from src.app.coordinators.editor_click_trace import EditorClickTrace
     from src.app.main_window import MainWindow
     from src.services.worker import DatabaseWorker
 
 logger = logging.getLogger(__name__)
+
+_DetailRequest = tuple[str, bool] | tuple[str, bool, int]
 
 
 class DataCoordinator(BaseCoordinator):
@@ -94,8 +97,8 @@ class DataCoordinator(BaseCoordinator):
         self._entity_detail_id: str | None = None
         self._event_relation_ids: set[str] = set()
         self._entity_relation_ids: set[str] = set()
-        self._event_detail_requests: list[tuple[str, bool]] = []
-        self._entity_detail_requests: list[tuple[str, bool]] = []
+        self._event_detail_requests: list[_DetailRequest] = []
+        self._entity_detail_requests: list[_DetailRequest] = []
 
         # Semantic completion debounce
         self._pending_semantic_prefix: str = ""
@@ -178,7 +181,9 @@ class DataCoordinator(BaseCoordinator):
             "load_entities",
         )
 
-    def load_event_details(self, event_id: str, relations_only: bool = False) -> None:
+    def load_event_details(
+        self, event_id: str, relations_only: bool = False, *, click_token: int = 0
+    ) -> None:
         """Requests loading details for a specific event.
 
         Args:
@@ -191,15 +196,19 @@ class DataCoordinator(BaseCoordinator):
                 event_id,
                 editor.current_event_id == event_id
                 and (editor.save_pending or relations_only),
+                click_token,
             )
         )
         invoke_queued(
             self.main_window.worker,
             "load_event_details",
             Q_ARG(str, event_id),
+            *((Q_ARG(int, click_token),) if click_token else ()),
         )
 
-    def load_entity_details(self, entity_id: str, relations_only: bool = False) -> None:
+    def load_entity_details(
+        self, entity_id: str, relations_only: bool = False, *, click_token: int = 0
+    ) -> None:
         """Requests loading details for a specific entity.
 
         Args:
@@ -212,12 +221,14 @@ class DataCoordinator(BaseCoordinator):
                 entity_id,
                 editor.current_entity_id == entity_id
                 and (editor.save_pending or relations_only),
+                click_token,
             )
         )
         invoke_queued(
             self.main_window.worker,
             "load_entity_details",
             Q_ARG(str, entity_id),
+            *((Q_ARG(int, click_token),) if click_token else ()),
         )
 
     def load_completer_data(self) -> None:
@@ -415,7 +426,13 @@ class DataCoordinator(BaseCoordinator):
         request = (
             self._event_detail_requests.pop(0) if self._event_detail_requests else None
         )
-        preserve_document = request == (self._event_detail_id, True)
+        trace, token = self._trace_detail(
+            request, event, len(relations) + len(incoming)
+        )
+        preserve_document = request is not None and request[:2] == (
+            self._event_detail_id,
+            True,
+        )
         navigation = getattr(self.main_window, "navigation_coordinator", None)
         if event is None and request is not None:
             self.editor_hydration_failed.emit("event", request[0])
@@ -451,6 +468,8 @@ class DataCoordinator(BaseCoordinator):
         )
         if isinstance(event, Event) and editor.current_event_id == event.id:
             self.editor_hydrated.emit("event", event.id)
+            if trace is not None:
+                trace.hydrated(token)
 
     @Slot(object, list, list)
     def on_entity_details_ready(
@@ -470,7 +489,13 @@ class DataCoordinator(BaseCoordinator):
             if self._entity_detail_requests
             else None
         )
-        preserve_document = request == (self._entity_detail_id, True)
+        trace, token = self._trace_detail(
+            request, entity, len(relations) + len(incoming)
+        )
+        preserve_document = request is not None and request[:2] == (
+            self._entity_detail_id,
+            True,
+        )
         navigation = getattr(self.main_window, "navigation_coordinator", None)
         if entity is None and request is not None:
             self.editor_hydration_failed.emit("entity", request[0])
@@ -514,6 +539,22 @@ class DataCoordinator(BaseCoordinator):
             time_coordinator.resolve_selected_entity()
         if isinstance(entity, Entity) and editor.current_entity_id == entity.id:
             self.editor_hydrated.emit("entity", entity.id)
+            if trace is not None:
+                trace.hydrated(token)
+
+    def _trace_detail(
+        self, request: _DetailRequest | None, item: object, relation_count: int
+    ) -> "tuple[EditorClickTrace | None, int]":
+        if request is None or not request[2:]:
+            return None, 0
+        token = next(iter(request[2:]), 0)
+        if not token:
+            return None, 0
+        trace = self.main_window.navigation_coordinator.click_trace
+        if trace is not None:
+            trace.details_received(token, item, relation_count)
+            trace.gallery_requested(token)
+        return trace, token
 
     @Slot(list, list)
     def on_graph_data_ready(self, nodes: list, edges: list) -> None:

@@ -25,6 +25,8 @@ class AuthoringContextCoordinator(QObject):
 
     entity_context_invalidated = Signal()
     entity_context_presented = Signal()
+    click_context_started = Signal(str, str)
+    click_context_finished = Signal(str, str)
 
     def __init__(self, main_window: "MainWindow") -> None:
         """Initialize request identity and debounce state."""
@@ -110,8 +112,13 @@ class AuthoringContextCoordinator(QObject):
         self.entity_context_invalidated.connect(self._connection_browse.invalidate)
         self.entity_context_presented.connect(self._connection_browse.restart)
         self._connection_browse.revision_changed.connect(self.schedule_entity_refresh)
+        self._connection_browse.page_presented.connect(self._entity_page_presented)
         worker.command_finished.connect(self._connection_browse.invalidate, queued)
         worker.cleanup_finished.connect(self._connection_browse.stop, queued)
+
+    @Slot(str)
+    def _entity_page_presented(self, entity_id: str) -> None:
+        self.click_context_finished.emit("entity", entity_id)
 
     @Slot(float)
     def on_viewing_time_changed(self, _date: float) -> None:
@@ -157,6 +164,7 @@ class AuthoringContextCoordinator(QObject):
             editor.clear_authoring_context()
             return
         editor.set_authoring_context_loading()
+        self.click_context_started.emit("event", editor.current_event_id)
         self._timer.start()
 
     @Slot()
@@ -197,6 +205,7 @@ class AuthoringContextCoordinator(QObject):
             editor.clear_authoring_context()
             return
         editor.set_authoring_context_loading()
+        self.click_context_started.emit("entity", editor.current_entity_id)
         self._entity_timer.start()
 
     @Slot()
@@ -211,6 +220,7 @@ class AuthoringContextCoordinator(QObject):
         _world, mode, date, _map_id = self._entity_inputs
         if mode != "all_history" and date is None:
             editor.set_authoring_context_unavailable()
+            self.click_context_finished.emit("entity", entity_id)
             return
         request_id = str(uuid.uuid4())
         self._active_entity_request_id = request_id
@@ -244,14 +254,17 @@ class AuthoringContextCoordinator(QObject):
             return
         if not snapshot:
             editor.set_authoring_context_unavailable()
+            self.click_context_finished.emit("event", event_id)
             return
         try:
             context = EventAuthoringContext.from_dict(snapshot)
         except (KeyError, TypeError, ValueError):
             logger.error("Invalid Event authoring-context snapshot", exc_info=True)
             editor.set_authoring_context_unavailable()
+            self.click_context_finished.emit("event", event_id)
             return
         editor.set_authoring_context(context)
+        self.click_context_finished.emit("event", event_id)
 
     @Slot(str, str, dict)
     def on_entity_context_loaded(
@@ -268,18 +281,21 @@ class AuthoringContextCoordinator(QObject):
             return
         if not snapshot:
             editor.set_authoring_context_unavailable()
+            self.click_context_finished.emit("entity", entity_id)
             return
         try:
             context = EntityAuthoringContext.from_dict(snapshot)
         except (KeyError, TypeError, ValueError):
             logger.error("Invalid Entity authoring-context snapshot", exc_info=True)
             editor.set_authoring_context_unavailable()
+            self.click_context_finished.emit("entity", entity_id)
             return
         if (context.mode, context.context_date) != (
             self.entity_mode.value,
             self._entity_query()[2],
         ):
             editor.set_authoring_context_unavailable()
+            self.click_context_finished.emit("entity", entity_id)
             return
         editor.authoring_context.set_description_changes(
             snapshot.get("human_description_changes", {})

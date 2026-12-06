@@ -6,6 +6,7 @@ Separated from MainWindow to allow for easier testing and future refactoring.
 
 import os
 import sys
+from typing import TYPE_CHECKING
 
 import shiboken6
 from dotenv import load_dotenv
@@ -51,6 +52,10 @@ from src.core.runtime_diagnostics import (  # noqa: E402
     shutdown_runtime_diagnostics,
 )
 from src.core.theme_manager import ThemeManager  # noqa: E402
+
+if TYPE_CHECKING:
+    from src.app.main_window import MainWindow
+    from src.performance.probe import PerformanceProbeOptions
 
 install_qt_message_handler()
 
@@ -197,6 +202,7 @@ def main() -> None:
             window.startup_completed.connect(lambda _success: splash.dismiss(window))
             # Retain the splash until the asynchronous startup signal arrives.
             setattr(app, "_startup_splash", splash)
+        _configure_editor_click_trace(window, performance_probe_options)
         window.show()
 
         if package_smoke_options is not None:
@@ -232,6 +238,29 @@ def main() -> None:
         finally:
             cleanup_app(app)
         sys.exit(1)
+
+
+def _configure_editor_click_trace(
+    window: "MainWindow", options: "PerformanceProbeOptions | None"
+) -> None:
+    enabled_for_probe = options is not None and options.editor_clicks is not None
+    if not enabled_for_probe and os.environ.get("KRAKEN_TRACE_EDITOR_CLICKS") != "1":
+        return
+    from src.app.coordinators.editor_click_trace import EditorClickTrace
+    from src.core.paths import get_log_directory
+
+    if enabled_for_probe:
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    trace_path = (
+        options.report_path.with_name("editor-clicks.jsonl")
+        if options is not None
+        else get_log_directory() / "editor-clicks.jsonl"
+    )
+    window.navigation_coordinator.click_trace = (
+        EditorClickTrace(window, trace_path, timeout_ms=75_000)
+        if enabled_for_probe
+        else EditorClickTrace(window, trace_path)
+    )
 
 
 def cleanup_app(app: QApplication | None = None) -> None:

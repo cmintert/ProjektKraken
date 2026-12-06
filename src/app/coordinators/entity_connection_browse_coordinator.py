@@ -16,6 +16,7 @@ class EntityConnectionBrowseCoordinator(QObject):
 
     requested = Signal(dict)
     revision_changed = Signal()
+    page_presented = Signal(str)
 
     def __init__(
         self,
@@ -140,6 +141,7 @@ class EntityConnectionBrowseCoordinator(QObject):
                 retry=True,
                 entity_id=self._query["entity_id"],
             )
+            self.page_presented.emit(self._query["entity_id"])
             return
         self._cursor = response["cursor"]
         self._rows.extend(response["rows"])
@@ -167,6 +169,7 @@ class EntityConnectionBrowseCoordinator(QObject):
             reveal=self._page_start > 0,
             entity_id=self._query["entity_id"],
         )
+        self.page_presented.emit(self._query["entity_id"])
 
     @Slot()
     def _check(self) -> None:

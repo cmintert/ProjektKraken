@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from PySide6.QtCore import (
     QMimeData,
     QModelIndex,
+    QPersistentModelIndex,
     QSignalBlocker,
     QSize,
     QSortFilterProxyModel,
@@ -67,9 +68,17 @@ class DraggableListView(QListView):
         self.setDragEnabled(True)
         self.setDragDropMode(QListView.DragDropMode.DragOnly)
         self._drag_pill = None  # Will be created during drag
+        self._pressed_row = QPersistentModelIndex()
+        self._pointer_pressed = False
         self.setMouseTracking(True)  # Enable mouse tracking for hover effects
 
     drag_started = Signal()
+    pointer_selection_finished = Signal(bool)
+
+    @property
+    def pointer_selection_pending(self) -> bool:
+        """Whether the current selection was made during a plain row press."""
+        return self._pointer_pressed
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Override to deselect items when clicking into free space.
@@ -78,14 +87,32 @@ class DraggableListView(QListView):
             event: The mouse event.
 
         """
-        from PySide6.QtCore import QModelIndex
-
         index = self.indexAt(event.position().toPoint())
+        if event.button() == Qt.MouseButton.LeftButton and not event.modifiers():
+            self._pressed_row = QPersistentModelIndex(index)
+            self._pointer_pressed = index.isValid()
         if not index.isValid():
             self.clearSelection()
             self.setCurrentIndex(QModelIndex())
 
         super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        """Commit selection only after a non-drag release on the pressed row."""
+        super().mouseReleaseEvent(event)
+        if event.button() != Qt.MouseButton.LeftButton or not self._pointer_pressed:
+            return
+        pressed = self._pressed_row
+        self._reset_pointer_selection()
+        self.pointer_selection_finished.emit(
+            pressed.isValid()
+            and pressed
+            == QPersistentModelIndex(self.indexAt(event.position().toPoint()))
+        )
+
+    def _reset_pointer_selection(self) -> None:
+        self._pressed_row = QPersistentModelIndex()
+        self._pointer_pressed = False
 
     def startDrag(self, supportedActions: Qt.DropAction) -> None:
         """Override to provide custom MIME data for dragged items.
@@ -100,6 +127,7 @@ class DraggableListView(QListView):
         if not index.isValid():
             return
 
+        self._reset_pointer_selection()
         self.drag_started.emit()
 
         # Get data from model using custom roles

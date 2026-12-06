@@ -8,6 +8,7 @@ import logging
 import sqlite3
 import traceback
 from pathlib import Path
+from time import perf_counter_ns
 from typing import TYPE_CHECKING, Any, List, NamedTuple, Optional, Set, Union, cast
 
 from PySide6.QtCore import QObject, Signal, SignalInstance, Slot
@@ -120,6 +121,7 @@ class DatabaseWorker(QObject):
     )  # tags, rel_types, attr_keys, entity_types
 
     event_details_loaded = Signal(Event, list, list)  # Event, relations, incoming
+    detail_read_timing = Signal(int, str, object)
     authoring_context_loaded = Signal(str, str, float, str, dict)
     entity_authoring_context_loaded = Signal(str, str, dict)
     entity_details_loaded = Signal(Entity, list, list)  # Entity, relations, incoming
@@ -493,14 +495,24 @@ class DatabaseWorker(QObject):
             self.error_occurred.emit(f"Failed to load dated geometry for map {map_id}.")
 
     @Slot(str)
-    def load_event_details(self, event_id: str) -> None:
+    @Slot(str, int)
+    def load_event_details(self, event_id: str, click_token: int = 0) -> None:
         """Loads event details and sends them back."""
+        if click_token:
+            self.detail_read_timing.emit(
+                click_token, "worker_started", perf_counter_ns()
+            )
         if not self.db_service:
+            self.event_details_loaded.emit(None, [], [])
             return
 
         try:
             self.operation_started.emit(f"Loading Event {event_id}...")
             snapshot = DetailSnapshotService(self.db_service).load_event(event_id)
+            if click_token:
+                self.detail_read_timing.emit(
+                    click_token, "snapshot_finished", perf_counter_ns()
+                )
             self.event_details_loaded.emit(
                 snapshot.item,
                 snapshot.relations,
@@ -510,6 +522,7 @@ class DatabaseWorker(QObject):
         except Exception:
             logger.error(f"Failed to load event details: {traceback.format_exc()}")
             self.error_occurred.emit(f"Failed to load event {event_id}")
+            self.event_details_loaded.emit(None, [], [])
 
     @Slot(str, str, float, str)
     def load_event_authoring_context(
@@ -554,14 +567,24 @@ class DatabaseWorker(QObject):
             )
 
     @Slot(str)
-    def load_entity_details(self, entity_id: str) -> None:
+    @Slot(str, int)
+    def load_entity_details(self, entity_id: str, click_token: int = 0) -> None:
         """Loads entity details and sends them back."""
+        if click_token:
+            self.detail_read_timing.emit(
+                click_token, "worker_started", perf_counter_ns()
+            )
         if not self.db_service:
+            self.entity_details_loaded.emit(None, [], [])
             return
 
         try:
             self.operation_started.emit(f"Loading Entity {entity_id}...")
             snapshot = DetailSnapshotService(self.db_service).load_entity(entity_id)
+            if click_token:
+                self.detail_read_timing.emit(
+                    click_token, "snapshot_finished", perf_counter_ns()
+                )
             self.entity_details_loaded.emit(
                 snapshot.item,
                 snapshot.relations,
@@ -571,6 +594,7 @@ class DatabaseWorker(QObject):
         except Exception:
             logger.error(f"Failed to load entity details: {traceback.format_exc()}")
             self.error_occurred.emit(f"Failed to load entity {entity_id}")
+            self.entity_details_loaded.emit(None, [], [])
 
     @Slot(str, str)
     @Slot(str, str, str, float)

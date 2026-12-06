@@ -19,6 +19,7 @@ from src.commands.entity_commands import CreateEntityCommand
 from src.commands.event_commands import CreateEventCommand
 
 if TYPE_CHECKING:
+    from src.app.coordinators.editor_click_trace import EditorClickTrace
     from src.app.main_window import MainWindow
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ class NavigationCoordinator(BaseCoordinator):
     def __init__(self, main_window: "MainWindow") -> None:
         """Initialize navigation state for the main window."""
         super().__init__(main_window)
+        self.click_trace: EditorClickTrace | None = None
 
         # State
         self._last_selected_id: Optional[str] = None
@@ -199,12 +201,17 @@ class NavigationCoordinator(BaseCoordinator):
         elif item_type == "entities":
             item_type = "entity"
 
+        trace = self.click_trace
+        if trace is not None:
+            trace.navigation_started(item_type, item_id)
         if not reveal and not self._can_inspect_in_place(source_panel, item_type):
             return
         self._request_context = (source_panel, reveal)
 
         # 2. Avoid redundant updates if already selected
         if item_id == self._last_selected_id and item_type == self._last_selected_type:
+            if trace is not None:
+                trace.no_change(item_type, item_id)
             self._selection_timer.stop()
             self._pending_selection = None
             self.main_window.unified_list.set_active_item(item_type, item_id)
@@ -231,6 +238,8 @@ class NavigationCoordinator(BaseCoordinator):
         self._last_selected_type = item_type
         self._selection_timer.stop()
         self._pending_selection = None
+        if trace is not None:
+            trace.navigation_phase(item_type, item_id, "active_item_started")
         self.main_window.unified_list.set_active_item(item_type, item_id)
         self.navigation_result.emit(item_type, item_id, "selected")
 
@@ -241,12 +250,22 @@ class NavigationCoordinator(BaseCoordinator):
         if item_type == "event":
             if reveal:
                 self.main_window.workspace.show_panel("event")
-            self.main_window.data_coordinator.load_event_details(item_id)
+            self._load_selected_details(item_type, item_id)
             self.main_window.timeline.focus_event(item_id)
         elif item_type == "entity":
             if reveal:
                 self.main_window.workspace.show_panel("entity")
-            self.main_window.data_coordinator.load_entity_details(item_id)
+            self._load_selected_details(item_type, item_id)
+
+    def _load_selected_details(self, kind: str, item_id: str) -> None:
+        data = self.main_window.data_coordinator
+        load = data.load_event_details if kind == "event" else data.load_entity_details
+        trace = self.click_trace
+        token = trace.claim(kind, item_id) if trace is not None else 0
+        if token:
+            load(item_id, click_token=token)
+        else:
+            load(item_id)
 
     def _can_inspect_in_place(self, source: str | None, target: str) -> bool:
         """Require a visible destination outside the source's current zone."""
@@ -470,16 +489,39 @@ class NavigationCoordinator(BaseCoordinator):
 
     @Slot(str, str)
     def on_item_selected(self, item_type: str, item_id: str) -> None:
-        """Handles selection from unified list or longform editor."""
-        # Start delayed selection to allow drag operations to cancel it
+        """Keep the existing coalesced route for non-pointer selection."""
         self._pending_selection = (item_type, item_id)
         self._selection_timer.start()
+
+    @Slot(str, str)
+    def on_explorer_item_selected(self, item_type: str, item_id: str) -> None:
+        """Keep a pressed Explorer row local until the gesture completes."""
+        if self.click_trace is not None:
+            self.click_trace.selection_requested(item_type, item_id)
+        if self.main_window.unified_list.list_widget.pointer_selection_pending:
+            self._selection_timer.stop()
+            self._pending_selection = (item_type, item_id)
+        else:
+            self.on_item_selected(item_type, item_id)
+
+    @Slot(bool)
+    def on_explorer_pointer_finished(self, accepted: bool) -> None:
+        """Open a completed click or restore the accepted Explorer selection."""
+        if accepted:
+            self._perform_delayed_selection()
+        elif self._pending_selection is not None:
+            kind, item_id = self._pending_selection
+            self._selection_timer.stop()
+            self._pending_selection = None
+            self._restore_selection()
+            if self.click_trace is not None:
+                self.click_trace.pointer_cancelled(kind, item_id)
 
     @Slot()
     def on_drag_started(self) -> None:
         """Handles drag start event to cancel pending selection."""
         # Stop timer to prevent new selection from taking effect
-        if self._selection_timer.isActive():
+        if self._pending_selection is not None:
             self._selection_timer.stop()
             self._pending_selection = None
             logger.debug(

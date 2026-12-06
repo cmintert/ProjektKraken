@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-06
-**Commit:** cf303953
+**Commit:** 96dd7322
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-06)* **Explorer performance (KRT-189)**. Added opt-in click-to-render
+  tracing, Windows benchmark scenarios, reports, documentation, and regression
+  tests. Reduced selection latency by opening rows on mouse release, avoiding
+  redundant filter rebuilds, and batching attribute table updates.
 
 - *(2026-12-06)* **Command execution (KRT-191)**. Unified the worker's execute,
   undo, and redo paths. Prepared undo state before commit and added tests for

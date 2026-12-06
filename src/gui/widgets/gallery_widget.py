@@ -15,6 +15,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
     QThreadPool,
+    Signal,
     SignalInstance,
     Slot,
 )
@@ -64,7 +65,7 @@ class GalleryWidget(QWidget):
     Supports drag-and-drop, thumbnails, and captions.
     """
 
-    # Needs access to main_window to emit commands
+    content_settled = Signal(str, str, bool)
 
     def __init__(self, main_window: QWidget | None) -> None:
         """Initialize the gallery widget.
@@ -265,6 +266,13 @@ class GalleryWidget(QWidget):
 
         self.list_widget.sortItems()
         self._update_button_states()
+        if not attachments:
+            self.content_settled.emit(owner_type, owner_id, False)
+
+    def _finish_thumbnail(self, attachment_id: str) -> None:
+        del self._pending_thumbnails[attachment_id]
+        if not self._pending_thumbnails and self.owner_type and self.owner_id:
+            self.content_settled.emit(self.owner_type, self.owner_id, True)
 
     @Slot(str, QIcon)
     def _on_thumbnail_loaded(self, attachment_id: str, icon: QIcon) -> None:
@@ -282,7 +290,7 @@ class GalleryWidget(QWidget):
             if att and item.text() == "Loading...":
                 item.setText(att.caption or "")
             # Remove from pending
-            del self._pending_thumbnails[attachment_id]
+            self._finish_thumbnail(attachment_id)
 
     @Slot(str, str)
     def _on_thumbnail_error(self, attachment_id: str, error: str) -> None:
@@ -300,7 +308,7 @@ class GalleryWidget(QWidget):
             caption = att.caption if att else ""
             item.setText(f"(Missing)\n{caption}")
             # Remove from pending
-            del self._pending_thumbnails[attachment_id]
+            self._finish_thumbnail(attachment_id)
 
     @Slot(object)
     def on_command_finished(self, result: object) -> None:

@@ -63,3 +63,43 @@ repository's real `worlds/` directory. Any difference makes the run fail.
 
 Use `Ctrl+C` to stop a run. Completed profiles and partial failure information remain
 available in the run directory. No report is promoted to a baseline automatically.
+
+## Explorer click-to-render
+
+Run the Event and Entity scenarios on the Windows Qt platform:
+
+```powershell
+.venv\Scripts\python.exe -m src.performance.runner --full --target source --visible --editor-clicks
+```
+
+The editor matrix uses the standard, relation-heavy, and large-content fixtures.
+It collects 50 warm switches per route and starts 10 fresh processes per editor
+kind. Use `--profile editor-small` for a quick fixture, `--editor-click-samples`
+to change the warm sample count, and `--editor-click-launches` to change the
+fresh-launch count. Pass `--compare` with a matching run's `metrics.json` to
+compare warm p95 and first-open medians. The report shows raw samples, medians,
+p95, and maxima. Click p99 requires at least 100 samples.
+
+The timer starts when Qt delivers a plain left press on an Explorer row. First
+correct paint is the first paint dispatched to the newly loaded editor content.
+Ready to edit also includes the Entity playhead projection when it affects the
+open editing tab. Visible settled waits for the open tabs to paint their applied
+content, including World context and Media work when visible. The benchmark
+measures opening Sheet inside Details and opening World context in its split
+pane separately. The Qt paint timestamps describe
+application rendering. Monitor presentation is outside the timer.
+
+For a session in an ordinary world, enable the local trace before starting Kraken:
+
+```powershell
+$env:KRAKEN_TRACE_EDITOR_CLICKS = "1"
+.\start-kraken.cmd
+```
+
+The application appends to `editor-clicks.jsonl` in its log directory. Each row
+contains an opaque session and click number, outcome, elapsed phase marks, visible
+tabs, and aggregate snapshot sizes. For example, subtract `worker_queued` from
+`worker_started` to find time spent waiting for the database worker. Superseded
+clicks, cancelled gestures, failed reads, and timeouts appear with their measured
+phases. World paths, object IDs, names, and prose are excluded from this file.
+Remove the environment variable before the next launch to turn off tracing.

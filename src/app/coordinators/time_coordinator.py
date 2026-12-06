@@ -244,6 +244,10 @@ class TimeCoordinator(BaseCoordinator):
             Q_ARG(float, time),
             Q_ARG(int, self._resolve_request_id),
         )
+        navigation = getattr(self.main_window, "navigation_coordinator", None)
+        trace = getattr(navigation, "click_trace", None)
+        if trace is not None:
+            trace.temporal_state_requested(entity_id)
 
     @Slot()
     def refresh_selected_living_evidence(self) -> None:
@@ -355,6 +359,10 @@ class TimeCoordinator(BaseCoordinator):
         self.main_window.entity_editor.display_temporal_state(
             entity_id, state, state["lore_time"]
         )
+        navigation = getattr(self.main_window, "navigation_coordinator", None)
+        trace = getattr(navigation, "click_trace", None)
+        if trace is not None:
+            trace.temporal_state_applied(entity_id)
 
     # ------------------------------------------------------------------
     # Calendar Configuration

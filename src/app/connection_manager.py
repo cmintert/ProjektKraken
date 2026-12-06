@@ -418,8 +418,14 @@ class ConnectionManager:
             (
                 ul,
                 "item_selected",
-                self.window.navigation_coordinator.on_item_selected,
+                self.window.navigation_coordinator.on_explorer_item_selected,
                 "UnifiedList",
+            ),
+            (
+                ul.list_widget,
+                "pointer_selection_finished",
+                self.window.navigation_coordinator.on_explorer_pointer_finished,
+                "ExplorerView",
             ),
             (
                 ul,
