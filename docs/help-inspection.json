@@ -3116,7 +3116,7 @@
       "topic_id": "authoring.details",
       "target": "help-inspect-src-gui-widgets-attribute-editor-attributeeditorwidget-add-row-combo",
       "source": "src/gui/widgets/attribute_editor.py",
-      "symbol": "AttributeEditorWidget._add_row",
+      "symbol": "AttributeEditorWidget._populate_row",
       "binding": "combo",
       "label": "combo",
       "kind": "ScrollSafeComboBox"
@@ -12750,9 +12750,9 @@
     },
     {
       "source": "src/gui/widgets/attribute_editor.py",
-      "symbol": "AttributeEditorWidget._add_row",
-      "sha256": "4c6149154648a0cfbb53687f2eedc7c925872f044d3ab6b8408cb68850ea5dfa",
-      "review_note": "KRT-187: Table rows keep the same editable columns and value types. Value formatting is shared with in-place refresh."
+      "symbol": "AttributeEditorWidget._populate_row",
+      "sha256": "fec7b1a5f3142c3fe4ff2367a67c39f36823f32042d9f007306a5c1e77795ac3",
+      "review_note": "KRT-189. Add Attribute still creates an editable row with the same type choices. The shared row builder also populates the table in bulk."
     },
     {
       "source": "src/gui/widgets/attribute_editor.py",
@@ -16837,8 +16837,8 @@
     {
       "source": "src/gui/widgets/timeline/__init__.py",
       "symbol": "TimelineWidget.set_playhead_event_snapping",
-      "sha256": "3a685e2f83cbf8ce5f28a94612a8551c148aab3db56f3760290082a345d6967d",
-      "review_note": "KRT-55: snapping intent uses the shared local adapter, preserving representative-anchor snapping and immediate contextual action semantics."
+      "sha256": "7f1732932b929c8ce1236c041db022762f299355b17c9c4b405c952d25102fca",
+      "review_note": "KRT-193. Snap to Events still applies immediately and saves the local preference. Applying it from Settings Center synchronizes the checkbox and Timeline without saving it again."
     },
     {
       "source": "src/gui/widgets/timeline/__init__.py",

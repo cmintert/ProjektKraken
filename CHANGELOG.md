@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-06
-**Commit:** 166a4c21
+**Commit:** 95efdab7
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-06)* **Inspection Help**. Reviewed Add Attribute and Snap to
+  Events after the Explorer performance and settings changes. Updated
+  the inspection source records for both controls.
 
 - *(2026-12-06)* **Settings (KRT-193)**. Moved local preference application
   into Timeline, Analysis, writing, and AI. Spell-check changes now reach
