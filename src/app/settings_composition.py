@@ -20,7 +20,7 @@ from src.core.theme_manager import ThemeManager
 from src.core.timeline_visibility import DEPENDENCY_VISIBILITY_KEY
 from src.gui.utils.settings_navigation import settings_navigation
 from src.gui.widgets.settings_center import SettingsCenter
-from src.gui.widgets.spell_check_controller import SpellCheckController
+from src.gui.widgets.wiki_text_edit import refresh_open_spell_check_settings
 from src.services.relation_dictionary import RelationDictionaryReader
 from src.services.settings_snapshot import SettingsSnapshotWorker
 
@@ -274,33 +274,20 @@ def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None
             not values["longform_auto_refresh"]
         )
     if "timeline/snap_playhead_to_events" in values:
-        control = window.timeline.chk_snap_playhead_to_events
-        blocked = control.blockSignals(True)
-        control.setChecked(values["timeline/snap_playhead_to_events"])
-        control.blockSignals(blocked)
-        window.timeline.view.set_playhead_event_snapping(control.isChecked())
+        window.timeline.apply_playhead_event_snapping(
+            values["timeline/snap_playhead_to_events"]
+        )
     if DEPENDENCY_VISIBILITY_KEY in values:
         window.timeline.set_dependency_visibility(
             values[DEPENDENCY_VISIBILITY_KEY], persist=False
         )
     panel = window.analysis_panel
     if panel is not None and "analysis/editorial_checks" in values:
-        control = panel.editorial_checks
-        blocked = control.blockSignals(True)
-        control.setChecked(values["analysis/editorial_checks"])
-        control.blockSignals(blocked)
-    app = QApplication.instance()
-    if app is not None:
-        for controller in app.findChildren(SpellCheckController):
-            controller.refresh_settings()
-        from src.gui.widgets.wiki_text_edit import WikiTextEdit
-
-        for widget in app.findChildren(WikiTextEdit):
-            widget.action_spell_check.setChecked(
-                widget.editor.spell_check._settings.enabled
-            )
+        panel.apply_editorial_checks(values["analysis/editorial_checks"])
+    if any(key.startswith(("SpellCheck/", "secret.languagetool.")) for key in values):
+        refresh_open_spell_check_settings()
     if any(key.startswith("ai_") or key.startswith("secret.") for key in values):
-        window.ai_search_manager._on_settings_saved()
+        window.ai_search_manager.refresh_local_ai_settings()
     if any(key.startswith("backup_") for key in values):
         window.backup_coordinator.apply_backup_settings()
 

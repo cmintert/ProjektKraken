@@ -678,3 +678,30 @@ def test_map_hierarchy_authoring_does_not_acquire_worker_or_window_ownership():
         )
     }
     assert all(module.startswith("src.core") for module in modules)
+
+
+def test_local_settings_composition_delegates_feature_internals():
+    module = ast.parse(
+        (_SOURCE_ROOT / "app/settings_composition.py").read_text("utf-8")
+    )
+    refresh = next(
+        node
+        for node in module.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_refresh_local_consumers"
+    )
+    accessed = {
+        node.attr for node in ast.walk(refresh) if isinstance(node, ast.Attribute)
+    }
+    assert accessed.isdisjoint(
+        {
+            "chk_snap_playhead_to_events",
+            "editorial_checks",
+            "spell_check",
+            "action_spell_check",
+            "findChildren",
+            "allWidgets",
+            "_on_settings_saved",
+            "_settings",
+            "view",
+        }
+    )

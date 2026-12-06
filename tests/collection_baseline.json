@@ -1732,7 +1732,7 @@
     "tests/unit/gui/widgets/test_spell_check_controller.py::test_ignore_and_theme_refresh_preserve_authoring_context": [
       "ci_fast"
     ],
-    "tests/unit/gui/widgets/test_spell_check_controller.py::test_inline_spell_toggle_uses_shared_adapter_without_opening_settings": [
+    "tests/unit/gui/widgets/test_spell_check_controller.py::test_inline_and_settings_center_refresh_live_spelling_views": [
       "ci_fast"
     ],
     "tests/unit/gui/widgets/test_spell_check_controller.py::test_old_menu_action_cannot_apply_to_equal_fresh_match": [

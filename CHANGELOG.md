@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-06
-**Commit:** 0afa4a71
+**Commit:** 166a4c21
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-06)* **Settings (KRT-193)**. Moved local preference application
+  into Timeline, Analysis, writing, and AI. Spell-check changes now reach
+  open editors, including hidden ones. Expanded the inline spell-check test
+  to cover Settings Center and updated its reviewed test inventory entry.
 
 - *(2026-12-06)* **Undo and redo (KRT-192)**. Unified pending history state so
   failed preparation can be retried and delayed acknowledgements cannot

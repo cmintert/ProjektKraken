@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -116,3 +116,18 @@ def test_old_cancellation_preserves_new_rebuild_controls(manager):
             {"session": "new", "job_id": "b", "state": "completed"}
         )
         form.set_rebuild_in_progress.assert_called_with(False)
+
+
+def test_local_ai_refresh_queues_worker_then_updates_editors(manager, mock_window):
+    mock_window.worker = object()
+    mock_window.reset_mock()
+    with patch("src.app.ai_search_manager.invoke_queued", mock_window.queue):
+        manager.refresh_local_ai_settings()
+
+    assert mock_window.mock_calls == [
+        call.queue(mock_window.worker, "refresh_ai_settings"),
+        call.entity_editor.llm_generator.set_task_templates(manager._task_templates),
+        call.entity_editor.llm_generator.refresh_settings(),
+        call.event_editor.llm_generator.set_task_templates(manager._task_templates),
+        call.event_editor.llm_generator.refresh_settings(),
+    ]

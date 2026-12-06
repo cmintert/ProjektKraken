@@ -43,6 +43,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCompleter,
     QFrame,
     QHBoxLayout,
@@ -2083,6 +2084,17 @@ class WikiTextEditView(QTextEdit):
         if self._view_mode == "rich":
             self._update_theme_colors()
         self._refresh_document_layout()
+
+
+def refresh_open_spell_check_settings() -> None:
+    """Refresh live editor views before synchronizing their toolbar actions."""
+    widgets = QApplication.allWidgets()
+    for widget in widgets:
+        if isinstance(widget, WikiTextEditView):
+            widget.spell_check.refresh_settings()
+    for widget in widgets:
+        if isinstance(widget, WikiTextEdit):
+            widget.action_spell_check.setChecked(widget.editor.spell_check.enabled)
 
 
 class WikiTextEdit(QFrame):

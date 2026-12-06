@@ -1,6 +1,7 @@
 """Behavior and QObject lifetime regressions for the extracted spelling owner."""
 
 import threading
+from unittest.mock import Mock
 
 import pytest
 import shiboken6
@@ -10,7 +11,7 @@ from PySide6.QtWidgets import QMenu, QTextEdit, QWidget
 from src.core.theme_manager import ThemeManager
 from src.gui.dialogs.spell_check_settings_dialog import SpellCheckSettingsDialog
 from src.gui.widgets.spell_check_controller import SpellCheckController
-from src.gui.widgets.wiki_text_edit import WikiTextEdit
+from src.gui.widgets.wiki_text_edit import WikiTextEdit, WikiTextEditView
 from src.services.language_tool_service import LanguageToolWorker, LTMatch
 
 TEXT = "Hello wrld in this sentence."
@@ -396,10 +397,9 @@ def test_settings_dialog_save_cancel_and_compatibility_export(qtbot, monkeypatch
         assert not settings.contains("SpellCheck/api_key")
 
 
-def test_inline_spell_toggle_uses_shared_adapter_without_opening_settings(
-    qtbot, monkeypatch
-):
+def test_inline_and_settings_center_refresh_live_spelling_views(qtbot, monkeypatch):
     from src.app.coordinators.settings_coordinator import SettingsCoordinator
+    from src.app.settings_composition import _refresh_local_consumers
     from src.gui.utils.settings_navigation import settings_navigation
     from src.services.local_settings import LocalSettingsAdapter
 
@@ -408,23 +408,55 @@ def test_inline_spell_toggle_uses_shared_adapter_without_opening_settings(
     QSettings().setValue("SpellCheck/enabled", False)
     widget = WikiTextEdit()
     qtbot.addWidget(widget)
+    hidden = WikiTextEdit()
+    standalone = WikiTextEditView()
+    qtbot.addWidget(hidden)
+    qtbot.addWidget(standalone)
+    widget.show()
     coordinator = SettingsCoordinator(
         lambda: {}, lambda command: None, widget, LocalSettingsAdapter(QSettings())
     )
+    window = Mock()
     navigation = settings_navigation()
     navigation.contextual_changed.connect(coordinator.set_contextual)
     coordinator.preferences_changed.connect(
-        lambda _: widget.editor.spell_check.refresh_settings()
+        lambda values: _refresh_local_consumers(window, values)
     )
     widget.editor.setPlainText(TEXT)
+    cursor = widget.editor.textCursor()
+    cursor.setPosition(3)
+    widget.editor.setTextCursor(cursor)
+    views = [widget.editor, hidden.editor, standalone]
+    refreshes = []
+    refresh = SpellCheckController.refresh_settings
+
+    def track(controller):
+        refreshes.append(controller)
+        refresh(controller)
+
+    monkeypatch.setattr(SpellCheckController, "refresh_settings", track)
+
+    def verify(expected):
+        for view in views:
+            assert refreshes.count(view.spell_check) == 1
+            assert view.spell_check.enabled is expected
+        refreshes.clear()
+        assert widget.action_spell_check.isChecked() is expected
+        assert hidden.action_spell_check.isChecked() is expected
+        assert widget.editor.toPlainText() == TEXT
+        assert widget.editor.textCursor().position() == 3
+
     try:
+        widget.editor.setFocus()
+        qtbot.waitUntil(widget.editor.hasFocus)
         widget.action_spell_check.trigger()
-        assert widget.editor.spell_check._settings.enabled
-        assert widget.action_spell_check.isChecked()
+        verify(True)
+        assert widget.editor.hasFocus()
         assert coordinator.view is None
-        widget.action_spell_check.trigger()
-        assert not widget.editor.spell_check._settings.enabled
-        assert not widget.action_spell_check.isChecked()
-        assert coordinator.view is None
+        coordinator.open_settings("SpellCheck/enabled")
+        coordinator.view.controls["SpellCheck/enabled"].setChecked(False)
+        coordinator.apply()
+        verify(False)
+        coordinator.cancel()
     finally:
         navigation.contextual_changed.disconnect(coordinator.set_contextual)

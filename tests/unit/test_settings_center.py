@@ -1,7 +1,7 @@
 """Settings boundaries: drafts, backend acknowledgements and embedded forms."""
 
 from copy import deepcopy
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from PySide6.QtCore import QSettings
@@ -798,3 +798,79 @@ def test_settings_endpoint_uses_existing_database_thread(qtbot, tmp_path):
             requests.cleanup.emit()
         thread.quit()
         assert thread.wait(5000)
+
+
+def test_local_settings_dispatch_in_feature_order(monkeypatch):
+    from src.app import settings_composition as composition
+
+    window = Mock()
+    monkeypatch.setattr(
+        composition, "refresh_open_spell_check_settings", window.spelling
+    )
+    composition._refresh_local_consumers(
+        window,
+        {
+            "backup_enabled": True,
+            "secret.languagetool.api_key": "changed",
+            "analysis/editorial_checks": True,
+            composition.DEPENDENCY_VISIBILITY_KEY: "trail",
+            "timeline/snap_playhead_to_events": False,
+            "longform_auto_refresh": True,
+        },
+    )
+    assert window.mock_calls == [
+        call.longform_editor.set_refresh_button_visible(False),
+        call.timeline.apply_playhead_event_snapping(False),
+        call.timeline.set_dependency_visibility("trail", persist=False),
+        call.analysis_panel.apply_editorial_checks(True),
+        call.spelling(),
+        call.ai_search_manager.refresh_local_ai_settings(),
+        call.backup_coordinator.apply_backup_settings(),
+    ]
+    window.reset_mock()
+    composition._refresh_local_consumers(window, {"secret.openai": "changed"})
+    assert window.mock_calls == [call.ai_search_manager.refresh_local_ai_settings()]
+
+
+@pytest.mark.parametrize("already_blocked", [False, True])
+def test_local_snap_and_editorial_apply_without_resaving(
+    qtbot, init_theme_manager, already_blocked
+):
+    from src.gui.utils.settings_navigation import settings_navigation
+    from src.gui.widgets.analysis.main_analysis_panel import MainAnalysisPanel
+    from src.gui.widgets.timeline import TimelineWidget
+
+    panel = MainAnalysisPanel()
+    timeline = TimelineWidget()
+    qtbot.addWidget(panel)
+    qtbot.addWidget(timeline)
+    navigation = settings_navigation()
+    save = Mock()
+    navigation.contextual_changed.connect(save)
+    try:
+        for control, apply, key in [
+            (
+                timeline.chk_snap_playhead_to_events,
+                timeline.apply_playhead_event_snapping,
+                "timeline/snap_playhead_to_events",
+            ),
+            (
+                panel.editorial_checks,
+                panel.apply_editorial_checks,
+                "analysis/editorial_checks",
+            ),
+        ]:
+            enabled = not control.isChecked()
+            control.blockSignals(already_blocked)
+            apply(enabled)
+            assert control.isChecked() is enabled
+            assert control.signalsBlocked() is already_blocked
+            if control is timeline.chk_snap_playhead_to_events:
+                assert timeline.view.is_playhead_event_snapping_enabled() is enabled
+            save.assert_not_called()
+            control.blockSignals(False)
+            control.click()
+            save.assert_called_once_with(key, not enabled)
+            save.reset_mock()
+    finally:
+        navigation.contextual_changed.disconnect(save)

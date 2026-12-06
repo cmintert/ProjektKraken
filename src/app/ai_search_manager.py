@@ -101,13 +101,8 @@ class AISearchManager(QObject):
         self.window.app_coordinator.settings.open_settings("ai_embedding_provider")
 
     @Slot()
-    def _on_settings_saved(self) -> None:
-        """Handle settings saved from AI Settings dialog.
-
-        Propagates settings refresh to:
-        - DatabaseWorker (clears cached LLM provider in SummaryService)
-        - EntityEditor's LLMGenerationWidget (reloads templates/settings)
-        """
+    def refresh_local_ai_settings(self) -> None:
+        """Refresh the worker provider and both editors after local AI settings change."""
         logger.info("AI settings saved — propagating refresh")
         if hasattr(self.window, "worker") and self.window.worker:
             invoke_queued(self.window.worker, "refresh_ai_settings")

@@ -107,6 +107,11 @@ class SpellCheckController(QObject):
             self._generation += 1
             self.clear()
 
+    @property
+    def enabled(self) -> bool:
+        """Whether spelling and grammar checking is enabled for this editor."""
+        return self._settings.enabled
+
     def refresh_settings(self) -> None:
         """Invalidate old settings and check immediately when enabled."""
         self._sync_settings()

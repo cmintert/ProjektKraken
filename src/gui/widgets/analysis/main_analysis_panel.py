@@ -15,7 +15,7 @@ import datetime
 import logging
 from typing import Any
 
-from PySide6.QtCore import QSettings, Slot
+from PySide6.QtCore import QSettings, QSignalBlocker, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QLabel,
@@ -202,6 +202,11 @@ ConnectionManager` button lambdas before invoking the coordinator, so the
             self.status_label.setText(f"{message} AI analysis continues in background.")
         else:
             self.status_label.setText(message)
+
+    def apply_editorial_checks(self, enabled: bool) -> None:
+        """Reflect the saved preference without triggering a contextual save."""
+        with QSignalBlocker(self.editorial_checks):
+            self.editorial_checks.setChecked(enabled)
 
     def _set_standard_buttons_enabled(self, enabled: bool) -> None:
         """Enable or disable the local validation and temporal triggers.

@@ -13,7 +13,7 @@ maintainability:
 from collections.abc import Callable
 from typing import Any, Optional, cast
 
-from PySide6.QtCore import QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -370,9 +370,15 @@ class TimelineWidget(QWidget):
         """Steps the playhead backward."""
         self.view.step_backward()
 
+    def apply_playhead_event_snapping(self, enabled: bool) -> None:
+        """Synchronize the checkbox and view with the saved preference."""
+        with QSignalBlocker(self.chk_snap_playhead_to_events):
+            self.chk_snap_playhead_to_events.setChecked(enabled)
+        self.view.set_playhead_event_snapping(enabled)
+
     def set_playhead_event_snapping(self, enabled: bool) -> None:
         """Apply and persist the manual playhead event-snapping preference."""
-        self.view.set_playhead_event_snapping(enabled)
+        self.apply_playhead_event_snapping(enabled)
         from src.gui.utils.settings_navigation import settings_navigation
 
         settings_navigation().contextual_changed.emit(
