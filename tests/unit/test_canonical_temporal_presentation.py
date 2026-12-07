@@ -206,7 +206,12 @@ def test_repeats_use_the_same_precise_start_model(converter):
     }
     display = present_event(event, converter).start
     page = project_recurrence(
-        event, converter, display.possible_start, display.possible_start + 1500, 365
+        event,
+        converter,
+        display.possible_start,
+        display.possible_start + 1500,
+        365,
+        year_or_closer=True,
     )
     assert page.occurrences
     assert page.presentation == display

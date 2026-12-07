@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QMenu, QWidget
+from shiboken6 import isValid
 
 from src.core.events import Event
 from src.gui.utils.help_context import declare_inspection
@@ -14,6 +16,7 @@ from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.timeline.event_item import EventItem
 from src.gui.widgets.timeline.occurrence_marker import OccurrenceMarker, marker_bounds
+from src.gui.widgets.timeline_ruler import TickLevel
 from src.services.recurrence_presentation_service import (
     RecurrenceProjection,
     format_occurrence,
@@ -21,7 +24,38 @@ from src.services.recurrence_presentation_service import (
 )
 
 if TYPE_CHECKING:
+    from src.core.calendar import CalendarConverter
     from src.gui.widgets.timeline.timeline_view import TimelineView
+
+
+_MORE_OCCURRENCES = "More occurrences…"
+
+
+@dataclass(frozen=True)
+class _ViewportQuery:
+    generation: int
+    converter: CalendarConverter | None
+    start: float
+    end: float
+    step: float
+    year_or_closer: bool
+
+    def project(self, event: Event, cursor: int | None = None) -> RecurrenceProjection:
+        return project_recurrence(
+            event,
+            self.converter,
+            self.start,
+            self.end,
+            self.step,
+            cursor,
+            year_or_closer=self.year_or_closer,
+        )
+
+
+@dataclass(frozen=True)
+class _MenuSession:
+    marker: OccurrenceMarker
+    query: _ViewportQuery
 
 
 class RecurrenceStrip(QWidget):
@@ -41,7 +75,8 @@ class RecurrenceStrip(QWidget):
         self._buttons: list[OccurrenceMarker] = []
         self._selected_id: str | None = None
         self._generation = 0
-        self._menus: list[QMenu] = []
+        self._menu: QMenu | None = None
+        self._menu_session: _MenuSession | None = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(30)
@@ -63,10 +98,7 @@ class RecurrenceStrip(QWidget):
     def set_events(self, events: tuple[Event, ...]) -> None:
         """Replace the filtered source snapshot, including unresolved schedules."""
         self.events = events
-        self._generation += 1
-        for menu in tuple(self._menus):
-            menu.close()
-        self._menus.clear()
+        self._invalidate_menus()
         self.schedule()
 
     def set_selected_event(self, event_id: str | None) -> None:
@@ -92,6 +124,8 @@ class RecurrenceStrip(QWidget):
 
     def refresh(self) -> None:
         """Prepare and cluster the current filtered viewport with bounded queries."""
+        self._timer.stop()
+        self._invalidate_menus()
         focus_index = next(
             (i for i, button in enumerate(self._buttons) if button.hasFocus()), None
         )
@@ -102,11 +136,16 @@ class RecurrenceStrip(QWidget):
         major, _minor, _opacity = self.view._ruler.calculate_active_levels(
             end - start, width
         )
-        step = self.view._ruler.NUMERIC_LEVEL_STEPS[major]
         converter = EventItem._calendar_converter
-        self.projections = tuple(
-            project_recurrence(e, converter, start, end, step) for e in self.events
+        query = _ViewportQuery(
+            self._generation,
+            converter,
+            start,
+            end,
+            self.view._ruler.NUMERIC_LEVEL_STEPS[major],
+            major >= TickLevel.YEAR,
         )
+        self.projections = tuple(query.project(event) for event in self.events)
         for button in self._buttons:
             button.hide()
             button.deleteLater()
@@ -128,11 +167,11 @@ class RecurrenceStrip(QWidget):
                 rows.append((80.0, projection, projection.error))
             if projection.next_index is not None:
                 rows.append(
-                    (float(max(80, width - 180)), projection, "More occurrences…")
+                    (float(max(80, width - 180)), projection, _MORE_OCCURRENCES)
                 )
         clusters = self._cluster_rows(rows, width)
         for x, cluster in clusters:
-            self._add_cluster(x, cluster, start, end, step)
+            self._add_cluster(x, cluster, query)
         if focus_index is not None and self._buttons:
             self._buttons[min(focus_index, len(self._buttons) - 1)].setFocus()
         self.setGeometry(0, self.view.RULER_HEIGHT, width, self.HEIGHT)
@@ -169,9 +208,7 @@ class RecurrenceStrip(QWidget):
         self,
         x: float,
         rows: list[tuple[RecurrenceProjection, str]],
-        start: float,
-        end: float,
-        step: float,
+        query: _ViewportQuery,
     ) -> None:
         projection, caption = rows[0]
         event = projection.event
@@ -181,7 +218,7 @@ class RecurrenceStrip(QWidget):
             caption,
             self,
             presentation=projection.presentation,
-            pinned=not projection.error and caption != "More occurrences…",
+            pinned=not projection.error and caption != _MORE_OCCURRENCES,
         )
         button.setProperty("sourceEventId", event.id if len(rows) == 1 else None)
         button.setChecked(len(rows) == 1 and event.id == self._selected_id)
@@ -189,9 +226,7 @@ class RecurrenceStrip(QWidget):
         button.setToolTip(f"{event.name}\n{caption}\n{excerpt}")
         button.setAccessibleName(f"{label}: {caption}")
         button.place_at(x, self.width())
-        button.clicked.connect(
-            lambda: self._open_cluster(button, rows, start, end, step)
-        )
+        button.clicked.connect(lambda: self._open_cluster(button, rows, query))
         button.show()
         self._buttons.append(button)
 
@@ -199,29 +234,39 @@ class RecurrenceStrip(QWidget):
         self,
         button: OccurrenceMarker,
         rows: list[tuple[RecurrenceProjection, str]],
-        start: float,
-        end: float,
-        step: float,
+        query: _ViewportQuery,
     ) -> None:
+        if query.generation != self._generation or button not in self._buttons:
+            return
+        self._close_menu()
+        session = _MenuSession(button, query)
+        self._menu_session = session
+        self._show_menu(session, rows, initial=True)
+
+    def _show_menu(
+        self,
+        session: _MenuSession,
+        rows: list[tuple[RecurrenceProjection, str]],
+        *,
+        initial: bool,
+    ) -> None:
+        if not self._session_is_current(session):
+            return
         menu = QMenu(self)
-        self._menus.append(menu)
+        self._menu = menu
         menu.aboutToHide.connect(lambda m=menu: self._forget_menu(m))
         menu.aboutToHide.connect(menu.deleteLater)
-        generation = self._generation
-        if len(rows) == 1 and rows[0][1] != "More occurrences…":
-            self._select(rows[0][0].event.id, generation)
+        select_on_open = initial and len(rows) == 1 and rows[0][1] != _MORE_OCCURRENCES
         for projection, caption in rows:
             action = menu.addAction(f"{projection.event.name} · {caption}")
-            if caption == "More occurrences…":
+            if caption == _MORE_OCCURRENCES:
                 action.triggered.connect(
-                    lambda _checked=False, p=projection: self._more(
-                        menu, p, start, end, step
-                    )
+                    lambda _checked=False, p=projection: self._more(menu, session, p)
                 )
-            elif len(rows) > 1:
+            elif not select_on_open:
                 action.triggered.connect(
                     lambda _checked=False, identity=projection.event.id: self._select(
-                        identity, generation
+                        identity, session
                     )
                 )
         if len(rows) == 1:
@@ -229,39 +274,70 @@ class RecurrenceStrip(QWidget):
             if excerpt:
                 description = menu.addAction(excerpt)
                 description.setEnabled(False)
-        menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
+        marker = session.marker
+        menu.popup(marker.mapToGlobal(marker.rect().bottomLeft()))
+        if select_on_open:
+            self._select(rows[0][0].event.id, session)
 
     def _more(
         self,
         menu: QMenu,
+        session: _MenuSession,
         projection: RecurrenceProjection,
-        start: float,
-        end: float,
-        step: float,
     ) -> None:
-        page = project_recurrence(
-            projection.event,
-            EventItem._calendar_converter,
-            start,
-            end,
-            step,
-            projection.next_index,
-        )
+        if not self._session_is_current(session) or projection.next_index is None:
+            return
+
+        def continue_after_close() -> None:
+            if isValid(self):
+                QTimer.singleShot(
+                    0, self, lambda: self._show_next_page(session, projection)
+                )
+
+        # Qt can hide the menu before emitting QAction.triggered. Let its deferred
+        # deletion finish restoring focus before opening the continuation popup.
+        menu.destroyed.connect(continue_after_close)
+        if self._menu is menu:
+            menu.close()
+
+    def _show_next_page(
+        self, session: _MenuSession, projection: RecurrenceProjection
+    ) -> None:
+        if not self._session_is_current(session):
+            return
+        page = session.query.project(projection.event, projection.next_index)
         rows = [
-            (page, format_occurrence(o.start, EventItem._calendar_converter))
+            (page, format_occurrence(o.start, session.query.converter))
             for o in page.occurrences
         ]
         if page.next_index is not None:
-            rows.append((page, "More occurrences…"))
-        menu.close()
-        if self._buttons and rows:
-            self._open_cluster(self._buttons[-1], rows, start, end, step)
+            rows.append((page, _MORE_OCCURRENCES))
+        continuation = _MenuSession(session.marker, session.query)
+        self._menu_session = continuation if rows else None
+        if rows:
+            self._show_menu(continuation, rows, initial=False)
 
-    def _select(self, identity: str, generation: int) -> None:
-        if generation == self._generation:
+    def _session_is_current(self, session: _MenuSession) -> bool:
+        return (
+            self._menu_session is session
+            and session.query.generation == self._generation
+            and session.marker in self._buttons
+            and isValid(session.marker)
+        )
+
+    def _select(self, identity: str, session: _MenuSession) -> None:
+        if self._session_is_current(session):
             self.event_selected.emit(identity)
 
+    def _invalidate_menus(self) -> None:
+        self._generation += 1
+        self._menu_session = None
+        self._close_menu()
+
+    def _close_menu(self) -> None:
+        if self._menu is not None:
+            self._menu.close()
+
     def _forget_menu(self, menu: QMenu) -> None:
-        """Release closed transient menus rather than retaining every inspection."""
-        if menu in self._menus:
-            self._menus.remove(menu)
+        if self._menu is menu:
+            self._menu = None

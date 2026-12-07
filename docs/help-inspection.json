@@ -17972,8 +17972,8 @@
     {
       "source": "src/gui/widgets/timeline/recurrence_strip.py",
       "symbol": "RecurrenceStrip.__init__",
-      "sha256": "4c896ad5fdb81f9ca9f6a4f72e955e552f34ceb4d9a217dbaba8adc45f881bf3",
-      "review_note": "KRT-131: Reviewed fixed-height occurrence strip and its keyboard-accessible date lists. Selection identifies the ordinary Event without moving time or editing dates. New canonical strip explanation; human review pending. KRT-131 owner-requested circle refinement: replace the rectangular calendar-icon button with an ordinary Event-style circle/name/date mark. Accessible identity is Recurring Events; task and inspection IDs, selection, native menus and keyboard routes remain. Canonical recurrence prose now explains exact pins and label fitting."
+      "sha256": "d7199fd76794b3c044e90e2d06f9c3e2e8ebd16417a19eee0db2a258bd618825",
+      "review_note": "KRT-131: Reviewed fixed-height occurrence strip and its keyboard-accessible date lists. Selection identifies the ordinary Event without moving time or editing dates. New canonical strip explanation; human review pending. KRT-131 owner-requested circle refinement: replace the rectangular calendar-icon button with an ordinary Event-style circle/name/date mark. Accessible identity is Recurring Events; task and inspection IDs, selection, native menus and keyboard routes remain. Canonical recurrence prose now explains exact pins and label fitting. KRT-194: The existing Timeline explanation still describes the visible More occurrences action and the year-and-closer behavior. Pagination now stays at its source marker and calendar intervals govern zoom eligibility."
     },
     {
       "source": "src/gui/widgets/timeline/occurrence_marker.py",

@@ -76,7 +76,7 @@ def format_occurrence(value: float, converter: CalendarConverter | None) -> str:
 def recurrence_period(
     rule: RecurrenceRule, converter: CalendarConverter | None
 ) -> float:
-    """Estimate scale eligibility; actual dates always use calendar arithmetic."""
+    """Estimate an interval in days for preview windows and Timeline visibility."""
     if rule.frequency == "days":
         return rule.interval
     if converter is None:
@@ -109,19 +109,18 @@ def project_recurrence(
     end: float,
     major_step: float,
     cursor: int | None = None,
+    *,
+    year_or_closer: bool,
 ) -> RecurrenceProjection:
     """Apply semantic zoom eligibility before bounded expansion."""
     try:
         rule, _anchor, _duration = validate_recurrence(event, converter)
-        # An annual rule remains visible at year and closer scales, including
-        # calendars whose year differs from the ruler's numeric scale estimate.
-        nominal = {
-            "days": rule.interval,
-            "weeks": 7 * rule.interval,
-            "months": 30 * rule.interval,
-            "years": 365 * rule.interval,
-        }
-        if major_step > nominal[rule.frequency] * 1.01:
+        # A fictional year can be shorter than the ruler's numeric Year step.
+        annual_at_year_scale = rule.frequency == "years" and year_or_closer
+        if (
+            not annual_at_year_scale
+            and major_step > recurrence_period(rule, converter) * 1.01
+        ):
             return RecurrenceProjection(event)
         page = occurrences_in_window(event, converter, start, end, cursor=cursor)
         return RecurrenceProjection(
