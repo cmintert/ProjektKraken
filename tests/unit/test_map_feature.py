@@ -691,6 +691,53 @@ class TestComputePerimeter:
         )
         assert f.compute_perimeter(1000, 1000) == pytest.approx(4000.0)
 
+    @pytest.mark.ci_fast
+    def test_rectangle_perimeter_on_non_square_map(self) -> None:
+        """Each side uses the corresponding map dimension."""
+        feature = MapFeature(
+            map_id="m",
+            object_id="o",
+            object_type="entity",
+            x=0.5,
+            y=0.5,
+            feature_type=FEATURE_TYPE_REGION,
+            geometry=[
+                {"x": 0.0, "y": 0.0},
+                {"x": 1.0, "y": 0.0},
+                {"x": 1.0, "y": 1.0},
+                {"x": 0.0, "y": 1.0},
+            ],
+        )
+
+        assert feature.compute_perimeter(100, 200) == pytest.approx(600)
+
+    @pytest.mark.ci_fast
+    @pytest.mark.parametrize(
+        "explicit_closure", [False, True], ids=["implicit", "explicit"]
+    )
+    def test_triangle_perimeter_includes_closing_diagonal(
+        self, explicit_closure: bool
+    ) -> None:
+        """The closing side is the 500-unit hypotenuse in either ring format."""
+        geometry = [
+            {"x": 0.0, "y": 0.0},
+            {"x": 1.0, "y": 0.0},
+            {"x": 1.0, "y": 1.0},
+        ]
+        if explicit_closure:
+            geometry.append(geometry[0].copy())
+        feature = MapFeature(
+            map_id="m",
+            object_id="o",
+            object_type="entity",
+            x=0.5,
+            y=0.5,
+            feature_type=FEATURE_TYPE_REGION,
+            geometry=geometry,
+        )
+
+        assert feature.compute_perimeter(300, 400) == pytest.approx(1200)
+
     def test_path_returns_zero_perimeter(self) -> None:
         """Paths have no perimeter."""
         f = MapFeature(

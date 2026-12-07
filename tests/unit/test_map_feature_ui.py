@@ -1259,6 +1259,27 @@ class TestMetricUnits:
         # 4 sides × 1000m = 4000m
         assert props["perimeter"] == pytest.approx(4000.0, rel=0.01)
 
+    def test_region_perimeter_uses_pixmap_aspect_ratio(self, pixmap_item) -> None:
+        """The perimeter uses the calibrated width and the derived map height."""
+        pixmap_item.setPixmap(QPixmap(100, 200))
+        item = RegionItem(
+            marker_id="r1",
+            object_type="entity",
+            label="Area",
+            pixmap_item=pixmap_item,
+            geometry=[
+                {"x": 0.0, "y": 0.0},
+                {"x": 1.0, "y": 0.0},
+                {"x": 1.0, "y": 1.0},
+                {"x": 0.0, "y": 1.0},
+            ],
+            anchor_x=0.5,
+            anchor_y=0.5,
+            map_width_meters=100.0,
+        )
+
+        assert item._compute_spatial_properties()["perimeter"] == pytest.approx(600)
+
     def test_format_metric_length_meters(self) -> None:
         """Short distances are formatted in meters."""
         from src.gui.widgets.map.feature_items import _FeatureItemBase

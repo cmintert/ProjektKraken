@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-07
-**Commit:** d2b62eb4
+**Commit:** c788bbe3
 ---
 
 # Changelog
@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-07)* **Region perimeter coverage**. Added regression tests for
+  closing edges, unequal map dimensions, and calibrated tooltip measurements.
 
 - *(2026-12-07)* **Graph loading**. Read Entities, Events, and relations once
   per projection. Added regression checks for query counts, legacy endpoints,
