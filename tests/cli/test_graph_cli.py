@@ -1,10 +1,14 @@
 import argparse
 import json
+from contextlib import closing
 from unittest.mock import patch
 
 import pytest
 
 from src.cli.graph import export_graph
+from src.core.entities import Entity
+from src.core.events import Event
+from src.services.db_service import DatabaseService
 
 pytestmark = pytest.mark.ci_fast
 
@@ -42,6 +46,37 @@ def test_export_graph_success(mock_db_service, mock_graph_service, tmp_path):
     with open(out_file) as f:
         data = json.load(f)
         assert data == {"nodes": nodes, "edges": []}
+
+
+def test_export_graph_preserves_edge_order_with_real_database(tmp_path):
+    database = tmp_path / "world.kraken"
+    out_file = tmp_path / "graph.json"
+    with closing(DatabaseService(str(database))) as db:
+        db.connect()
+        source = Entity(name="A", type="person")
+        target = Entity(name="Z", type="place")
+        event = Event(name="Arrival", lore_date=10)
+        db.insert_entity(target)
+        db.insert_entity(source)
+        db.insert_event(event)
+        event_edge = db.insert_relation(event.id, target.id, "occurs_at")
+        target_edge = db.insert_relation(target.id, source.id, "hosts")
+        source_edge = db.insert_relation(source.id, target.id, "visits")
+
+    args = argparse.Namespace(
+        database=str(database),
+        out_file=str(out_file),
+        tags=None,
+        rel_types=None,
+        verbose=True,
+    )
+    assert export_graph(args) == 0
+    data = json.loads(out_file.read_text(encoding="utf-8"))
+    assert [edge["id"] for edge in data["edges"]] == [
+        source_edge,
+        target_edge,
+        event_edge,
+    ]
 
 
 def test_export_graph_with_tags(mock_db_service, mock_graph_service, tmp_path):

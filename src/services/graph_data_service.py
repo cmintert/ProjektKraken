@@ -5,6 +5,8 @@ concerns from the widget layer.
 """
 
 import logging
+from collections import defaultdict
+from itertools import chain
 from typing import TYPE_CHECKING, Any, Dict
 
 from src.core.authoring_scope import AuthoringScope
@@ -13,6 +15,8 @@ from src.core.graph_temporal import GraphTemporalMode, evaluate_graph_relation
 from src.core.temporal_anchors import resolve_event_anchors
 
 if TYPE_CHECKING:
+    from src.core.entities import Entity
+    from src.core.events import Event
     from src.services.db_service import DatabaseService
 
 
@@ -65,32 +69,21 @@ class GraphDataService:
               attributes keys
 
         """
-        # Collect all relations by iterating over all entities and events
-        all_relations = self._collect_all_relations(db_service)
+        entities = db_service.get_all_entities()
+        events = db_service.get_all_events()
+        all_relations = self._order_relations(
+            db_service.get_all_relations(), entities, events
+        )
         if lore_time is not None:
-            events = {event.id: event for event in db_service.get_all_events()}
             config = db_service.get_active_calendar_config()
             converter = (
                 CalendarConverter(config)
                 if isinstance(config, CalendarConfig)
                 else None
             )
-            anchors = resolve_event_anchors(list(events.values()), converter)
-            evaluated = []
-            for relation in all_relations:
-                relation = dict(relation)
-                source = events.get(relation["source_id"])
-                if source is not None:
-                    relation.update(
-                        source_event_date=source.lore_date,
-                        source_event_attributes=source.attributes,
-                    )
-                snapshot = evaluate_graph_relation(
-                    relation, lore_time, converter, temporal_mode, anchors
-                )
-                if snapshot is not None:
-                    evaluated.append(snapshot)
-            all_relations = evaluated
+            all_relations = self._evaluate_relations(
+                all_relations, events, lore_time, temporal_mode, converter
+            )
 
         # Filter relations by type if specified
         if include_rel_types:
@@ -105,15 +98,14 @@ class GraphDataService:
             return id_str[3:] if id_str.startswith("id:") else id_str
 
         # If filtering by rel_type, only include connected nodes
+        connected_ids: set[str] | None = None
         if include_rel_types:
             connected_ids = set()
             for rel in relations:
                 connected_ids.add(strip_id_prefix(rel["source_id"]))
                 connected_ids.add(strip_id_prefix(rel["target_id"]))
 
-            nodes = self._get_nodes_by_ids(db_service, connected_ids, include_tags)
-        else:
-            nodes = self._get_all_nodes(db_service, include_tags)
+        nodes = self._build_nodes(entities, events, include_tags, connected_ids)
 
         # Build edges list using strip_id_prefix to match node ID format
         edges = [
@@ -183,7 +175,11 @@ class GraphDataService:
             List of unique rel_type strings, sorted alphabetically.
 
         """
-        all_relations = self._collect_all_relations(db_service)
+        all_relations = self._order_relations(
+            db_service.get_all_relations(),
+            db_service.get_all_entities(),
+            db_service.get_all_events(),
+        )
         return sorted({r.get("rel_type", "") for r in all_relations})
 
     def get_all_entity_types(self, db_service: "DatabaseService") -> list[str]:
@@ -241,98 +237,70 @@ class GraphDataService:
         # Filter out internal keys (starting with _)
         return sorted([k for k in keys if not k.startswith("_")])
 
-    def _collect_all_relations(
-        self, db_service: "DatabaseService"
-    ) -> list[dict[str, Any]]:
-        """Collects all relations by iterating over all entities and events.
-
-        Since DatabaseService doesn't expose a get_all_relations() method,
-        we collect relations by querying outgoing relations for each source.
-
-        Args:
-            db_service: Database service instance.
-
-        Returns:
-            List of relation dictionaries.
-
-        """
-        seen_ids: set[str] = set()
-        relations: list[dict[str, Any]] = []
-
-        # Get relations from all entities
-        for entity in db_service.get_all_entities():
-            for rel in db_service.get_relations(entity.id):
-                if rel["id"] not in seen_ids:
-                    seen_ids.add(rel["id"])
-                    relations.append(rel)
-
-        # Get relations from all events
-        for event in db_service.get_all_events():
-            for rel in db_service.get_relations(event.id):
-                if rel["id"] not in seen_ids:
-                    seen_ids.add(rel["id"])
-                    relations.append(rel)
-
-        return relations
-
-    def _get_all_nodes(
+    def _order_relations(
         self,
-        db_service: "DatabaseService",
-        include_tags: list[str] | None = None,
+        relations: list[dict[str, Any]],
+        entities: list["Entity"],
+        events: list["Event"],
     ) -> list[dict[str, Any]]:
-        """Gets all entities and events as nodes.
+        """Group bulk-loaded rows in Entity and Event source order."""
+        relations_by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for relation in relations:
+            relations_by_source[relation["source_id"]].append(relation)
 
-        Args:
-            db_service: Database service instance.
-            include_tags: If provided, filter to items with any of these tags.
+        ordered = []
+        # Match stored source IDs before the graph normalizes endpoint prefixes.
+        source_ids = chain(
+            (entity.id for entity in entities), (event.id for event in events)
+        )
+        for source_id in source_ids:
+            ordered.extend(relations_by_source.pop(source_id, []))
+        return ordered
 
-        Returns:
-            List of node dicts.
-
-        """
-        nodes = []
-
-        # Add entities (returns Entity objects)
-        for entity in db_service.get_all_entities():
-            if self._entity_matches_tags(entity, include_tags):
-                nodes.append(self._entity_to_node(entity))
-
-        # Add events (returns Event objects)
-        for event in db_service.get_all_events():
-            if self._event_matches_tags(event, include_tags):
-                nodes.append(self._event_to_node(event))
-
-        return nodes
-
-    def _get_nodes_by_ids(
+    def _evaluate_relations(
         self,
-        db_service: "DatabaseService",
-        ids: set[str],
-        include_tags: list[str] | None = None,
+        relations: list[dict[str, Any]],
+        events: list["Event"],
+        lore_time: float,
+        temporal_mode: GraphTemporalMode,
+        converter: CalendarConverter | None,
     ) -> list[dict[str, Any]]:
-        """Gets nodes for specific IDs only.
+        """Evaluate relations against the complete request's Event collection."""
+        events_by_id = {event.id: event for event in events}
+        anchors = resolve_event_anchors(events, converter)
+        evaluated = []
+        for relation in relations:
+            relation = dict(relation)
+            source = events_by_id.get(relation["source_id"])
+            if source is not None:
+                relation.update(
+                    source_event_date=source.lore_date,
+                    source_event_attributes=source.attributes,
+                )
+            snapshot = evaluate_graph_relation(
+                relation, lore_time, converter, temporal_mode, anchors
+            )
+            if snapshot is not None:
+                evaluated.append(snapshot)
+        return evaluated
 
-        Args:
-            db_service: Database service instance.
-            ids: Set of entity/event IDs to include.
-            include_tags: If provided, additionally filter by tags.
+    def _build_nodes(
+        self,
+        entities: list["Entity"],
+        events: list["Event"],
+        include_tags: list[str] | None,
+        ids: set[str] | None,
+    ) -> list[dict[str, Any]]:
+        """Build nodes in source order using optional ID and OR tag filters."""
 
-        Returns:
-            List of node dicts.
+        def matches(item: "Entity | Event") -> bool:
+            return (ids is None or item.id in ids) and (
+                not include_tags
+                or any(tag in getattr(item, "tags", []) for tag in include_tags)
+            )
 
-        """
-        nodes = []
-
-        # Check entities
-        for entity in db_service.get_all_entities():
-            if entity.id in ids and self._entity_matches_tags(entity, include_tags):
-                nodes.append(self._entity_to_node(entity))
-
-        # Check events
-        for event in db_service.get_all_events():
-            if event.id in ids and self._event_matches_tags(event, include_tags):
-                nodes.append(self._event_to_node(event))
-
+        nodes = [self._entity_to_node(entity) for entity in entities if matches(entity)]
+        nodes.extend(self._event_to_node(event) for event in events if matches(event))
         return nodes
 
     def _entity_to_node(self, entity: Any) -> dict[str, Any]:
@@ -374,35 +342,3 @@ class GraphDataService:
             "tags": getattr(event, "tags", []),
             "attributes": getattr(event, "attributes", {}),
         }
-
-    def _entity_matches_tags(self, entity: Any, include_tags: list[str] | None) -> bool:
-        """Checks if an entity matches the tag filter (OR semantics).
-
-        Args:
-            entity: The Entity object to check.
-            include_tags: List of tags to match (any). None or empty means no filter.
-
-        Returns:
-            True if the entity has at least one of the specified tags, or if no filter.
-
-        """
-        if not include_tags:  # None or empty list = no filter
-            return True
-        entity_tags = getattr(entity, "tags", [])
-        return any(tag in entity_tags for tag in include_tags)
-
-    def _event_matches_tags(self, event: Any, include_tags: list[str] | None) -> bool:
-        """Checks if an event matches the tag filter (OR semantics).
-
-        Args:
-            event: The Event object to check.
-            include_tags: List of tags to match (any). None or empty means no filter.
-
-        Returns:
-            True if the event has at least one of the specified tags, or if no filter.
-
-        """
-        if not include_tags:  # None or empty list = no filter
-            return True
-        event_tags = getattr(event, "tags", [])
-        return any(tag in event_tags for tag in include_tags)

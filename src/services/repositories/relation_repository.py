@@ -267,13 +267,13 @@ class RelationRepository(BaseRepository):
                 )
 
     def get_all(self) -> List[Dict[str, Any]]:
-        """Retrieve all relations from the database.
+        """Retrieve all relations in SQLite row order.
 
         Returns:
             List of relation dictionaries.
 
         """
-        sql = "SELECT * FROM relations"
+        sql = "SELECT * FROM relations ORDER BY rowid"
 
         if not self._connection:
             raise RuntimeError("Database connection not initialized")

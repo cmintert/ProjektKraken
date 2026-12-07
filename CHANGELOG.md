@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-06
-**Commit:** 95efdab7
+**Last Updated:** 2026-12-07
+**Commit:** d2b62eb4
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-07)* **Graph loading**. Read Entities, Events, and relations once
+  per projection. Added regression checks for query counts, legacy endpoints,
+  temporal anchors, relation metadata, and CLI export order.
 
 - *(2026-12-06)* **Inspection Help**. Reviewed Add Attribute and Snap to
   Events after the Explorer performance and settings changes. Updated

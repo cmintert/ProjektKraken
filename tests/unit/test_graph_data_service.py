@@ -8,18 +8,8 @@ import pytest
 
 from src.core.entities import Entity
 from src.core.events import Event
+from src.core.graph_temporal import GraphTemporalMode
 from src.services.graph_data_service import GraphDataService
-
-
-@pytest.fixture
-def db_service():
-    """Provides a DatabaseService with in-memory database."""
-    from src.services.db_service import DatabaseService
-
-    service = DatabaseService(":memory:")
-    service.connect()
-    yield service
-    service.close()
 
 
 @pytest.fixture
@@ -78,6 +68,7 @@ class TestGetGraphData:
 
         # Should have 3 entities + 2 events = 5 nodes
         assert len(nodes) == 5
+        assert populated_db["events"][1].id in {node["id"] for node in nodes}
         # Should have 3 relations = 3 edges
         assert len(edges) == 3
 
@@ -158,11 +149,76 @@ class TestGetGraphData:
         assert len(nodes) == 0
         assert len(edges) == 0
 
-    def test_relation_attributes_are_preserved_on_graph_edges(self, populated_db):
-        """Relation metadata needed by GraphView survives edge conversion."""
+    @pytest.mark.ci_fast
+    @pytest.mark.parametrize("lore_time", [None, 0.0])
+    @pytest.mark.parametrize("relation_types", [None, ["located_at"], ["absent"]])
+    def test_graph_request_reads_each_collection_once(
+        self, populated_db, lore_time, relation_types
+    ):
+        db = populated_db["db"]
+        connection = db.get_connection()
+        statements = []
+        connection.set_trace_callback(statements.append)
+        try:
+            nodes, edges = GraphDataService().get_graph_data(
+                db, include_rel_types=relation_types, lore_time=lore_time
+            )
+        finally:
+            connection.set_trace_callback(None)
+
+        for table in ("entities", "events", "relations"):
+            reads = [
+                sql for sql in statements if sql.startswith(f"SELECT * FROM {table}")
+            ]
+            assert len(reads) == 1, reads
+        if relation_types == ["absent"]:
+            assert nodes == edges == []
+
+    @pytest.mark.ci_fast
+    def test_filtered_out_event_still_resolves_relation_anchor(self, populated_db):
         db = populated_db["db"]
         source, target = populated_db["entities"][:2]
-        result = db.reconcile_mentions(
+        anchor = populated_db["events"][1]
+        relation_id = db.insert_relation(
+            source.id,
+            target.id,
+            "event_bound",
+            {
+                "temporal": {
+                    "schema": 1,
+                    "behavior": "stateful",
+                    "start": {"anchor": {"anchor_id": f"event:{anchor.id}"}},
+                    "end": {"status": "open"},
+                },
+            },
+        )
+
+        service = GraphDataService()
+        options = {
+            "include_tags": ["protagonist", "city"],
+            "include_rel_types": ["event_bound"],
+            "temporal_mode": GraphTemporalMode.AT_PLAYHEAD,
+        }
+        assert service.get_graph_data(db, lore_time=1999.0, **options) == ([], [])
+        nodes, edges = service.get_graph_data(db, lore_time=2000.0, **options)
+        assert [node["id"] for node in nodes] == [source.id, target.id]
+        assert [edge["id"] for edge in edges] == [relation_id]
+        assert edges[0]["validity_status"] == "definite"
+
+    @pytest.mark.ci_fast
+    def test_relation_attributes_are_preserved_on_graph_edges(self, db_service):
+        source = Entity(name="A", type="person")
+        target = Entity(name="Z", type="place")
+        event = Event(name="Arrival", lore_date=10)
+        db_service.insert_entity(target)
+        db_service.insert_entity(source)
+        db_service.insert_event(event)
+
+        event_relation = db_service.insert_relation(event.id, source.id, "involves")
+        metadata = {"notes": {"detail": "Arrived yesterday"}}
+        authored = db_service.insert_relation(source.id, target.id, "visits", metadata)
+        target_relation = db_service.insert_relation(target.id, event.id, "hosts")
+        result = db_service.reconcile_mentions(
             source.id,
             "description",
             {
@@ -176,13 +232,71 @@ class TestGetGraphData:
                 ]
             },
         )
-        relation_id = result["after"][0]["id"]
+        mention = result["after"][0]
 
-        _, edges = GraphDataService().get_graph_data(db)
-        edge = next(item for item in edges if item["id"] == relation_id)
+        service = GraphDataService()
+        connection = db_service.get_connection()
+        statements = []
+        connection.set_trace_callback(statements.append)
+        try:
+            _, edges = service.get_graph_data(db_service)
+            graph_statements = statements.copy()
+            statements.clear()
+            relation_types = service.get_all_relation_types(db_service)
+        finally:
+            connection.set_trace_callback(None)
 
-        assert edge["attributes"]["is_auto_generated"] is True
-        assert edge["attributes"]["generator"] == "wikilink"
+        for calls in (graph_statements, statements):
+            relation_reads = [
+                sql for sql in calls if sql.startswith("SELECT * FROM relations")
+            ]
+            assert len(relation_reads) == 1
+            assert "WHERE" not in relation_reads[0]
+        assert [edge["id"] for edge in edges] == [
+            authored,
+            mention["id"],
+            target_relation,
+            event_relation,
+        ]
+        assert edges[0]["attributes"] == metadata
+        assert edges[1]["attributes"] == mention["attributes"]
+        assert edges[1]["attributes"]["generator"] == "wikilink"
+        assert relation_types == ["hosts", "involves", "mentions", "visits"]
+
+    @pytest.mark.ci_fast
+    def test_bulk_relations_preserve_legacy_endpoint_matching(self, db_service):
+        source = Entity(name="Source", type="person")
+        target = Entity(name="Target", type="place")
+        db_service.insert_entity(source)
+        db_service.insert_entity(target)
+
+        # Simulate unnormalized rows in this isolated in-memory database.
+        connection = db_service.get_connection()
+        connection.execute("DROP TRIGGER validate_relation_endpoints_insert")
+        connection.executemany(
+            "INSERT INTO relations (id, source_id, target_id, rel_type) "
+            "VALUES (?, ?, ?, ?)",
+            [
+                ("1", "missing", target.id, "missing_source"),
+                ("2", f"id:{source.id}", target.id, "prefixed_source"),
+                ("3", source.id, "missing", "missing_target"),
+                ("4", source.id, f"id:{target.id}", "prefixed_target"),
+            ],
+        )
+
+        service = GraphDataService()
+        _, edges = service.get_graph_data(db_service)
+        endpoints = [
+            (edge["rel_type"], edge["source_id"], edge["target_id"]) for edge in edges
+        ]
+        assert endpoints == [
+            ("missing_target", source.id, "missing"),
+            ("prefixed_target", source.id, target.id),
+        ]
+        assert service.get_all_relation_types(db_service) == [
+            "missing_target",
+            "prefixed_target",
+        ]
 
 
 class TestGetAllTags:
