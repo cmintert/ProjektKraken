@@ -8,6 +8,7 @@ from collections import defaultdict
 from typing import Any, Dict, List
 
 from src.commands.base_command import BaseCommand, CommandResult
+from src.core.wikilink_resolution import WikiLinkLookup, WikiLinkStatus
 from src.services.db_service import DatabaseService
 from src.services.text_parser import WikiLinkParser
 
@@ -45,7 +46,7 @@ class ProcessWikiLinksCommand(BaseCommand):
         self._has_reconciled_state = False
         self._is_executed: bool = False
 
-    def execute(self, db_service: DatabaseService) -> CommandResult:  # noqa: C901
+    def execute(self, db_service: DatabaseService) -> CommandResult:
         """Resolve the current text and atomically reconcile its mentions."""
         try:
             logger.info(f"Processing WikiLinks for source {self.source_id}")
@@ -60,11 +61,7 @@ class ProcessWikiLinksCommand(BaseCommand):
                     data={
                         "valid_count": len(self._after_relations),
                         "occurrence_count": sum(
-                            len(
-                                relation.get("attributes", {}).get(
-                                    "occurrences", []
-                                )
-                            )
+                            len(relation.get("attributes", {}).get("occurrences", []))
                             for relation in self._after_relations
                         ),
                         "created_count": 0,
@@ -76,86 +73,39 @@ class ProcessWikiLinksCommand(BaseCommand):
                     },
                 )
 
-            candidates = WikiLinkParser.extract_links(self.text_content)
-            all_entities = db_service.get_all_entities()
-            name_to_targets: Dict[str, List] = defaultdict(list)
-
-            for entity in all_entities:
-                name_key = entity.name.casefold()
-                name_to_targets[name_key].append(entity)
-
-                aliases = entity.attributes.get("aliases", [])
-                if isinstance(aliases, list):
-                    for alias in aliases:
-                        if isinstance(alias, str):
-                            alias_key = alias.casefold()
-                            name_to_targets[alias_key].append(entity)
-
-            all_events = db_service.get_all_events()
-            for event in all_events:
-                name_key = event.name.casefold()
-                name_to_targets[name_key].append(event)
-
+            candidates = WikiLinkParser.extract_semantic_links(self.text_content)
+            lookup = WikiLinkLookup(
+                db_service.get_all_entities(), db_service.get_all_events()
+            )
             occurrences_by_target: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-            skipped_ambiguous: List[str] = []
-            skipped_missing: List[str] = []
+            ambiguous_count = 0
+            broken_count = 0
             valid_links_by_target: Dict[str, str] = {}
 
             for candidate in candidates:
-                target_obj: Any = None
-                target_type_str = "Entity"
-
-                if candidate.is_id_based:
-                    assert candidate.target_id is not None
-                    target_obj = db_service.get_entity(candidate.target_id)
-                    if target_obj:
-                        target_type_str = "Entity"
+                resolution = lookup.resolve(
+                    name=candidate.name, target_id=candidate.target_id
+                )
+                if resolution.status == WikiLinkStatus.AMBIGUOUS:
+                    ambiguous_count += 1
+                    logger.warning(
+                        "Ambiguous link '%s': matches %d items",
+                        candidate.name,
+                        resolution.match_count,
+                    )
+                    continue
+                target = resolution.target
+                if target is None:
+                    broken_count += 1
+                    if candidate.target_id is not None:
+                        logger.warning("Broken ID-based link: %s", candidate.target_id)
                     else:
-                        target_obj = db_service.get_event(candidate.target_id)
-                        if target_obj:
-                            target_type_str = "Event"
-
-                    if not target_obj:
-                        skipped_missing.append(
-                            candidate.modifier or candidate.target_id
-                        )
-                        logger.warning(f"Broken ID-based link: {candidate.target_id}")
-                        continue
-
-                else:
-                    assert candidate.name is not None
-                    name_key = candidate.name.casefold()
-                    matching_targets = name_to_targets.get(name_key, [])
-
-                    if len(matching_targets) == 0:
-                        skipped_missing.append(candidate.name)
-                        logger.debug(f"No target found for link: {candidate.name}")
-                        continue
-
-                    elif len(matching_targets) > 1:
-                        skipped_ambiguous.append(candidate.name)
-                        logger.warning(
-                            f"Ambiguous link '{candidate.name}': "
-                            f"matches {len(matching_targets)} items"
-                        )
-                        continue
-
-                    else:
-                        target_obj = matching_targets[0]
-                        if hasattr(target_obj, "type") and hasattr(
-                            target_obj, "lore_date"
-                        ):
-                            target_type_str = "Event"
-                        else:
-                            target_type_str = "Entity"
-
-                if not target_obj:
+                        logger.debug("No target found for link: %s", candidate.name)
+                    continue
+                if target.id == self.source_id:
                     continue
 
-                if target_obj.id == self.source_id:
-                    continue
-
-                occurrences_by_target[target_obj.id].append(
+                occurrences_by_target[target.id].append(
                     {
                         "field": self.field,
                         "start_offset": candidate.span[0],
@@ -165,9 +115,7 @@ class ProcessWikiLinksCommand(BaseCommand):
                         ),
                     }
                 )
-                valid_links_by_target[target_obj.id] = (
-                    f"{target_obj.name} ({target_type_str})"
-                )
+                valid_links_by_target[target.id] = f"{target.name} ({target.kind})"
 
             reconciliation = db_service.reconcile_mentions(
                 self.source_id,
@@ -185,12 +133,10 @@ class ProcessWikiLinksCommand(BaseCommand):
                 f"Processed {len(candidates)} candidates and reconciled "
                 f"{target_count} mention relation(s)."
             ]
-            if skipped_ambiguous:
-                message_parts.append(
-                    f"Found {len(skipped_ambiguous)} ambiguous link(s)."
-                )
-            if skipped_missing:
-                message_parts.append(f"Found {len(skipped_missing)} broken link(s).")
+            if ambiguous_count:
+                message_parts.append(f"Found {ambiguous_count} ambiguous link(s).")
+            if broken_count:
+                message_parts.append(f"Found {broken_count} broken link(s).")
 
             return CommandResult(
                 success=True,
@@ -202,8 +148,8 @@ class ProcessWikiLinksCommand(BaseCommand):
                     "created_count": reconciliation["created_count"],
                     "updated_count": reconciliation["updated_count"],
                     "deleted_count": reconciliation["deleted_count"],
-                    "ambiguous_count": len(skipped_ambiguous),
-                    "broken_count": len(skipped_missing),
+                    "ambiguous_count": ambiguous_count,
+                    "broken_count": broken_count,
                     "valid_links": list(valid_links_by_target.values()),
                 },
             )

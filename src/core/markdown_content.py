@@ -12,9 +12,11 @@ from typing import Any, cast
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
 from markdown_it.rules_block.table import escapedSplit
+from markdown_it.rules_inline.image import image
 from markdown_it.token import Token
 from mdit_py_plugins.deflist import deflist_plugin
 from mdit_py_plugins.footnote import footnote_plugin
+from mdit_py_plugins.footnote.index import footnote_inline
 
 from src.core.markdown_extensions import (
     expand_abbreviations,
@@ -22,6 +24,13 @@ from src.core.markdown_extensions import (
     wikilink,
 )
 from src.core.markdown_html import authored_html, clean_html, is_safe_url
+from src.core.markdown_source import (
+    WikiLinkOccurrence,
+    locate_wikilinks,
+    original_line_starts,
+    table_with_source,
+    with_label_source,
+)
 from src.core.wiki_ast import WikiASTParser, WikiASTSerializer
 
 PROFILE_VERSION = 1
@@ -57,7 +66,7 @@ class ParsedMarkdownContent:
     environment: dict[str, Any] = field(repr=False)
 
 
-def _parser() -> MarkdownIt:
+def _parser(*, source_positions: bool = False) -> MarkdownIt:
     parser = _ContentParser(
         "commonmark", {"breaks": True, "html": True, "linkify": True}
     )
@@ -67,6 +76,15 @@ def _parser() -> MarkdownIt:
     parser.inline.ruler.before("link", "kraken_wikilink", wikilink)
     parser.core.ruler.before("block", "kraken_compatibility", prepare_compatibility)
     parser.core.ruler.after("inline", "kraken_abbreviations", expand_abbreviations)
+    if source_positions:
+        parser.block.ruler.at(
+            "table", table_with_source, {"alt": ["paragraph", "reference"]}
+        )
+        parser.inline.ruler.at("image", with_label_source(image))
+        parser.inline.ruler.at("footnote_inline", with_label_source(footnote_inline))
+        parser.core.ruler.before(
+            "footnote_tail", "kraken_source_spans", locate_wikilinks
+        )
     return parser
 
 
@@ -89,44 +107,33 @@ def _projection_text(tokens: list[Token]) -> str:
     return "\n".join(blocks)
 
 
+def extract_wikilinks(source: str) -> list[WikiLinkOccurrence]:
+    """Return rendered WikiLinks in authored order, including repeated links."""
+    if "[[" not in source:
+        return []
+    environment = {"kraken_source_positions": original_line_starts(source)}
+    tokens = _parser(source_positions=True).parse(source, environment)
+    occurrences = [
+        child.meta["kraken_occurrence"]
+        for token in tokens
+        if token.type == "inline"
+        for child in token.children or ()
+        if "kraken_occurrence" in child.meta
+    ]
+    return sorted(occurrences, key=lambda occurrence: occurrence.span)
+
+
 def rewrite_wikilinks_in_source(source: str, rewrite: WikiLinkRewriter) -> str:
     """Rewrite semantic links in place; None retains the exact original token."""
-    parser = _parser()
-    offsets = [0]
-    offsets.extend(match.end() for match in re.finditer(r"\r\n|\r|\n", source))
-    if offsets[-1] != len(source):
-        offsets.append(len(source))
-    blocks = parser.parse(source)
-    table_ranges = [
-        (offsets[token.map[0]], offsets[token.map[1]])
-        for token in blocks
-        if token.type == "table_open" and token.map is not None
-    ]
-    replacements: dict[int, tuple[int, str]] = {}
-    visited: set[tuple[int, int]] = set()
-    for block in blocks:
-        if block.type != "inline" or block.map is None:
-            continue
-        start, end = (offsets[line] for line in block.map)
-        if (start, end) in visited:
-            continue
-        visited.add((start, end))
-        children: list[Token] = []
-        parser.inline.parse(source[start:end], parser, {}, children)
-        for token in children:
-            if token.type != "kraken_wikilink":
-                continue
-            first = start + token.meta["start"]
-            last = start + token.meta["end"]
-            replacement = rewrite(
-                str(token.meta["target"]),
-                token.content,
-                source[first:last],
-                any(left <= first < right for left, right in table_ranges),
-            )
-            if replacement is not None:
-                replacements[first] = (last, replacement)
-    for start, (end, replacement) in sorted(replacements.items(), reverse=True):
+    replacements = []
+    for occurrence in extract_wikilinks(source):
+        start, end = occurrence.span
+        replacement = rewrite(
+            occurrence.target, occurrence.label, source[start:end], occurrence.in_table
+        )
+        if replacement is not None:
+            replacements.append((start, end, replacement))
+    for start, end, replacement in reversed(replacements):
         source = source[:start] + replacement + source[end:]
     return source
 

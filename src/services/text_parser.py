@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from src.core.markdown_content import extract_wikilinks
+
 
 @dataclass
 class LinkCandidate:
@@ -54,7 +56,7 @@ class WikiLinkParser:
 
     @staticmethod
     def extract_links(text: str) -> List[LinkCandidate]:
-        """Extracts WikiLinks from text as ordered LinkCandidate objects.
+        """Extracts links using the historical relation migration grammar.
 
         Each link includes the name or ID, optional modifier, and position offsets.
         Duplicates are preserved in order of appearance.
@@ -108,6 +110,25 @@ class WikiLinkParser:
                     )
                 )
 
+        return candidates
+
+    @staticmethod
+    def extract_semantic_links(text: str) -> list[LinkCandidate]:
+        """Return authored WikiLinks recognized by Kraken's Markdown profile."""
+        candidates = []
+        for occurrence in extract_wikilinks(text):
+            start, end = occurrence.span
+            id_match = WikiLinkParser.ID_PREFIX_RE.fullmatch(occurrence.target)
+            candidates.append(
+                LinkCandidate(
+                    raw_text=text[start:end],
+                    name=None if id_match else occurrence.target,
+                    modifier=occurrence.label if occurrence.explicit_label else None,
+                    span=occurrence.span,
+                    target_id=id_match[1] if id_match else None,
+                    is_id_based=id_match is not None,
+                )
+            )
         return candidates
 
     @staticmethod

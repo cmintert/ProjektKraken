@@ -123,6 +123,21 @@ def test_duplicate_choices_keep_exact_id_and_renamed_label(writing):
     assert writing.editor.link_target_at_cursor() == f"id:{OTHER}"
 
 
+def test_source_navigation_uses_semantic_spans_after_non_bmp_text(writing):
+    source = "😀 `[[Code]]` and \\[[Escaped]] and [[Aldric]]"
+    writing.set_wiki_text(source)
+    assert writing.editor._view_mode == "source"
+    for token, expected in (
+        ("[[Code]]", ""),
+        ("[[Escaped]]", ""),
+        ("[[Aldric]]", "Aldric"),
+    ):
+        index = source.index(token)
+        position = len(source[:index].encode("utf-16-le")) // 2
+        select(writing, position, position + len(token))
+        assert writing.editor.link_target_at_cursor() == expected
+
+
 @pytest.mark.parametrize("change", ["text", "mode", "readonly", "deleted"])
 def test_stale_picker_does_not_mutate_current_text(writing, change):
     writing.set_wiki_text("House Bjornaer")

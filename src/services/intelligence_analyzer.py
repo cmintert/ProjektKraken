@@ -245,12 +245,16 @@ class IntelligenceAnalyzer:
         calendar_config = (
             CalendarConfig.from_dict(calendar_data) if calendar_data else None
         )
-        gaps = TemporalAnalyzer().analyze_data(
-            entities=entities,
-            events=events,
-            relations=relations,
-            calendar_config=calendar_config,
-        ).timeline_gaps
+        gaps = (
+            TemporalAnalyzer()
+            .analyze_data(
+                entities=entities,
+                events=events,
+                relations=relations,
+                calendar_config=calendar_config,
+            )
+            .timeline_gaps
+        )
         eligible = {
             "plot_holes": len(entities),
             "relations": len(relation_candidates),
@@ -341,7 +345,9 @@ class IntelligenceAnalyzer:
         )
         calendar_data = self._snapshot.get("calendar_config")
         snapshot_calendar_config = (
-            CalendarConfig.from_dict(calendar_data) if calendar_data is not None else None
+            CalendarConfig.from_dict(calendar_data)
+            if calendar_data is not None
+            else None
         )
 
         temporal_report: Any | None = None
@@ -396,7 +402,9 @@ class IntelligenceAnalyzer:
         model_name = "unknown"
         if tasks:
             # Peek at metadata via a temporary provider (cheap — no API call).
-            model_name = self._get_provider().metadata().get("generation_model", "unknown")
+            model_name = (
+                self._get_provider().metadata().get("generation_model", "unknown")
+            )
 
         # ------------------------------------------------------------------
         # Phase 3: run sub-analyses concurrently.
@@ -446,17 +454,13 @@ class IntelligenceAnalyzer:
             analysis_model=model_name,
             audit_log=audit_log,
             calendar_config=report_calendar_config,
-            snapshot_timestamp=float(
-                self._snapshot.get("captured_at", time.time())
-            ),
+            snapshot_timestamp=float(self._snapshot.get("captured_at", time.time())),
             world_id=str(self._snapshot.get("world_id", "")),
             scope=scope,
             preset=preset,
             section_statuses=section_statuses,
             coverage=coverage,
-            provider_metadata=(
-                self._get_provider().metadata() if tasks else {}
-            ),
+            provider_metadata=(self._get_provider().metadata() if tasks else {}),
             token_usage=token_usage,
         )
 
@@ -507,9 +511,7 @@ class IntelligenceAnalyzer:
             relation_count[rel.get("target_id", "")] += 1
 
         dated_event_ids = {
-            event.id
-            for event in events
-            if isinstance(event.lore_date, (int, float))
+            event.id for event in events if isinstance(event.lore_date, (int, float))
         }
         ranked_entities = sorted(
             entities,
@@ -517,7 +519,8 @@ class IntelligenceAnalyzer:
                 -sum(
                     1
                     for rel in relations
-                    if entity.id in {
+                    if entity.id
+                    in {
                         rel.get("source_id", ""),
                         rel.get("target_id", ""),
                     }
@@ -562,9 +565,7 @@ class IntelligenceAnalyzer:
                     provider,
                     prompt,
                     is_cancelled,
-                    lambda value: self._parse_plot_hole_json(
-                        value, entity, evidence
-                    ),
+                    lambda value: self._parse_plot_hole_json(value, entity, evidence),
                 )
                 coverage.requests += request_count
                 self._raise_if_cancelled(is_cancelled)
@@ -633,8 +634,7 @@ class IntelligenceAnalyzer:
             return proposals, audit_log, AnalysisCoverage()
 
         existing_pairs: set[tuple[str, str]] = {
-            (rel.get("source_id", ""), rel.get("target_id", ""))
-            for rel in relations
+            (rel.get("source_id", ""), rel.get("target_id", "")) for rel in relations
         }
 
         event_ids_by_entity = self._event_ids_by_entity(relations, events or [])
@@ -1015,9 +1015,7 @@ class IntelligenceAnalyzer:
     # Response parsers
     # ------------------------------------------------------------------
 
-    def _parse_plot_holes(
-        self, response: str, entity: Any
-    ) -> list[PlotHole]:
+    def _parse_plot_holes(self, response: str, entity: Any) -> list[PlotHole]:
         """Parse an LLM response into a list of PlotHoles.
 
         Splits on ``PLOT HOLE:`` markers and extracts description, severity,
@@ -1106,8 +1104,7 @@ class IntelligenceAnalyzer:
         relation_type = "related"
         if "RELATION_TYPE:" in response:
             relation_type = (
-                response.split("RELATION_TYPE:")[1].split("\n")[0].strip()
-                or "related"
+                response.split("RELATION_TYPE:")[1].split("\n")[0].strip() or "related"
             )
 
         confidence = self._extract_confidence_from_block(response, default=0.7)
@@ -1138,9 +1135,7 @@ class IntelligenceAnalyzer:
             confidence=confidence,
         )
 
-    def _parse_lore_suggestions(
-        self, response: str, gap: Any
-    ) -> LoreGapFiller | None:
+    def _parse_lore_suggestions(self, response: str, gap: Any) -> LoreGapFiller | None:
         """Parse an LLM lore-generation response into a LoreGapFiller.
 
         Splits on ``EVENT:`` markers and extracts name, date, and description fields.
@@ -1168,11 +1163,13 @@ class IntelligenceAnalyzer:
                     date_str = line.replace(_LORE_FIELD_DATE, "", 1).strip()
                 elif line.startswith(_LORE_FIELD_DESCRIPTION):
                     description = line.replace(_LORE_FIELD_DESCRIPTION, "", 1).strip()
-            suggestions.append(ParsedLoreSuggestion(
-                name=name,
-                date_str=date_str,
-                description=description,
-            ))
+            suggestions.append(
+                ParsedLoreSuggestion(
+                    name=name,
+                    date_str=date_str,
+                    description=description,
+                )
+            )
 
         if not suggestions:
             return None
@@ -1576,8 +1573,10 @@ class IntelligenceAnalyzer:
         """
         if isinstance(value, str):
             return value.strip()
-        if field_name == "date" and not isinstance(value, bool) and isinstance(
-            value, (int, float)
+        if (
+            field_name == "date"
+            and not isinstance(value, bool)
+            and isinstance(value, (int, float))
         ):
             return str(value)
         raise ValueError(f"suggestion {field_name} must be a string")
@@ -1667,7 +1666,7 @@ class IntelligenceAnalyzer:
         result: dict[str, set[str]] = defaultdict(set)
         known_ids = {entity.id for entity in entities}
         for entity in entities:
-            for link in WikiLinkParser.extract_links(entity.description or ""):
+            for link in WikiLinkParser.extract_semantic_links(entity.description or ""):
                 if link.target_id in known_ids:
                     result[entity.id].add(str(link.target_id))
         return result
@@ -1839,10 +1838,9 @@ class IntelligenceAnalyzer:
                 shared_event = bool(
                     event_map.get(first.id, set()) & event_map.get(second.id, set())
                 )
-                linked = (
-                    second.id in link_map.get(first.id, set())
-                    or first.id in link_map.get(second.id, set())
-                )
+                linked = second.id in link_map.get(
+                    first.id, set()
+                ) or first.id in link_map.get(second.id, set())
                 if shared_event or linked:
                     seen.add(key)
                     candidates.append((first, second))

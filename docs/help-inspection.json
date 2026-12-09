@@ -11024,8 +11024,8 @@
     {
       "source": "src/commands/wiki_commands.py",
       "symbol": "ProcessWikiLinksCommand.execute",
-      "sha256": "8e931c36e7023014d03ed18288ce4aaf8d43f21dc01b3c1d67ba92828450c5d6",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "b0d7f0a5c002d2d8b6b42a807864e004b122bfa79293a7f5679a8a2b3108ad60",
+      "review_note": "KRT-195: Markdown-aware reconciliation updates generated mentions for the edited field; the Markdown reference now explains alias matching and normal-save repair. Exact before/after snapshots still support Undo and Redo."
     },
     {
       "source": "src/commands/wiki_commands.py",
@@ -17365,8 +17365,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView.link_target_at_cursor",
-      "sha256": "734141ebbad570ce6429db63edebe8b4ad197a172b65cd052557325e608dfebb",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "6a66cb576321ca72bc59399687a5b3baa0b3bd12d6ce0f04cc9ce8d11682150a",
+      "review_note": "KRT-195: Source-mode Open link and Peek link use rendered WikiLink spans and retain UTF-16 caret conversion. The existing caret and navigation explanations still apply to semantic links."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",

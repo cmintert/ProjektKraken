@@ -1,5 +1,9 @@
 """Regression coverage for canonical, reconciled wikilink relations."""
 
+import json
+
+import pytest
+
 from src.commands.wiki_commands import ProcessWikiLinksCommand
 from src.core.entities import Entity
 
@@ -14,10 +18,7 @@ def _insert_pair(db_service):
 
 def test_multiple_occurrences_create_one_canonical_relation(db_service):
     source, target = _insert_pair(db_service)
-    text = (
-        f"[[id:{target.id}|Foggenburg]] borders "
-        f"[[id:{target.id}|the old city]]."
-    )
+    text = f"[[id:{target.id}|Foggenburg]] borders [[id:{target.id}|the old city]]."
 
     result = ProcessWikiLinksCommand(source.id, text).execute(db_service)
 
@@ -40,10 +41,7 @@ def test_reconcile_updates_retained_relation_and_removes_stale_target(db_service
     for entity in (source, retained, stale):
         db_service.insert_entity(entity)
 
-    first_text = (
-        f"[[id:{retained.id}|Foggenburg]] and "
-        f"[[id:{stale.id}|Old Harbour]]."
-    )
+    first_text = f"[[id:{retained.id}|Foggenburg]] and [[id:{stale.id}|Old Harbour]]."
     first = ProcessWikiLinksCommand(source.id, first_text)
     assert first.execute(db_service).success is True
     first_relations = db_service.get_relations(source.id)
@@ -101,3 +99,79 @@ def test_undo_restores_exact_previous_mentions(db_service):
     second.undo(db_service)
 
     assert db_service.get_relations(source.id) == before
+
+
+@pytest.mark.ci_fast
+def test_normal_scan_repairs_legacy_occurrences_by_field_and_replays_history(
+    db_service,
+):
+    source, target = _insert_pair(db_service)
+    removed = Entity(name="Old Harbour", type="Place")
+    db_service.insert_entity(removed)
+    text = (
+        "`[[Foggenburg]]` and \\[[Old Harbour]]\r\n\r\n"
+        "| City |\r\n|---|\r\n| 😀 [[Foggenburg\\|old port]] |"
+    )
+    old_description = {
+        target.id: [
+            {
+                "field": "description",
+                "start_offset": 1,
+                "end_offset": 15,
+                "snippet": text,
+            }
+        ],
+        removed.id: [
+            {
+                "field": "description",
+                "start_offset": 22,
+                "end_offset": 37,
+                "snippet": text,
+            }
+        ],
+    }
+    db_service.reconcile_mentions(source.id, "description", old_description)
+    assert (
+        ProcessWikiLinksCommand(source.id, "[[Foggenburg]]", field="summary")
+        .execute(db_service)
+        .success
+    )
+    before = db_service.get_relations(source.id)
+
+    command = ProcessWikiLinksCommand(source.id, text)
+    result = command.execute(db_service)
+    assert result.success
+    assert result.data["occurrence_count"] == 1
+    assert result.data["deleted_count"] == 1
+    after = db_service.get_relations(source.id)
+    (relation,) = after
+    assert relation["id"] == next(
+        row["id"] for row in before if row["target_id"] == target.id
+    )
+    occurrences = {
+        item["field"]: item for item in relation["attributes"]["occurrences"]
+    }
+    assert set(occurrences) == {"description", "summary"}
+    description = occurrences["description"]
+    assert text[description["start_offset"] : description["end_offset"]] == (
+        "[[Foggenburg\\|old port]]"
+    )
+    assert occurrences["summary"] == next(
+        item
+        for row in before
+        for item in row["attributes"]["occurrences"]
+        if item["field"] == "summary"
+    )
+
+    persisted = ProcessWikiLinksCommand.from_dict(
+        json.loads(json.dumps(command.to_dict()))
+    )
+    persisted.undo(db_service)
+    assert db_service.get_relations(source.id) == before
+    redo = ProcessWikiLinksCommand.from_dict(
+        json.loads(json.dumps(persisted.to_dict()))
+    )
+    assert redo.execute(db_service).success
+    assert db_service.get_relations(source.id) == after
+    rerun = ProcessWikiLinksCommand(source.id, text).execute(db_service)
+    assert rerun.success and rerun.data["updated_count"] == 0

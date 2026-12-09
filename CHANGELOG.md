@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-07
-**Commit:** a373c837
+**Last Updated:** 2026-12-09
+**Commit:** 99c9ef98
 ---
 
 # Changelog
@@ -91,6 +91,13 @@ All notable changes to this project will be documented in this file.
   share one undo step, and the graph retains node positions during authoring.
 
 ### Fixed
+
+- *(2026-12-09)* **WikiLink mentions (KRT-195)**. Reconcile only links recognized
+  by the Markdown renderer and use the same Entity alias matching for world
+  validation. Normal reconciliation corrects stale mentions for the edited field.
+  Updated Markdown Help and added regression coverage for table links, Unicode
+  offsets, alias ambiguity, export, and undo. Retired the reconciliation
+  command's complexity allowance.
 
 - *(2026-12-07)* **Timeline recurrence (KRT-194)**. Kept each occurrence page
   anchored to its originating marker and discarded stale pages after a refresh.

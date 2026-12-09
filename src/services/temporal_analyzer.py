@@ -485,7 +485,7 @@ class TemporalAnalyzer:
             if isinstance(summary, dict) and summary.get("text"):
                 texts.append(str(summary["text"]))
             for text in texts:
-                for link in WikiLinkParser.extract_links(text):
+                for link in WikiLinkParser.extract_semantic_links(text):
                     if link.is_id_based and link.target_id in entities:
                         related[str(link.target_id)].add(event.id)
 

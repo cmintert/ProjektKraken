@@ -107,7 +107,7 @@ class LinkResolver:
         """
         from src.services.text_parser import WikiLinkParser
 
-        candidates = WikiLinkParser.extract_links(text)
+        candidates = WikiLinkParser.extract_semantic_links(text)
         broken = []
 
         for candidate in candidates:

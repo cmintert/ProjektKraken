@@ -46,6 +46,7 @@ def wikilink(state: StateInline, silent: bool) -> bool:
         token = state.push("kraken_wikilink", "a", 0)
         token.content = unescape(match[2] if match[2] is not None else target)
         token.meta["target"] = unescape(target)
+        token.meta["explicit_label"] = match[2] is not None
         token.meta["start"] = state.pos
         token.meta["end"] = match.end()
     state.pos = match.end()
@@ -60,22 +61,29 @@ def _record_code_span(state: StateInline, silent: bool) -> bool:
     return matched
 
 
-def _escape_aliases(line: str, parser: MarkdownIt) -> str:
+def _escape_aliases(line: str, parser: MarkdownIt) -> tuple[str, list[int]]:
     """Escape legacy table aliases in the parser buffer, leaving code intact."""
     environment: EnvType = {}
     parser.inline.parse(line, parser, environment, [])
     spans = environment.get("code_spans", [])
-    for match in reversed(list(WIKI_PATTERN.finditer(line))):
+    insertions: list[int] = []
+    for match in WIKI_PATTERN.finditer(line):
         prefix = line[: match.start()]
         escaped = (len(prefix) - len(prefix.rstrip("\\"))) % 2
         literal = any(start <= match.start() < end for start, end in spans)
         if match[2] is not None and "\\|" not in match[0] and not (escaped or literal):
-            line = (
-                line[: match.start()]
-                + match[0].replace("|", "\\|")
-                + line[match.end() :]
+            insertions.extend(
+                match.start() + index
+                for index, character in enumerate(match[0])
+                if character == "|"
             )
-    return line
+    parts: list[str] = []
+    previous = 0
+    for position in insertions:
+        parts.extend((line[previous:position], "\\"))
+        previous = position
+    parts.append(line[previous:])
+    return "".join(parts), [pos + index for index, pos in enumerate(insertions)]
 
 
 def prepare_compatibility(state: StateCore) -> None:
@@ -86,6 +94,7 @@ def prepare_compatibility(state: StateCore) -> None:
     parser.inline.ruler.at("backticks", _record_code_span)
     blocks = parser.parse(state.src)
     abbreviations: dict[str, str] = {}
+    table_insertions: dict[int, list[int]] = {}
     for token in blocks:
         if token.type != "inline" or token.map is None:
             continue
@@ -99,10 +108,14 @@ def prepare_compatibility(state: StateCore) -> None:
             if line + 1 < end and _DELIMITER.fullmatch(lines[line + 1]):
                 table = True
             if table:
-                lines[line] = _escape_aliases(lines[line], parser)
+                lines[line], insertions = _escape_aliases(lines[line], parser)
+                if insertions:
+                    table_insertions[line] = insertions
     state.env["kraken_abbreviations"] = abbreviations
     state.src = "\n".join(lines)
     state.env["kraken_source_buffer"] = state.src
+    if "kraken_source_positions" in state.env:
+        state.env["kraken_table_insertions"] = table_insertions
 
 
 def expand_abbreviations(state: StateCore) -> None:

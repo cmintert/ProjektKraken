@@ -24,6 +24,7 @@ from src.core.entities import Entity
 from src.core.events import Event
 from src.core.temporal_anchors import resolve_event_anchors
 from src.core.temporal_window import resolve_temporal_window
+from src.core.wikilink_resolution import WikiLinkLookup, WikiLinkStatus
 from src.services.text_parser import WikiLinkParser
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,7 @@ class WorldValidator:
 
         self._check_broken_references(relations, entities, events)
         self._check_duplicate_relations(relations)
-        self._check_wikilinks(entities, events)
+        linked_ids = self._check_wikilinks(entities, events)
         self._check_dates(events)
         self._check_event_timing(events)
         self._check_temporal_windows(relations, events)
@@ -90,7 +91,7 @@ class WorldValidator:
         self._check_attachments(attachments, entities, events)
         self._check_map_assets(maps)
         if self.editorial_checks:
-            self._check_orphaned_entities(entities, events, relation_counts)
+            self._check_orphaned_entities(entities, linked_ids, relation_counts)
             self._check_incomplete_data(entities, events)
             self._check_unused_tags(tags, entities, events)
             self._check_completeness_scores(
@@ -109,22 +110,10 @@ class WorldValidator:
     def _check_orphaned_entities(
         self,
         entities: list[Entity],
-        events: list[Event],
+        linked_ids: set[str],
         relation_counts: dict[str, int],
     ) -> None:
-        """Flag entities that have no relations and are not mentioned elsewhere.
-
-        An entity is considered orphaned when it has zero outgoing or incoming
-        relations, is not referenced in any other entity's attributes JSON, and
-        has no image attachment.
-
-        Args:
-            entities: All entities in the world.
-            relation_counts: Mapping of object_id → total relation count,
-                as returned by :meth:`_build_relation_count_map`.
-        """
-        linked_ids = self._resolved_wikilink_targets(entities, events)
-
+        """Flag entities without relations, inbound WikiLinks, or legacy images."""
         for entity in entities:
             if relation_counts.get(entity.id, 0) > 0:
                 continue
@@ -318,48 +307,40 @@ class WorldValidator:
         self,
         entities: list[Entity],
         events: list[Event],
-    ) -> None:
-        """Flag missing ID links and missing or ambiguous legacy name links."""
+    ) -> set[str]:
+        """Report broken or ambiguous links and collect inbound references."""
+        lookup = WikiLinkLookup(entities, events)
         objects: list[Entity | Event] = [*entities, *events]
-        valid_ids = {obj.id for obj in objects}
-        ids_by_name: dict[str, list[str]] = {}
-        for obj in objects:
-            ids_by_name.setdefault(obj.name.casefold(), []).append(obj.id)
-
+        linked_ids: set[str] = set()
         for obj in objects:
             for field_name, text in self._iter_text_fields(obj):
-                for link in WikiLinkParser.extract_links(text):
-                    if link.is_id_based:
-                        if link.target_id in valid_ids:
-                            continue
-                        target = str(link.target_id or "")
-                        issue_type = IssueType.BROKEN_WIKILINK
-                        message = f"Wiki link target '{target}' does not exist."
-                    else:
-                        target = str(link.name or "")
-                        matches = ids_by_name.get(target.casefold(), [])
-                        if len(matches) == 1:
-                            continue
-                        issue_type = (
-                            IssueType.AMBIGUOUS_WIKILINK
-                            if len(matches) > 1
-                            else IssueType.BROKEN_WIKILINK
-                        )
-                        message = (
-                            f"Wiki link '{target}' matches multiple objects."
-                            if matches
-                            else f"Wiki link target '{target}' does not exist."
-                        )
+                for link in WikiLinkParser.extract_semantic_links(text):
+                    result = lookup.resolve(name=link.name, target_id=link.target_id)
+                    if result.target is not None:
+                        if result.target.id != obj.id:
+                            linked_ids.add(result.target.id)
+                        continue
+
+                    target = link.target_id or link.name or ""
+                    ambiguous = result.status == WikiLinkStatus.AMBIGUOUS
                     self.issues.append(
                         ValidationIssue(
                             severity=SeverityLevel.WARNING,
-                            issue_type=issue_type,
+                            issue_type=(
+                                IssueType.AMBIGUOUS_WIKILINK
+                                if ambiguous
+                                else IssueType.BROKEN_WIKILINK
+                            ),
                             object_id=obj.id,
                             object_type=(
                                 "event" if isinstance(obj, Event) else "entity"
                             ),
                             object_name=obj.name,
-                            message=message,
+                            message=(
+                                f"Wiki link '{target}' matches multiple objects."
+                                if ambiguous
+                                else f"Wiki link target '{target}' does not exist."
+                            ),
                             suggestion="Update the link to an unambiguous ID-based link.",
                             related_ids=[obj.id],
                             fingerprint=(
@@ -367,6 +348,7 @@ class WorldValidator:
                             ),
                         )
                     )
+        return linked_ids
 
     def _check_dates(self, events: list[Event]) -> None:
         """Flag non-finite event dates and negative durations."""
@@ -607,29 +589,6 @@ class WorldValidator:
         if isinstance(summary, dict) and summary.get("text"):
             fields.append(("summary", str(summary["text"])))
         return fields
-
-    def _resolved_wikilink_targets(
-        self,
-        entities: list[Entity],
-        events: list[Event],
-    ) -> set[str]:
-        """Return unambiguously resolved targets across entity/event text."""
-        objects: list[Entity | Event] = [*entities, *events]
-        valid_ids = {obj.id for obj in objects}
-        ids_by_name: dict[str, list[str]] = {}
-        for obj in objects:
-            ids_by_name.setdefault(obj.name.casefold(), []).append(obj.id)
-        resolved: set[str] = set()
-        for obj in objects:
-            for _field_name, text in self._iter_text_fields(obj):
-                for link in WikiLinkParser.extract_links(text):
-                    if link.is_id_based and link.target_id in valid_ids:
-                        resolved.add(str(link.target_id))
-                    elif not link.is_id_based:
-                        matches = ids_by_name.get(str(link.name or "").casefold(), [])
-                        if len(matches) == 1:
-                            resolved.add(matches[0])
-        return resolved
 
     def _check_completeness_scores(
         self,

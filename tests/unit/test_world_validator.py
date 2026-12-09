@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 
+from src.commands.wiki_commands import ProcessWikiLinksCommand
 from src.core.analysis import IssueType, SeverityLevel, WorldValidationReport
 from src.core.entities import Entity
 from src.core.events import Event
@@ -35,16 +36,73 @@ def validator(db_service):
     return WorldValidator(db_service)
 
 
+def test_validation_and_reconciliation_share_semantic_targets(db_service, validator):
+    target = Entity(
+        name="Aldric",
+        type="character",
+        attributes={"aliases": ["Aldric", "ALDRIC", "Straße", "Crow"]},
+    )
+    self_linked = Entity(
+        name="Hermit",
+        type="character",
+        description="[[Hermit]]",
+    )
+    literal = Entity(name="Literal", type="character")
+    summary_only = Entity(
+        name="Summary target",
+        type="character",
+        attributes={"aliases": ["Summary alias"]},
+    )
+    collision = Event(name="Crow", lore_date=100.0)
+    missing_id = str(uuid.uuid4())
+    source = Event(
+        name="Source",
+        lore_date=200.0,
+        description=(
+            "[[ALDRIC]] [[STRASSE]] [[Crow]] `[[Literal]]` `[[No such record]]` "
+            f"[[id:{target.id}|before rename]] [[id:{missing_id}|Aldric]]"
+        ),
+        attributes={"_summary_data": {"text": "[[Summary alias]]"}},
+    )
+    for entity in (target, self_linked, literal, summary_only):
+        db_service.insert_entity(entity)
+    for event in (collision, source):
+        db_service.insert_event(event)
+
+    report = validator.validate()
+    (broken,) = report.get_issues_by_type(IssueType.BROKEN_WIKILINK)
+    assert missing_id in broken.message
+    (ambiguous,) = report.get_issues_by_type(IssueType.AMBIGUOUS_WIKILINK)
+    assert "Crow" in ambiguous.message
+    assert {
+        issue.object_id
+        for issue in report.get_issues_by_type(IssueType.ORPHANED_ENTITY)
+    } == {self_linked.id, literal.id}
+
+    result = ProcessWikiLinksCommand(source.id, source.description).execute(db_service)
+    assert result.success
+    assert result.data["occurrence_count"] == 3
+    assert result.data["valid_links"] == ["Aldric (Entity)"]
+    assert result.data["broken_count"] == result.data["ambiguous_count"] == 1
+    self_result = ProcessWikiLinksCommand(
+        self_linked.id, self_linked.description
+    ).execute(db_service)
+    assert self_result.success
+    assert self_result.data["valid_count"] == self_result.data["broken_count"] == 0
+
+
 @pytest.fixture
 def populated_db(db_service):
     """Database with a mix of entities, events, and relations for integration tests."""
     # Entities
     e1 = Entity(
-        name="Gandalf", type="character",
+        name="Gandalf",
+        type="character",
         description="A wise wizard with a long history.",
     )
     e2 = Entity(
-        name="Mordor", type="location",
+        name="Mordor",
+        type="location",
         description="The dark land of shadow and flame.",
     )
     e3 = Entity(id="e3", name="Ring", type="artifact", description="")
@@ -54,7 +112,8 @@ def populated_db(db_service):
 
     # Events
     ev1 = Event(
-        name="Battle of Helm's Deep", lore_date=100.0,
+        name="Battle of Helm's Deep",
+        lore_date=100.0,
         description="A major battle in the war.",
     )
     ev2 = Event(id="ev2", name="X", lore_date=200.0, description="")
@@ -70,7 +129,9 @@ def populated_db(db_service):
 @pytest.mark.unit
 class TestCheckOrphanedEntities:
     def test_entity_with_no_relations_is_flagged(self, db_service, validator):
-        entity = Entity(id="e1", name="Isolated", type="character", description="No connections.")
+        entity = Entity(
+            id="e1", name="Isolated", type="character", description="No connections."
+        )
         db_service.insert_entity(entity)
 
         report = validator.validate()
@@ -107,7 +168,9 @@ class TestCheckOrphanedEntities:
 
 @pytest.mark.unit
 class TestCheckBrokenReferences:
-    def test_relation_with_missing_source_is_flagged_critical(self, db_service, validator):
+    def test_relation_with_missing_source_is_flagged_critical(
+        self, db_service, validator
+    ):
         e2 = Entity(name="Target", type="location", description="Exists.")
         db_service.insert_entity(e2)
         ghost_source = str(uuid.uuid4())
@@ -120,7 +183,9 @@ class TestCheckBrokenReferences:
         assert broken[0].severity == SeverityLevel.CRITICAL
         assert ghost_source in broken[0].message
 
-    def test_relation_with_missing_target_is_flagged_critical(self, db_service, validator):
+    def test_relation_with_missing_target_is_flagged_critical(
+        self, db_service, validator
+    ):
         e1 = Entity(name="Source", type="character", description="Exists.")
         db_service.insert_entity(e1)
         ghost_target = str(uuid.uuid4())
@@ -190,7 +255,9 @@ class TestCheckIncompleteData:
         assert len(report.get_issues_by_type(IssueType.INCOMPLETE_ENTITY)) == 1
 
     def test_event_with_short_description_flagged_info(self, db_service, validator):
-        event = Event(id="ev1", name="Thing happened", lore_date=100.0, description="Short.")
+        event = Event(
+            id="ev1", name="Thing happened", lore_date=100.0, description="Short."
+        )
         db_service.insert_event(event)
 
         report = validator.validate()
@@ -314,16 +381,16 @@ class TestValidateReport:
 
     def test_issues_by_severity_counts_are_correct(self, db_service, validator):
         # Insert one entity that will generate a BROKEN_REFERENCE (CRITICAL)
-        insert_corrupt_relation(
-            db_service, str(uuid.uuid4()), str(uuid.uuid4())
-        )
+        insert_corrupt_relation(db_service, str(uuid.uuid4()), str(uuid.uuid4()))
 
         report = validator.validate()
 
         assert report.issues_by_severity.get(SeverityLevel.CRITICAL, 0) >= 1
 
     def test_orphaned_entities_count_matches_issues(self, db_service, validator):
-        entity = Entity(id="e1", name="Orphan", type="character", description="No connections.")
+        entity = Entity(
+            id="e1", name="Orphan", type="character", description="No connections."
+        )
         db_service.insert_entity(entity)
 
         report = validator.validate()
@@ -333,9 +400,7 @@ class TestValidateReport:
         )
 
     def test_broken_references_count_matches_issues(self, db_service, validator):
-        insert_corrupt_relation(
-            db_service, str(uuid.uuid4()), str(uuid.uuid4())
-        )
+        insert_corrupt_relation(db_service, str(uuid.uuid4()), str(uuid.uuid4()))
 
         report = validator.validate()
 
@@ -345,9 +410,7 @@ class TestValidateReport:
 
     def test_doubly_broken_relation_produces_two_issues(self, db_service, validator):
         """A relation with both source and target missing yields 2 broken-ref issues."""
-        insert_corrupt_relation(
-            db_service, str(uuid.uuid4()), str(uuid.uuid4())
-        )
+        insert_corrupt_relation(db_service, str(uuid.uuid4()), str(uuid.uuid4()))
 
         report = validator.validate()
 
@@ -357,7 +420,9 @@ class TestValidateReport:
     def test_completeness_score_field_is_populated(self, db_service, validator):
         """completeness_score on each CompletenessScore is set to calculate_score() value."""
         entity = Entity(
-            id="e1", name="Detailed", type="character",
+            id="e1",
+            name="Detailed",
+            type="character",
             description="A very long and detailed description here.",
         )
         db_service.insert_entity(entity)
@@ -389,7 +454,9 @@ class TestOrphanEdgeCases:
 
         report = validator.validate()
 
-        orphaned_ids = [i.object_id for i in report.get_issues_by_type(IssueType.ORPHANED_ENTITY)]
+        orphaned_ids = [
+            i.object_id for i in report.get_issues_by_type(IssueType.ORPHANED_ENTITY)
+        ]
         assert "e1" in orphaned_ids
 
     def test_entity_with_image_not_flagged_as_orphan(self, db_service, validator):
@@ -405,7 +472,9 @@ class TestOrphanEdgeCases:
 
         report = validator.validate()
 
-        orphaned_ids = [i.object_id for i in report.get_issues_by_type(IssueType.ORPHANED_ENTITY)]
+        orphaned_ids = [
+            i.object_id for i in report.get_issues_by_type(IssueType.ORPHANED_ENTITY)
+        ]
         assert "e1" not in orphaned_ids
 
 

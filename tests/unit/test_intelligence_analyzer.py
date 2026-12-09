@@ -359,6 +359,21 @@ class TestDetectPlotHoles:
 
 @pytest.mark.unit
 class TestInferRelations:
+    @pytest.mark.ci_fast
+    def test_direct_wikilink_evidence_requires_a_semantic_stable_id(self):
+        target = Entity(name="Aldric", type="character")
+        link = f"[[id:{target.id}|Aldric]]"
+        literal = Entity(
+            name="Example", type="note", description=f"`{link}` and \\{link}"
+        )
+        named = Entity(name="Name only", type="note", description="[[Aldric]]")
+        linked = Entity(name="Direct mention", type="note", description=link)
+
+        result = IntelligenceAnalyzer._linked_ids_by_entity(
+            [target, literal, named, linked]
+        )
+        assert result == {linked.id: {target.id}}
+
     """Tests for IntelligenceAnalyzer._infer_relations parsing and filtering."""
 
     def test_should_relate_yes_creates_proposal(self, db_service):
@@ -428,7 +443,9 @@ class TestInferRelations:
         """At most 20 candidate pairs should reach the LLM."""
         # Create 10 entities all sharing the same tag → 10*9/2 = 45 pairs
         for i in range(10):
-            db_service.insert_entity(_make_entity(f"e{i}", f"Entity{i}", tags=["shared"]))
+            db_service.insert_entity(
+                _make_entity(f"e{i}", f"Entity{i}", tags=["shared"])
+            )
         provider = _FakeProvider(response=_RELATION_NO_RESPONSE)
         analyzer = IntelligenceAnalyzer(db_service, provider=provider)
         analyzer.analyze(analysis_type="relations")
@@ -622,7 +639,9 @@ class TestPlotHolePromptDirection:
 class TestRelationProposalDirectionSwap:
     """Tests that _parse_relation_proposal honours SOURCE:/TARGET: direction."""
 
-    def _parse(self, response: str, source: Any, target: Any) -> RelationProposal | None:
+    def _parse(
+        self, response: str, source: Any, target: Any
+    ) -> RelationProposal | None:
         analyzer = IntelligenceAnalyzer(None, provider=None)  # type: ignore[arg-type]
         return analyzer._parse_relation_proposal(response, source, target)
 
@@ -700,7 +719,9 @@ class TestOnPartialCallback:
         analyzer = IntelligenceAnalyzer(db_service, provider=provider)
 
         received: list[tuple[str, Any]] = []
-        analyzer.analyze(analysis_type="plot_holes", on_partial=lambda t, d: received.append((t, d)))
+        analyzer.analyze(
+            analysis_type="plot_holes", on_partial=lambda t, d: received.append((t, d))
+        )
 
         assert len(received) == 1
         assert received[0][0] == "holes"
@@ -713,7 +734,9 @@ class TestOnPartialCallback:
         analyzer = IntelligenceAnalyzer(db_service, provider=provider)
 
         received: list[tuple[str, Any]] = []
-        analyzer.analyze(analysis_type="relations", on_partial=lambda t, d: received.append((t, d)))
+        analyzer.analyze(
+            analysis_type="relations", on_partial=lambda t, d: received.append((t, d))
+        )
 
         assert len(received) == 1
         assert received[0][0] == "relations"
@@ -726,7 +749,9 @@ class TestOnPartialCallback:
         analyzer = IntelligenceAnalyzer(db_service, provider=provider)
 
         received: list[tuple[str, Any]] = []
-        analyzer.analyze(analysis_type="lore", on_partial=lambda t, d: received.append((t, d)))
+        analyzer.analyze(
+            analysis_type="lore", on_partial=lambda t, d: received.append((t, d))
+        )
 
         assert len(received) == 1
         assert received[0][0] == "lore"

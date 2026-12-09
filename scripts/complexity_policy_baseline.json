@@ -37,13 +37,6 @@
       "reason": "Existing production complexity reviewed for KRT-36; untouched debt only, executable edits must strictly improve."
     },
     {
-      "id": "c901-61edc4070603",
-      "path": "src/commands/wiki_commands.py",
-      "symbol": "ProcessWikiLinksCommand.execute",
-      "ceiling": 20,
-      "reason": "Existing production complexity reviewed for KRT-36; untouched debt only, executable edits must strictly improve."
-    },
-    {
       "id": "c901-6a439373594b",
       "path": "src/app/raster_controller.py",
       "symbol": "RasterController.on_raster_query_requested",

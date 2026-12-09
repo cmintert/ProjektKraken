@@ -378,6 +378,32 @@ class TestDetectTemporalConflicts:
 
 @pytest.mark.unit
 class TestAnalyzeCharacterLifespans:
+    @pytest.mark.ci_fast
+    def test_only_semantic_id_wikilinks_connect_events_to_a_lifespan(
+        self, db_service, analyzer
+    ):
+        character = make_entity("e1", "Alice")
+        witness = make_entity("e2", "Witness")
+        for entity in (character, witness):
+            db_service.insert_entity(entity)
+        db_service.insert_relation(witness.id, character.id, "birth", {"date": 100.0})
+        db_service.insert_relation(witness.id, character.id, "death", {"date": 200.0})
+        link = f"[[id:{character.id}|Alice]]"
+        literal = make_event("ev1", "Example", 300.0)
+        literal.description = f"`{link}`"
+        named = make_event("ev2", "Name only", 300.0)
+        named.description = "[[Alice]]"
+        linked = make_event("ev3", "Direct mention", 300.0)
+        linked.attributes["_summary_data"] = {"text": link}
+        for event in (literal, named, linked):
+            db_service.insert_event(event)
+
+        report = analyzer.analyze()
+        lifespan = next(
+            ls for ls in report.character_lifespans if ls.entity_id == character.id
+        )
+        assert lifespan.violating_events == [linked.id]
+
     def test_entity_with_no_relations_not_in_lifespans(self, db_service, analyzer):
         """Entities without birth/death relations are not included in lifespans."""
         db_service.insert_entity(make_entity("e1", "Alice"))

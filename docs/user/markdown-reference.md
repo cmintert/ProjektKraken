@@ -53,6 +53,12 @@ HTML code elements remain literal. Internal links retain stable targets while
 display labels can differ. Markdown references and asserted world relationships
 remain separate parts of the world model.
 
+World validation and automatic mentions match names and Entity aliases without
+regard to case. If the same name or alias matches multiple records, an ID-based
+WikiLink identifies the intended record. With automatic mentions enabled,
+saving a description updates its generated mentions from the WikiLinks that
+render as links. Undo restores the previous mentions.
+
 Native note export converts body wikilinks to the allocated Obsidian filenames
 and records the converted targets for reimport. See
 {ref}`Edit and reimport linked notes <help-portable-note-links>` for the supported

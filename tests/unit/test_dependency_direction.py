@@ -19,6 +19,7 @@ pytestmark = pytest.mark.ci_fast
     "relative",
     [
         "core/map_hierarchy.py",
+        "core/wikilink_resolution.py",
         "services/history_store.py",
         "services/command_execution.py",
         "services/command_transactions.py",
