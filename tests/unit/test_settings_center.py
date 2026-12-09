@@ -1,13 +1,19 @@
 """Settings boundaries: drafts, backend acknowledgements and embedded forms."""
 
 from copy import deepcopy
+from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
 from PySide6.QtCore import QSettings
 
 from src.commands.settings_commands import ApplyWorldSettingsCommand
-from src.core.settings_registry import BY_ID, SettingsDraft
+from src.core.settings_registry import (
+    BY_ID,
+    DESCRIPTION_FONT_KEY,
+    DUOSPACE_FONT_CHOICE,
+    SettingsDraft,
+)
 from src.gui.widgets.settings_center import SettingsCenter
 from src.services.local_settings import LocalSettingsAdapter
 from src.services.repositories.settings_repository import POLICY_KEY, SettingsRepository
@@ -830,6 +836,74 @@ def test_local_settings_dispatch_in_feature_order(monkeypatch):
     window.reset_mock()
     composition._refresh_local_consumers(window, {"secret.openai": "changed"})
     assert window.mock_calls == [call.ai_search_manager.refresh_local_ai_settings()]
+
+
+def test_description_font_applies_to_open_rich_and_source_editors(
+    qtbot, settings_coordinator, local
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFontDatabase, QTextCursor
+
+    from src.app.settings_composition import _refresh_local_consumers
+    from src.gui.widgets.wiki_text_edit import WikiTextEdit
+
+    coordinator, _ = settings_coordinator
+    rich, source = WikiTextEdit(), WikiTextEdit()
+    for editor in (rich, source):
+        qtbot.addWidget(editor)
+        editor.set_adaptive_width(True)
+        editor.resize(340, 280)
+        editor.set_wiki_text("**Draft** and [[Aldric]].")
+        editor.show()
+    source.toggle_view_mode()
+    window = SimpleNamespace(
+        entity_editor=SimpleNamespace(desc_edit=rich),
+        event_editor=SimpleNamespace(desc_edit=source),
+        analysis_panel=None,
+    )
+    coordinator.preferences_changed.connect(
+        lambda values: _refresh_local_consumers(window, values)
+    )
+
+    cursor = rich.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.End)
+    rich.setTextCursor(cursor)
+    qtbot.keyClicks(rich.editor, " Edit")
+    authored = rich.get_wiki_text()
+    selection = rich.textCursor()
+    selection.movePosition(
+        QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor, 4
+    )
+    rich.setTextCursor(selection)
+
+    combo = coordinator.view.controls[DESCRIPTION_FONT_KEY]
+    coordinator.open_settings(DESCRIPTION_FONT_KEY, "kraken")
+    qtbot.waitUntil(combo.isVisible)
+    assert combo.isEnabled() and combo.currentText() == "App default"
+    assert combo.focusPolicy() != Qt.FocusPolicy.NoFocus
+    combo.setCurrentIndex(combo.findData(DUOSPACE_FONT_CHOICE))
+    assert local.snapshot()[DESCRIPTION_FONT_KEY] == ""
+    coordinator.apply()
+    assert local.snapshot()[DESCRIPTION_FONT_KEY] == DUOSPACE_FONT_CHOICE
+    for editor in (rich, source):
+        assert editor.document().defaultFont().family() == "iA Writer Duospace"
+        formats = editor.document().firstBlock().layout().formats()
+        assert formats and all(
+            span.format.fontFamilies() == ["iA Writer Duospace"] for span in formats
+        )
+    assert len(QFontDatabase.styles("iA Writer Duospace")) >= 4
+    assert source.get_wiki_text() == "**Draft** and [[Aldric]]."
+    assert rich.get_wiki_text() == authored
+    assert rich.textCursor().selectedText() == "Edit"
+    rich.editor.undo()
+    assert rich.get_wiki_text() == "**Draft** and [[Aldric]]."
+    rich.editor.redo()
+    assert rich.get_wiki_text() == authored
+
+    combo.setCurrentIndex(combo.findData(""))
+    coordinator.apply()
+    for editor in (rich, source):
+        assert editor.document().defaultFont().family() != "iA Writer Duospace"
 
 
 @pytest.mark.parametrize("already_blocked", [False, True])

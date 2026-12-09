@@ -68,7 +68,7 @@ def resolve_link_presentation(
 
 
 class WikiPresentationHighlighter(QSyntaxHighlighter):
-    """Apply theme colors without editing text, metadata or document undo history."""
+    """Apply writing typography and link cues without changing document history."""
 
     def __init__(
         self,
@@ -81,21 +81,27 @@ class WikiPresentationHighlighter(QSyntaxHighlighter):
         self.presentation = presentation
         self.theme = theme
         self.rich = True
+        self.font_family = ""
 
     def highlightBlock(self, text: str) -> None:  # noqa: N802
-        """Paint foreground and link cues as transient layout formats."""
-        if not self.rich:
+        """Apply transient font, foreground and link formats."""
+        if not self.rich and not self.font_family:
             return
         base = QTextCharFormat()
-        base.setForeground(QColor(self.theme["text_main"]))
-        self.setFormat(0, len(text), base)
         block = self.currentBlock()
+        if self.font_family:
+            base.setFontFamilies([self.font_family])
+        if self.rich:
+            base.setForeground(QColor(self.theme["text_main"]))
+        self.setFormat(0, block.length() - 1, base)
+        if not self.rich:
+            return
         iterator = block.begin()
         while not iterator.atEnd():
             fragment = iterator.fragment()
             if fragment.isValid() and fragment.charFormat().isAnchor():
                 state = self.presentation(fragment.charFormat().anchorHref())
-                fmt = QTextCharFormat()
+                fmt = QTextCharFormat(base)
                 fmt.setForeground(QColor(self.theme[state.role]))
                 fmt.setUnderlineColor(QColor(self.theme[state.role]))
                 fmt.setUnderlineStyle(state.underline)

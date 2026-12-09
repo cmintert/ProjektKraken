@@ -20,7 +20,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.settings_registry import BY_ID, SETTINGS
+from src.core.settings_registry import (
+    BY_ID,
+    DESCRIPTION_FONT_KEY,
+    DUOSPACE_FONT_CHOICE,
+    SETTINGS,
+)
 from src.core.theme_manager import ThemeManager
 from src.core.timeline_visibility import (
     DEPENDENCY_VISIBILITY_KEY,
@@ -266,6 +271,13 @@ class SettingsCenter(QDialog):
             appearance, "appearance.theme", ThemeManager().get_available_themes()
         )
         writing = self._simple_page("kraken", "Writing")
+        font_label = QLabel(BY_ID[DESCRIPTION_FONT_KEY].label)
+        layout_of(writing).addWidget(font_label)
+        self._field(writing, DESCRIPTION_FONT_KEY, ["", DUOSPACE_FONT_CHOICE])
+        font_choice = cast(QComboBox, self.controls[DESCRIPTION_FONT_KEY])
+        font_choice.setItemText(0, "App default")
+        font_choice.setItemText(1, "iA Writer Duospace")
+        font_label.setBuddy(font_choice)
         for key in (
             "longform_auto_refresh",
             "SpellCheck/enabled",

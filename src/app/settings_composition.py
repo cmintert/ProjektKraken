@@ -16,6 +16,7 @@ from src.app.coordinators.relation_dictionary_coordinator import (
 from src.app.coordinators.settings_coordinator import SettingsCoordinator
 from src.core.calendar import CalendarConfig
 from src.core.paths import get_backup_directory
+from src.core.settings_registry import DESCRIPTION_FONT_KEY
 from src.core.theme_manager import ThemeManager
 from src.core.timeline_visibility import DEPENDENCY_VISIBILITY_KEY
 from src.gui.utils.settings_navigation import settings_navigation
@@ -89,6 +90,9 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
 
     coordinator.preferences_changed.connect(local_changed)
     coordinator.world_changed.connect(world_changed)
+    _apply_description_font(
+        window, str(coordinator.local.settings.value(DESCRIPTION_FONT_KEY, ""))
+    )
 
     def relation_vocabulary_changed(vocabulary: dict[str, Any]) -> None:
         for editor in (window.entity_editor, window.event_editor):
@@ -269,6 +273,8 @@ def _apply_effective_theme(coordinator: SettingsCoordinator) -> None:
 
 
 def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None:
+    if DESCRIPTION_FONT_KEY in values:
+        _apply_description_font(window, str(values[DESCRIPTION_FONT_KEY]))
     if "longform_auto_refresh" in values:
         window.longform_editor.set_refresh_button_visible(
             not values["longform_auto_refresh"]
@@ -290,6 +296,11 @@ def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None
         window.ai_search_manager.refresh_local_ai_settings()
     if any(key.startswith("backup_") for key in values):
         window.backup_coordinator.apply_backup_settings()
+
+
+def _apply_description_font(window: MainWindow, choice: str) -> None:
+    for editor in (window.entity_editor, window.event_editor):
+        editor.desc_edit.apply_description_font(choice)
 
 
 def _refresh_world_consumers(window: MainWindow, values: dict[str, Any]) -> None:

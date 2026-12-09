@@ -1,13 +1,35 @@
 """Typography configuration for Kraken's wiki writing surface."""
 
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any, Mapping
 
+from PySide6.QtGui import QFontDatabase
+
+from src.core.paths import get_resource_path
+from src.core.settings_registry import DUOSPACE_FONT_CHOICE
 from src.gui.constants import WIKI_EDITOR_MAX_LINE_LENGTH
 
 _POINTS_TO_PIXELS = 96 / 72
 _HEADING_LEVEL_TWO = 2
 _HEADING_LEVEL_THREE = 3
+
+
+@cache
+def bundled_description_font(choice: str) -> str:
+    """Load the selected writing face into Qt, falling back to app typography."""
+    if choice != DUOSPACE_FONT_CHOICE:
+        return ""
+    directory = Path(get_resource_path("default_assets/fonts/ia-writer-duospace"))
+    family = ""
+    for path in sorted(directory.glob("*.otf")):
+        font_id = QFontDatabase.addApplicationFont(str(path))
+        if font_id >= 0:
+            families = QFontDatabase.applicationFontFamilies(font_id)
+            if families:
+                family = families[0]
+    return family
 
 
 def _number(value: Any, fallback: float) -> float:

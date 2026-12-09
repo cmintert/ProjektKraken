@@ -69,7 +69,7 @@ from src.gui.constants import SEMANTIC_COMPLETION_MIN_PREFIX_LEN
 from src.gui.dialogs.spell_check_settings_dialog import (
     SpellCheckSettingsDialog as SpellCheckSettingsDialog,
 )
-from src.gui.editor_typography import EditorTypography
+from src.gui.editor_typography import EditorTypography, bundled_description_font
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.icon_loader import load_icon
 from src.gui.utils.style_helper import StyleHelper
@@ -234,7 +234,6 @@ class WikiTextEditView(QTextEdit):
         from src.gui.utils.style_helper import StyleHelper
 
         self.setStyleSheet(StyleHelper.get_transparent_input_style())
-        self._apply_theme_stylesheet()
         self._apply_widget_style()
 
         # View Mode: 'rich' (HTML) or 'source' (Markdown)
@@ -243,6 +242,7 @@ class WikiTextEditView(QTextEdit):
             self.document(), self.link_presentation, tm.get_theme()
         )
         self._visual_highlighter.setParent(self)
+        self._apply_theme_stylesheet()
 
         # Setup Shortcuts using QActions
         self._setup_actions()
@@ -750,7 +750,9 @@ class WikiTextEditView(QTextEdit):
         """
         css = self._get_theme_css()
         self.document().setDefaultStyleSheet(css)
-        default_font = QFont(self._typography.primary_font_family)
+        default_font = QFont(
+            self._visual_highlighter.font_family or self._typography.primary_font_family
+        )
         default_font.setPointSizeF(self._typography.body_size)
         self.document().setDefaultFont(default_font)
         self.document().setDocumentMargin(self._typography.document_margin)
@@ -2198,6 +2200,17 @@ class WikiTextEdit(QFrame):
 
         # Connect to theme changes
         connect_theme(self, self._on_theme_changed)
+        self._apply_editor_width_limit()
+
+    def apply_description_font(self, choice: str) -> None:
+        """Apply the local writing face without editing the draft or its history."""
+        highlighter = self.editor._visual_highlighter
+        family = bundled_description_font(choice)
+        if highlighter.font_family == family:
+            return
+        highlighter.font_family = family
+        self.editor._apply_theme_stylesheet()
+        self.editor._update_link_colors()
         self._apply_editor_width_limit()
 
     def _apply_editor_width_limit(self) -> None:

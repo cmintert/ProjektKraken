@@ -9,6 +9,8 @@ from typing import Any, Literal
 from src.core.timeline_visibility import DEPENDENCY_VISIBILITY_KEY, DependencyVisibility
 
 Scope = Literal["kraken", "world"]
+DESCRIPTION_FONT_KEY = "writing/description_font"
+DUOSPACE_FONT_CHOICE = "ia-writer-duospace"
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,7 @@ class SettingsDraft:
 def _definitions() -> tuple[SettingDefinition, ...]:
     basic = (
         ("appearance.theme", "Default theme", "Appearance", "dark_mode"),
+        (DESCRIPTION_FONT_KEY, "Description font", "Writing", ""),
         ("longform_auto_refresh", "Auto-refresh Longform", "Writing", True),
         ("SpellCheck/enabled", "Spell & grammar checking", "Writing", False),
         ("SpellCheck/language", "Spelling language", "Writing", "auto"),

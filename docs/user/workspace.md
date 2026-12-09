@@ -137,7 +137,7 @@ result's scope. Pending edits survive page, scope and search changes.
 | Category | Kraken | This World |
 | --- | --- | --- |
 | Appearance | Default theme | World theme override |
-| Writing | Longform refresh; spelling, language and LanguageTool account | Auto-create relations from WikiLinks |
+| Writing | Description font, Longform refresh, spelling, language and LanguageTool account | Auto-create relations from WikiLinks |
 | Timeline | Snap to Events | Calendar, grouping order and tag colours |
 | Analysis | Editorial checks | — |
 | AI | Providers, models, connections, automatic indexing and summary settings | Creative preferences, prompts, templates and index exclusions |

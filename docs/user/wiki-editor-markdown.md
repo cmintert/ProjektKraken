@@ -58,6 +58,11 @@ destination behavior.
 
 ### Writing controls
 
+To change the font for Entity and Event descriptions, open **Settings → Kraken
+→ Writing**. Set **Description font** to **iA Writer Duospace** and click
+**Apply**. The font applies in Rich and Source modes. Choose **App default**
+to restore the usual typography. This preference is saved on your device.
+
 The writing controls have three rows: **Edit / Insert / Format / View / Tools**,
 compact formatting controls, and link/Focus writing actions. **Headings** offers
 the existing heading styles. Bold, Italic and Clear Formatting have tooltips with

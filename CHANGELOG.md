@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-09
-**Commit:** 99c9ef98
+**Commit:** 1a02751f
 ---
 
 # Changelog
@@ -50,6 +50,11 @@ All notable changes to this project will be documented in this file.
   obsolete hover tests replaced by Sheet behavior checks.
 
 ### Added
+
+- *(2026-12-09)* **Description font**. Added iA Writer Duospace as an optional
+  font for Entity and Event descriptions in Rich and Source modes. Bundled
+  all four faces with their SIL Open Font License and added Help, regression
+  coverage, and Windows package checks.
 
 - *(2026-11-27)* **FastInject templates**: Added a D&D 5e (2024) monster
   stat block and a Delta Green Agent character sheet.
