@@ -231,22 +231,27 @@ class CommandCoordinator(QObject):
         return True
 
     def execute_command(self, command: "BaseCommand") -> None:
-        """Execute a command via the worker thread.
+        """Submit a command from a caller that does not track dispatch acceptance."""
+        self.try_execute_command(command)
+
+    def try_execute_command(self, command: "BaseCommand") -> bool:
+        """Accept a command for dispatch or deferred review.
 
         Args:
             command: The command object to execute.
 
         """
         if self.mutations_suspended:
-            logger.warning("Command rejected during database shutdown")
-            return
+            logger.warning("Command rejected while mutation dispatch is suspended")
+            return False
         if self.defer_command is not None and self.defer_command(command):
-            return
+            return True
         logger.debug(f"Executing command: {command.__class__.__name__}")
         self.command_preparing.emit(command)
         payload = self._serialize_command(command)
         self.track_command(command)
         self.command_requested.emit(payload)
+        return True
 
     @Slot(object)
     def track_command(self, command: "BaseCommand") -> None:

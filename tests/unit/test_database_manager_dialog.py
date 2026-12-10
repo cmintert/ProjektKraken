@@ -1,13 +1,26 @@
 """World Manager tests for portable folders and external database approval."""
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QMessageBox
 
-from src.core.world import EXTERNAL_DATABASE_STORAGE, World
+from src.app.ai_search_manager import AISearchManager
+from src.app.worker_manager import WorkerManager
+from src.core.ai_generation import (
+    AIGenerationPreferences,
+    TaskIntent,
+    TaskTemplate,
+    TaskTemplateSource,
+)
+from src.core.world import EXTERNAL_DATABASE_STORAGE, World, WorldManager
 from src.gui.dialogs.database_manager_dialog import DatabaseManagerDialog
+from src.gui.widgets.llm_generation_widget import LLMGenerationWidget
+from src.services.db_service import DatabaseService
+from src.services.settings_snapshot import SettingsSnapshotWorker
+from src.services.world_storage_settings import WorldStorageSettings
 
 
 def _select_world(dialog, world_path: Path) -> None:
@@ -17,6 +30,100 @@ def _select_world(dialog, world_path: Path) -> None:
             dialog.db_list.setCurrentItem(item)
             return
     raise AssertionError(f"World row not found for {world_path}")
+
+
+def test_select_and_restart_restores_each_worlds_ai_preferences(qtbot, tmp_path):
+    root = tmp_path / "worlds"
+    first = World.create(root, "A")
+    second = World.create(root, "B")
+    template = TaskTemplate(
+        template_id="world-task",
+        name="World task",
+        description="Preserve established facts",
+        content="Keep {name}",
+        intent=TaskIntent.UPDATE,
+        source=TaskTemplateSource.WORLD,
+    )
+    a = AIGenerationPreferences(
+        budget_mode="manual",
+        operation="revise",
+        include_undated=True,
+        selected_entity_template_id=template.template_id,
+        entity_prompt_draft=template.content,
+        event_prompt_draft="First event draft",
+        custom_task_templates=(template,),
+    )
+    b = AIGenerationPreferences(operation="condense", event_prompt_draft="Second draft")
+    for world, preferences in [(first, a), (second, b)]:
+        db = DatabaseService(str(world.db_path))
+        db.connect()
+        try:
+            db.set_ai_generation_preferences(preferences.to_dict())
+        finally:
+            db.close()
+
+    storage = WorldStorageSettings(QSettings())
+    with (
+        patch(
+            "src.gui.dialogs.database_manager_dialog.ensure_worlds_directory",
+            return_value=root,
+        ),
+        patch.object(QMessageBox, "information"),
+    ):
+        for world, preferences in [(first, a), (second, b), (first, a)]:
+            dialog = DatabaseManagerDialog()
+            qtbot.addWidget(dialog)
+            _select_world(dialog, world.path)
+            dialog.btn_select.click()
+            assert storage.active_world_path() == world.path.resolve()
+            _assert_ai_preferences_after_restart(qtbot, root, storage, preferences)
+
+
+def _assert_ai_preferences_after_restart(qtbot, root, storage, preferences):
+    """Recreate the panels and load the selected database as startup would."""
+    window = SimpleNamespace()
+    startup = WorkerManager(window)
+    world = startup._load_active_world(WorldManager(root), storage, None)
+    assert world is not None
+    edits = []
+    for object_type in ("entity", "event"):
+        context = SimpleNamespace(
+            get_generation_context=lambda kind=object_type: {"object_type": kind}
+        )
+        panel = LLMGenerationWidget(context_provider=context)
+        qtbot.addWidget(panel)
+        panel.preferences_changed.connect(edits.append)
+        setattr(window, f"{object_type}_editor", SimpleNamespace(llm_generator=panel))
+    manager = AISearchManager(window)
+
+    db = DatabaseService(str(world.db_path))
+    db.connect()
+    try:
+        worker = SettingsSnapshotWorker(lambda: db)
+        worker.loaded.connect(
+            lambda record: manager.on_ai_preferences_loaded(
+                record["values"]["world.ai"], record["writable"]
+            )
+        )
+        worker.load({"database": db.db_path, "token": "restart"})
+        for panel, draft in (
+            (window.entity_editor.llm_generator, preferences.entity_prompt_draft),
+            (window.event_editor.llm_generator, preferences.event_prompt_draft),
+        ):
+            assert panel.auto_budget_cb.isChecked() == (
+                preferences.budget_mode == "auto"
+            )
+            assert panel.operation_combo.currentData() == preferences.operation
+            assert panel.undated_cb.isChecked() == preferences.include_undated
+            assert panel.custom_prompt_edit.toPlainText() == draft
+        assert window.entity_editor.llm_generator.template_combo.currentData() == (
+            preferences.selected_entity_template_id or None
+        )
+        assert edits == []
+        assert db.get_ai_generation_preferences() == preferences.to_dict()
+    finally:
+        db.close()
+        manager.shutdown()
 
 
 def test_world_manager_actions_have_explanatory_tooltips(qtbot, tmp_path):

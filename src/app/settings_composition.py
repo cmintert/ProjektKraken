@@ -44,7 +44,7 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
         }
 
     coordinator = SettingsCoordinator(
-        context, window.command_coordinator.execute_command, window
+        context, window.command_coordinator.try_execute_command, window
     )
     _attach_relation_dictionary(window, coordinator, context)
     database_worker = window.worker
@@ -70,8 +70,16 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
     window.worker.command_finished.connect(
         coordinator.on_command_finished, Qt.ConnectionType.QueuedConnection
     )
-    window.worker_manager.save_ai_preferences_requested.connect(
-        lambda _preferences: coordinator.refresh_world()
+    ai_search = window.ai_search_manager
+    ai_search.submit_ai_preferences = coordinator.submit_ai_preferences
+    ai_search.refresh_ai_preferences = coordinator.refresh_world
+    coordinator.world_context_changed.connect(ai_search.reset_world_preferences)
+    coordinator.ai_preferences_loaded.connect(ai_search.on_ai_preferences_loaded)
+    coordinator.ai_preferences_unavailable.connect(
+        ai_search.on_ai_preferences_unavailable
+    )
+    window.worker.command_finished.connect(
+        ai_search.on_ai_preference_command_finished, Qt.ConnectionType.QueuedConnection
     )
     settings_navigation().requested.connect(coordinator.open_settings)
     settings_navigation().contextual_changed.connect(coordinator.set_contextual)
@@ -245,6 +253,7 @@ class _RelationMigrationPorts(QObject):
         except Exception:
             logger.exception("Could not refresh views after relation migration")
         finally:
+            self._settings.refresh_world()
             self.completed.emit(result)
 
     def _refresh(self, result: dict[str, Any]) -> None:
@@ -254,7 +263,6 @@ class _RelationMigrationPorts(QObject):
             {"world_id": result["world_id"], "undo": [], "redo": []}
         )
         window.graph_widget.remap_relation_filter(result["old"], result["new"])
-        self._settings.refresh_world()
         data = window.data_coordinator
         data.on_reload_active_editor_relations()
         data.load_completer_data()
@@ -305,8 +313,6 @@ def _apply_description_font(window: MainWindow, choice: str) -> None:
 
 def _refresh_world_consumers(window: MainWindow, values: dict[str, Any]) -> None:
     # Only committed snapshots reach runtime caches and feature views.
-    if values.get("world.ai"):
-        window.ai_search_manager.on_ai_preferences_loaded(values["world.ai"])
     grouping = values.get("world.grouping")
     window.grouping_manager.on_grouping_config_loaded(grouping)
     if not grouping:

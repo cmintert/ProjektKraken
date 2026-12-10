@@ -90,7 +90,11 @@ def test_execute_command(coordinator):
     signal_spy = MagicMock()
     coordinator.command_requested.connect(signal_spy)
 
-    coordinator.execute_command(mock_command)
+    assert coordinator.begin_exclusive_mutation()
+    assert coordinator.try_execute_command(mock_command) is False
+    signal_spy.assert_not_called()
+    coordinator.mutations_suspended = False
+    assert coordinator.try_execute_command(mock_command) is True
 
     payload = signal_spy.call_args.args[0]
     assert payload["type"] == "MockCommand"

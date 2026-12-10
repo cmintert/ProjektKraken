@@ -6,6 +6,8 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
+from src.core.ai_generation import AIGenerationPreferences
+from src.gui.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.gui.dialogs.ai_settings_dialog import AISettingsDialog
 
 
@@ -89,15 +91,16 @@ def test_field_change_triggers_autosave_status(dialog, qtbot):
 
 
 def test_persona_prompt_change_triggers_autosave(dialog, qtbot):
-    """Test that editing the Persona prompt editor triggers autosave."""
-    # Clear status first
-    dialog.save_status_label.setText("")
+    """Only the app receives portable edits, and restoration emits nothing."""
+    cache = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+    cache.setValue("ai_gen_system_prompt", "Cached persona")
+    with qtbot.assertNotEmitted(dialog.portable_preferences_edited):
+        dialog.apply_world_preferences(AIGenerationPreferences(persona="Saved persona"))
 
-    # Type into the system prompt editor
-    dialog.system_prompt_edit.setPlainText("New persona text")
-
-    # The textChanged signal should have triggered save_settings
-    assert dialog.save_status_label.text() == "Saved"
+    with qtbot.waitSignal(dialog.portable_preferences_edited) as update:
+        dialog.system_prompt_edit.setPlainText("New persona text")
+    assert update.args == [{"persona": "New persona text"}]
+    assert cache.value("ai_gen_system_prompt") == "Cached persona"
 
 
 def test_summary_prompt_change_triggers_autosave(dialog, qtbot):

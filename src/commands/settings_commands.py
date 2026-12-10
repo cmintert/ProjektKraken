@@ -7,6 +7,7 @@ from copy import deepcopy
 from typing import Any
 
 from src.commands.base_command import BaseCommand, CommandResult
+from src.core.ai_generation import AIGenerationPreferences
 from src.core.calendar import CalendarConfig
 from src.core.settings_registry import BY_ID
 from src.services.db_service import DatabaseService
@@ -42,16 +43,34 @@ class ApplyWorldSettingsCommand(BaseCommand):
             if key not in BY_ID or BY_ID[key].scope != "world":
                 return CommandResult(False, "Unknown world setting.")
             BY_ID[key].validate(value)
-        current = world_snapshot(db_service)
+        repo = SettingsRepository(db_service.require_connection())
+        ai_only = self.changes.keys() == {"world.ai"} and self.expected.keys() <= {
+            "world.ai"
+        }
+        if ai_only:
+            key = META_KEYS["world.ai"]
+            raw = repo.raw(key)
+            ai = (json.loads(raw) if raw is not None else None) or (
+                AIGenerationPreferences().to_dict()
+            )
+            current = {"world.ai": ai}
+        else:
+            current = world_snapshot(db_service)
         if any(current.get(key) != value for key, value in self.expected.items()):
             return CommandResult(
                 False, "World settings changed. Review current values."
             )
-        repo = SettingsRepository(db_service.require_connection())
-        self.before = {key: repo.raw(key) for key in (*META_KEYS.values(), POLICY_KEY)}
-        self._write_metadata(repo)
-        self._write_calendar(db_service)
-        self._write_colors(db_service)
+        if ai_only:
+            key = META_KEYS["world.ai"]
+            self.before = {key: repo.raw(key)}
+            repo.restore(key, json.dumps(self.changes["world.ai"]))
+        else:
+            self.before = {
+                key: repo.raw(key) for key in (*META_KEYS.values(), POLICY_KEY)
+            }
+            self._write_metadata(repo)
+            self._write_calendar(db_service)
+            self._write_colors(db_service)
         self._is_executed = True
         # Target identity protects queued forward writes, not portable undo history.
         self.database = ""

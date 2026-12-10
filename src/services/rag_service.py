@@ -88,6 +88,8 @@ class RAGService:
             List of result dicts with keys: id, name, type, score, text_content, etc.
 
         """
+        self.last_error = None
+        self.source_references = ()
         if not self.db_path:
             return []
 
@@ -204,6 +206,7 @@ class RAGService:
 
         # Enrich each result with directed relation lines fetched from the DB.
         relation_map = self._fetch_relations_for_results(results)
+        context = self._format_results(results, relation_map=relation_map)
         self.source_references = tuple(
             (
                 str(row.get("object_type", "")),
@@ -212,7 +215,7 @@ class RAGService:
             for row in results
         )
 
-        return self._format_results(results, relation_map=relation_map)
+        return context
 
     def _fetch_relations_for_results(
         self, results: List[Dict[str, Any]]

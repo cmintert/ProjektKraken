@@ -53,8 +53,6 @@ class WorkerManager(QObject):
     summary_requested = Signal(object)
     rebuild_index_requested = Signal(str, list)  # → worker.rebuild_search_index
     _index_single_requested = Signal(str, object, list)  # → worker.index_object
-    load_ai_preferences_requested = Signal()
-    save_ai_preferences_requested = Signal(dict)
     initialize_history_requested = Signal(str)
     load_timeline_grouping_requested = Signal()
     save_world_theme_requested = Signal(str)
@@ -335,14 +333,6 @@ class WorkerManager(QObject):
         self._index_single_requested.connect(
             self.window.worker.index_object, connection_type
         )
-        self.load_ai_preferences_requested.connect(
-            self.window.worker.load_ai_generation_preferences,
-            connection_type,
-        )
-        self.save_ai_preferences_requested.connect(
-            self.window.worker.save_ai_generation_preferences,
-            connection_type,
-        )
         self.initialize_history_requested.connect(
             self.window.worker.initialize_history,
             connection_type,
@@ -525,7 +515,6 @@ class WorkerManager(QObject):
             self.window.time_coordinator.request_current_time()
             self.load_timeline_grouping_requested.emit()
             self.window.load_maps()
-            self.load_ai_preferences_requested.emit()
 
             # Refresh AI search index status
             QTimer.singleShot(

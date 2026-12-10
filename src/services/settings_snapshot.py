@@ -17,6 +17,7 @@ from src.services.repositories.settings_repository import (
     POLICY_KEY,
     SettingsRepository,
 )
+from src.services.task_template_catalog import TaskTemplateCatalog
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ class SettingsSnapshotWorker(QObject):
         """Initialize detached settings state and explicit dependencies."""
         super().__init__()
         self._database = database
+        self._ai_catalog = TaskTemplateCatalog()
+        self._read_only_ai: tuple[str, str, dict[str, Any]] | None = None
 
     @Slot(dict)
     def load(self, request: dict[str, Any]) -> None:
@@ -65,21 +68,17 @@ class SettingsSnapshotWorker(QObject):
             if db is None or db.db_path != request["database"]:
                 raise RuntimeError("The world is no longer available.")
             repo = SettingsRepository(db.require_connection())
+            ai = self._load_ai_preferences(
+                repo, db.db_path, db.read_only, request.get("ai_seed", {})
+            )
+            result.update(ai_preferences=ai, writable=not db.read_only)
             if not db.read_only:
                 repo.ensure_policy(request.get("seed", {}))
-                if repo.raw(META_KEYS["world.ai"]) is None:
-                    with repo.transaction():
-                        repo.restore(
-                            META_KEYS["world.ai"],
-                            json.dumps(
-                                request.get("ai_seed")
-                                or AIGenerationPreferences().to_dict()
-                            ),
-                        )
+            values = world_snapshot(db)
+            values["world.ai"] = ai
             result.update(
-                values=world_snapshot(db),
+                values=values,
                 relation_vocabulary=read_vocabulary(db.require_connection()),
-                writable=not db.read_only,
                 tags=[
                     {
                         "name": tag["name"],
@@ -100,6 +99,42 @@ class SettingsSnapshotWorker(QObject):
             logger.error("World settings snapshot failed (%s)", type(exc).__name__)
             result["error"] = "World configuration could not be loaded."
         self.loaded.emit(result)
+
+    def _load_ai_preferences(
+        self,
+        repo: SettingsRepository,
+        database: str,
+        read_only: bool,
+        seed: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Seed or migrate portable AI settings on the database owner thread."""
+        key = META_KEYS["world.ai"]
+        raw = repo.raw(key)
+        if raw is None and read_only:
+            return AIGenerationPreferences().to_dict()
+        if (
+            raw is not None
+            and read_only
+            and self._read_only_ai is not None
+            and self._read_only_ai[:2] == (database, raw)
+        ):
+            return self._read_only_ai[2].copy()
+        stored = (
+            json.loads(raw)
+            if raw is not None
+            else seed or AIGenerationPreferences().to_dict()
+        )
+        original = AIGenerationPreferences.from_dict(stored)
+        migrated = self._ai_catalog.migrate_preferences(original)
+        if raw is None or migrated != original:
+            stored = stored | migrated.to_dict()
+            if read_only:
+                assert raw is not None
+                self._read_only_ai = (database, raw, stored.copy())
+            else:
+                with repo.transaction():
+                    repo.restore(key, json.dumps(stored))
+        return stored
 
     @Slot(dict)
     def mark_index_rebuilt(self, request: dict[str, Any]) -> None:

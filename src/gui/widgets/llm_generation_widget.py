@@ -7,11 +7,18 @@ streaming output and appending to existing text.
 import hashlib
 import logging
 import time
+from contextlib import ExitStack
 from dataclasses import replace
 from typing import Any, Dict, Optional, Protocol, cast, runtime_checkable
 
-from PySide6.QtCore import QObject, QSettings, Qt, Signal, Slot
-from PySide6.QtGui import QCloseEvent, QIntValidator, QResizeEvent, QStandardItemModel
+from PySide6.QtCore import QObject, QSettings, QSignalBlocker, Qt, Signal, Slot
+from PySide6.QtGui import (
+    QCloseEvent,
+    QIntValidator,
+    QResizeEvent,
+    QShowEvent,
+    QStandardItemModel,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -27,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.ai_generation import (
+    AIGenerationPreferences,
     GenerationApplyMode,
     GenerationRequest,
     ModelReply,
@@ -44,7 +52,6 @@ from src.gui.dialogs.prepared_generation_dialog import PreparedGenerationDialog
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.settings_reader import (
     read_bool_setting,
-    read_int_setting,
     read_str_setting,
 )
 from src.gui.utils.style_helper import StyleHelper
@@ -68,6 +75,7 @@ from src.services.authoring_context_builder import (
 )
 from src.services.generation_worker import GenerationWorker
 from src.services.llm_provider import Provider, create_provider
+from src.services.local_settings import read_ai_preferences
 from src.services.prompt_builder import (
     DEFAULT_SYSTEM_PROMPT,
     PromptBuilder,
@@ -135,7 +143,7 @@ class LLMGenerationWidget(QWidget):
     """
 
     text_generated = Signal(object)  # GenerationReviewResult
-    preferences_changed = Signal()
+    preferences_changed = Signal(dict)
 
     def __init__(
         self,
@@ -168,7 +176,7 @@ class LLMGenerationWidget(QWidget):
         self._context_provider = context_provider
         self._current_db_path: Optional[str] = None
         self._task_templates: tuple[TaskTemplate, ...] = ()
-        self._applied_template_content: str | None = None
+        self._applied_template: TaskTemplate | None = None
         self._loading_prompt = False
 
         # Main layout
@@ -293,7 +301,7 @@ class LLMGenerationWidget(QWidget):
         # Handle toggling
         self.rag_cb.toggled.connect(self.rag_limit_input.setVisible)
         self.rag_cb.toggled.connect(self._save_settings)
-        self.rag_limit_input.editingFinished.connect(self._save_settings)
+        self.rag_limit_input.editingFinished.connect(self._commit_rag_limit)
 
         grid_layout.addWidget(self.rag_limit_input, 2, 3)
 
@@ -436,6 +444,9 @@ class LLMGenerationWidget(QWidget):
 
     def _finish_initial_settings(self) -> None:
         """Read defaults without writing a partially constructed form."""
+        self._displayed_ai_values: dict[str, Any] = {}
+        self._displayed_persona = ""
+        self._world_preferences_bound = False
         try:
             self._load_settings()
         finally:
@@ -555,16 +566,18 @@ class LLMGenerationWidget(QWidget):
         context = self._get_generation_context() or {}
         object_type = str(context.get("object_type") or "")
         settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-        saved_id = settings.value(f"ai_gen_{object_type}_template_id", "")
+        saved_id, _ = self._object_task_preferences(
+            read_ai_preferences(settings), object_type
+        )
         self._select_template_id(str(selected_id or saved_id or ""))
 
         draft = self.custom_prompt_edit.toPlainText()
         selected = self._find_task_template(self.template_combo.currentData())
         if selected is not None and draft == selected.content:
-            self._applied_template_content = selected.content
+            self._applied_template = selected
         elif draft.strip():
             self._select_template_id("")
-            self._applied_template_content = None
+            self._applied_template = None
         else:
             self._apply_recommended_template(context)
 
@@ -636,7 +649,7 @@ class LLMGenerationWidget(QWidget):
         self._loading_prompt = True
         try:
             self.custom_prompt_edit.setPlainText(template.content)
-            self._applied_template_content = template.content
+            self._applied_template = template
         finally:
             self._loading_prompt = False
         self._save_settings()
@@ -647,9 +660,9 @@ class LLMGenerationWidget(QWidget):
         if self._loading_prompt:
             return
         text = self.custom_prompt_edit.toPlainText()
-        if self.template_combo.currentData() and text != self._applied_template_content:
+        if self._applied_template is None or text != self._applied_template.content:
             self._select_template_id("")
-            self._applied_template_content = None
+            self._applied_template = None
         self._save_settings()
 
     def _find_task_template(self, template_id: object) -> TaskTemplate | None:
@@ -673,6 +686,13 @@ class LLMGenerationWidget(QWidget):
 
     def _apply_recommended_template(self, context: dict[str, Any]) -> None:
         """Seed an untouched draft from create/update intent."""
+        template = self._recommended_template(context)
+        if template is not None:
+            self._select_template_id(template.template_id)
+            self._on_use_template_clicked()
+
+    def _recommended_template(self, context: dict[str, Any]) -> TaskTemplate | None:
+        """Find the preferred task for the active description."""
         intent = (
             TaskIntent.UPDATE
             if str(context.get("existing_description") or "").strip()
@@ -683,25 +703,71 @@ class LLMGenerationWidget(QWidget):
             if intent == TaskIntent.UPDATE
             else "create_complete_description"
         )
-        template = next(
+        return next(
             (item for item in self._task_templates if item.template_id == preferred_id),
             next(
                 (item for item in self._task_templates if item.intent == intent),
                 None,
             ),
         )
-        if template is None:
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Suggest a task when opening an empty panel without filling its draft."""
+        super().showEvent(event)
+        if self.custom_prompt_edit.toPlainText() or self.template_combo.currentData():
             return
-        self._select_template_id(template.template_id)
-        self._on_use_template_clicked()
+        template = self._recommended_template(self._get_generation_context() or {})
+        if template is not None:
+            self._select_template_id(template.template_id)
+
+    def apply_world_preferences(
+        self,
+        preferences: AIGenerationPreferences,
+        templates: tuple[TaskTemplate, ...],
+        *,
+        reset: bool = False,
+    ) -> None:
+        """Restore the saved task and controls without starting an edit."""
+        self._world_preferences_bound = True
+        catalog_changed = self._task_templates != templates
+        persona_changed = self._displayed_persona != preferences.persona
+        previous = self._displayed_ai_values
+        selection = str(self.template_combo.currentData() or "")
+        if catalog_changed:
+            self._task_templates = templates
+            self._populate_template_combo()
+        self._apply_generation_preferences(
+            preferences, previous_selection=None if reset else selection, reset=reset
+        )
+        if hasattr(self, "_preview_epoch") and (
+            reset
+            or previous != self._displayed_ai_values
+            or persona_changed
+            or catalog_changed
+        ):
+            self.invalidate_context_preview()
+
+    @staticmethod
+    def _object_task_preferences(
+        preferences: AIGenerationPreferences, object_type: str
+    ) -> tuple[str, str]:
+        """Return the saved template selection and draft for this editor type."""
+        if object_type == "entity":
+            return (
+                preferences.selected_entity_template_id,
+                preferences.entity_prompt_draft,
+            )
+        if object_type == "event":
+            return (
+                preferences.selected_event_template_id,
+                preferences.event_prompt_draft,
+            )
+        return "", ""
 
     def _load_settings(self) -> None:
-        """Load provider settings from QSettings."""
-        try:
-            settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-
-            # Load last used provider
-            self.provider_combo.blockSignals(True)
+        """Load local provider and active-world generation settings."""
+        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+        with QSignalBlocker(self.provider_combo):
             provider = read_str_setting(settings, "ai_gen_last_provider", "LM Studio")
             if provider != "LM Studio":
                 provider = "LM Studio"
@@ -709,128 +775,134 @@ class LLMGenerationWidget(QWidget):
             index = self.provider_combo.findText(provider)
             if index >= 0:
                 self.provider_combo.setCurrentIndex(index)
-            self.provider_combo.blockSignals(False)
-
-            controls = (self.undated_cb, self.auto_budget_cb, self.operation_combo)
-            for control in controls:
-                control.blockSignals(True)
-            self.undated_cb.setChecked(
-                read_bool_setting(settings, "ai_gen_include_undated", False)
-            )
-            # Load generation options
-            self.auto_budget_cb.setChecked(
-                settings.value(
-                    "ai_gen_budget_mode",
-                    "manual" if settings.contains("ai_gen_max_tokens") else "auto",
-                )
-                == "auto"
-            )
-            self.operation_combo.setCurrentIndex(
-                max(
-                    0,
-                    self.operation_combo.findData(
-                        settings.value("ai_gen_operation", "custom")
-                    ),
-                )
-            )
-            for control in controls:
-                control.blockSignals(False)
-            self.max_tokens_spin.blockSignals(True)
-            self.max_tokens_spin.setValue(
-                read_int_setting(settings, "ai_gen_max_tokens", 512)
-            )
-            self.max_tokens_spin.blockSignals(False)
-            self.max_tokens_spin.setDisabled(self.auto_budget_cb.isChecked())
-
-            self.temperature_spin.blockSignals(True)
-            self.temperature_spin.setValue(
-                read_int_setting(settings, "ai_gen_temperature", 70)
-            )
-            self.temperature_spin.blockSignals(False)
-
-            # Load RAG settings
-            self.rag_cb.blockSignals(True)
-            self.rag_cb.setChecked(
-                read_bool_setting(settings, "ai_gen_rag_enabled", True)
-            )
-            self.rag_cb.blockSignals(False)
-
-            # Load spatial-context setting (opt-in; defaults off)
-            self.spatial_cb.blockSignals(True)
-            self.spatial_cb.setChecked(
-                read_bool_setting(settings, "ai_gen_spatial_enabled", False)
-            )
-            self.spatial_cb.blockSignals(False)
-
-            context = self._get_generation_context() or {}
-            object_type = str(context.get("object_type") or "")
-            world_context_key = (
-                f"ai_gen_{object_type}_world_context_enabled"
-                if object_type in {"entity", "event"}
-                else "ai_gen_event_world_context_enabled"
-            )
-            self.world_context_cb.blockSignals(True)
+        object_type = str((self._get_generation_context() or {}).get("object_type", ""))
+        context_key = (
+            "ai_gen_entity_world_context_enabled"
+            if object_type == "entity"
+            else "ai_gen_event_world_context_enabled"
+        )
+        with QSignalBlocker(self.world_context_cb):
             self.world_context_cb.setChecked(
-                read_bool_setting(settings, world_context_key, True)
+                read_bool_setting(settings, context_key, True)
             )
-            self.world_context_cb.blockSignals(False)
+        if not self._world_preferences_bound:
+            self._apply_generation_preferences(read_ai_preferences(settings))
 
-            # rag_limit_input only saves on editingFinished, but for consistency:
-            self.rag_limit_input.blockSignals(True)
-            limit = str(read_int_setting(settings, "ai_gen_rag_limit", 3))
-            self.rag_limit_input.setText(limit)
-            self.rag_limit_input.setVisible(self.rag_cb.isChecked())
-            self.rag_limit_input.blockSignals(False)
-
-            # Load object-specific template selection.
-            self.template_combo.blockSignals(True)
-            saved_template_id = settings.value(f"ai_gen_{object_type}_template_id", "")
-            saved_index = self.template_combo.findData(saved_template_id)
-            self.template_combo.setCurrentIndex(saved_index if saved_index >= 0 else 0)
-            self.template_combo.blockSignals(False)
-
-            if object_type in {"entity", "event"}:
-                draft = settings.value(f"ai_gen_{object_type}_prompt", "")
-                if draft:
-                    self._loading_prompt = True
-                    try:
-                        self.custom_prompt_edit.setPlainText(str(draft))
-                    finally:
-                        self._loading_prompt = False
-
-            selected = self._find_task_template(self.template_combo.currentData())
-            if selected is not None and self.custom_prompt_edit.toPlainText() == (
-                selected.content
+    def _apply_generation_preferences(
+        self,
+        preferences: AIGenerationPreferences,
+        *,
+        previous_selection: str | None = None,
+        reset: bool = False,
+    ) -> None:
+        """Render portable settings and record what the controls actually display."""
+        object_type = str((self._get_generation_context() or {}).get("object_type", ""))
+        with ExitStack() as stack:
+            for control in (
+                self.undated_cb,
+                self.auto_budget_cb,
+                self.operation_combo,
+                self.max_tokens_spin,
+                self.temperature_spin,
+                self.rag_cb,
+                self.spatial_cb,
+                self.rag_limit_input,
+                self.template_combo,
+                self.custom_prompt_edit,
             ):
-                self._applied_template_content = selected.content
-            elif self.custom_prompt_edit.toPlainText().strip():
-                self._select_template_id("")
-                self._applied_template_content = None
-
-        except Exception as e:
-            logger.warning(
-                "Failed to load generation settings error_type=%s",
-                type(e).__name__,
+                stack.enter_context(QSignalBlocker(control))
+            self.undated_cb.setChecked(preferences.include_undated)
+            self.auto_budget_cb.setChecked(preferences.budget_mode == "auto")
+            self.operation_combo.setCurrentIndex(
+                max(0, self.operation_combo.findData(preferences.operation))
             )
+            self.max_tokens_spin.setValue(preferences.max_tokens)
+            self.max_tokens_spin.setDisabled(self.auto_budget_cb.isChecked())
+            self.temperature_spin.setValue(preferences.temperature_percent)
+            self.rag_cb.setChecked(preferences.rag_enabled)
+            self.spatial_cb.setChecked(preferences.spatial_enabled)
+            rag_limit = str(preferences.rag_limit)
+            if reset or not self.rag_limit_input.isModified():
+                if self.rag_limit_input.text() != rag_limit:
+                    self.rag_limit_input.setText(rag_limit)
+                self.rag_limit_input.setModified(False)
+            self.rag_limit_input.setVisible(preferences.rag_enabled)
+            if object_type in {"entity", "event"}:
+                self._restore_task(preferences, object_type, previous_selection)
+        self._displayed_persona = preferences.persona
+        self._displayed_ai_values = self._generation_control_values(object_type)
+        self._displayed_ai_values["rag_limit"] = preferences.rag_limit
+
+    def _restore_task(
+        self,
+        preferences: AIGenerationPreferences,
+        object_type: str,
+        previous_selection: str | None,
+    ) -> None:
+        template_id, draft = self._object_task_preferences(preferences, object_type)
+        previous = self._displayed_ai_values
+        unchanged = (
+            previous.get(f"selected_{object_type}_template_id") == template_id
+            and previous.get(f"{object_type}_prompt_draft") == draft
+        )
+        selected = self._find_task_template(template_id)
+        applied = selected is not None and draft == selected.content
+        self._applied_template = selected if applied else None
+        if self.custom_prompt_edit.toPlainText() != draft:
+            self.custom_prompt_edit.setPlainText(draft)
+        if unchanged and (
+            previous_selection == "" or self._find_task_template(previous_selection)
+        ):
+            template_id = previous_selection or ""
+        elif draft and not applied:
+            template_id = ""
+        self._select_template_id(template_id)
+
+    @Slot()
+    def _commit_rag_limit(self) -> None:
+        """Publish the value only after the user finishes editing the field."""
+        self.rag_limit_input.setModified(False)
+        self._save_settings()
+
+    def _generation_control_values(self, object_type: str) -> dict[str, Any]:
+        """Collect the portable fields editable in this generation panel."""
+        limit = self._displayed_ai_values.get(
+            "rag_limit", AIGenerationPreferences().rag_limit
+        )
+        if not self.rag_limit_input.isModified():
+            try:
+                limit = int(self.rag_limit_input.text())
+            except ValueError:
+                pass
+        values: dict[str, Any] = {
+            "max_tokens": self.max_tokens_spin.value(),
+            "budget_mode": "auto" if self.auto_budget_cb.isChecked() else "manual",
+            "operation": self.operation_combo.currentData(),
+            "include_undated": self.undated_cb.isChecked(),
+            "temperature_percent": self.temperature_spin.value(),
+            "rag_enabled": self.rag_cb.isChecked(),
+            "spatial_enabled": self.spatial_cb.isChecked(),
+            "rag_limit": limit,
+        }
+        if object_type in {"entity", "event"}:
+            draft = self.custom_prompt_edit.toPlainText()
+            selected = self._applied_template
+            values[f"selected_{object_type}_template_id"] = (
+                selected.template_id
+                if selected is not None and draft == selected.content
+                else ""
+            )
+            values[f"{object_type}_prompt_draft"] = draft
+        return values
 
     @Slot()
     def _save_settings(self) -> None:
-        """Save current settings to QSettings."""
+        """Update locally edited values and notify the world persistence owner."""
         if self._initializing_generation:
             return
         try:
             settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
             settings.setValue("ai_gen_last_provider", self.provider_combo.currentText())
-            settings.setValue("ai_gen_max_tokens", self.max_tokens_spin.value())
-            settings.setValue(
-                "ai_gen_budget_mode",
-                "auto" if self.auto_budget_cb.isChecked() else "manual",
-            )
-            settings.setValue("ai_gen_operation", self.operation_combo.currentData())
-            settings.setValue("ai_gen_include_undated", self.undated_cb.isChecked())
-            settings.setValue("ai_gen_temperature", self.temperature_spin.value())
-            settings.setValue("ai_gen_rag_enabled", self.rag_cb.isChecked())
-            settings.setValue("ai_gen_spatial_enabled", self.spatial_cb.isChecked())
             context = self._get_generation_context() or {}
             object_type = str(context.get("object_type") or "")
             if object_type in {"entity", "event"}:
@@ -838,35 +910,17 @@ class LLMGenerationWidget(QWidget):
                     f"ai_gen_{object_type}_world_context_enabled",
                     self.world_context_cb.isChecked(),
                 )
-
-            # Make sure to save a valid integer
-            try:
-                limit_val = int(self.rag_limit_input.text())
-            except ValueError:
-                limit_val = 3
-            settings.setValue("ai_gen_rag_limit", limit_val)
-
-            if object_type in {"entity", "event"}:
-                selected = self._find_task_template(self.template_combo.currentData())
-                active_template_id = (
-                    selected.template_id
-                    if selected is not None
-                    and self.custom_prompt_edit.toPlainText() == selected.content
-                    else ""
-                )
-                settings.setValue(
-                    f"ai_gen_{object_type}_template_id",
-                    active_template_id,
-                )
-                settings.setValue(
-                    f"ai_gen_{object_type}_prompt",
-                    self.custom_prompt_edit.toPlainText(),
-                )
-
+            values = self._generation_control_values(object_type)
+            changed = {
+                field: value
+                for field, value in values.items()
+                if self._displayed_ai_values.get(field) != value
+            }
+            self._displayed_ai_values = values
             if hasattr(self, "_preview_epoch"):
                 self.invalidate_context_preview()
-            self.preferences_changed.emit()
-
+            if changed:
+                self.preferences_changed.emit(changed)
         except Exception as e:
             logger.error(
                 "Failed to save generation settings error_type=%s stack=%s",
@@ -994,7 +1048,7 @@ class LLMGenerationWidget(QWidget):
             settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
 
             # Load from settings (was "Basic Assistant Prompt", now "Persona")
-            custom_prompt = read_str_setting(settings, "ai_gen_system_prompt", "")
+            custom_prompt = read_ai_preferences(settings).persona
 
             if custom_prompt:
                 logger.debug("Using configured Persona from QSettings")
@@ -1532,7 +1586,7 @@ class LLMGenerationWidget(QWidget):
 
         # Check if filtering is enabled in settings (defaults to True)
         settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-        filter_enabled = settings.value("ai_gen_filter_reasoning", True, type=bool)
+        filter_enabled = read_ai_preferences(settings).filter_reasoning
 
         # Filter out reasoning/thinking tags if enabled
         if filter_enabled:

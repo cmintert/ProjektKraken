@@ -11060,8 +11060,8 @@
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
       "symbol": "AISettingsDialog.__init__",
-      "sha256": "c2e2df949284b91a615eb7e6157207f9fdbbd7e30f98d5c4072afb3d0f7048f9",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "a8a7aaa60bfae21ec0c6d94ab05e2d8b18fb4029b9e82739fc768c9c245cdf4a",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Local provider fields retain local saves. Portable controls track displayed values and emit edits."
     },
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
@@ -11078,8 +11078,8 @@
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
       "symbol": "AISettingsDialog._create_generative_ai_page",
-      "sha256": "c5317c3ec03842b7e649941731e452aa7d11ce972be236bd0ecae0b139ad9fcf",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "c4f3642dde2d10afe92d58e52758c66b59b07b80e4f54cfe28808d05119b7d43",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Provider and advanced controls retain their documented effects. Token, temperature and audit edits now emit portable changes."
     },
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
@@ -11090,8 +11090,8 @@
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
       "symbol": "AISettingsDialog._create_prompts_page",
-      "sha256": "efa31c751e23fa1662950c59a21e8e329cebdb6fb9fa67715b40fdd9ca30de07",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d6b9904e29e48ac6412cac0360de87abf646839d447071d78c5b7a84995c0e17",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Persona and reasoning controls emit portable edits. Summary prompt controls still save their local values."
     },
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
@@ -11122,8 +11122,8 @@
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
       "symbol": "AISettingsDialog._on_clear_generation_settings",
-      "sha256": "9230ede9c77fbeb3f5c21d4c09a5485890b00d53a05f4785906193ebbebc2fd9",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "f2ba50049fee873ec695fe5ae5c2127646769847431f7ba0536efe388e9c3642",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. The confirmation clears local provider configuration and credentials. Creative defaults are sent as a separate portable edit."
     },
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
@@ -11259,8 +11259,8 @@
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
       "symbol": "AISettingsDialog.load_settings",
-      "sha256": "bf8044aa826ba8bb2311660d84bf123a0ef57e9aa45f192b982d7093c399e663",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "59fe70e7887debcba276c111038ffa886e4fbf42547646a42e675c397d3c2704",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. The dialog reads portable creative controls from the shared adapter and applies them without emitting edits."
     },
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
@@ -11271,8 +11271,8 @@
     {
       "source": "src/gui/dialogs/ai_settings_dialog.py",
       "symbol": "AISettingsDialog.save_settings",
-      "sha256": "1d7c3a859abcc92daad4b1105f7df5e382f91ec0398fdc9f022ed5062e5fffb2",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "5c637cc47e34dbb9e052eb4d5f7b51f85e9dc3b421ba54d3fef836fc83a3d83d",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Provider, index and summary settings retain local saves. Portable edits use a separate signal."
     },
     {
       "source": "src/gui/dialogs/analysis_run_dialog.py",
@@ -13753,8 +13753,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget.__init__",
-      "sha256": "cdccd70183a96738383eeea9e8c89db7c945809643dd400fa54d7120ed43d176",
-      "review_note": "KRT-96: Entity generation adds the documented shared session Context mode and prepared-preview state; existing provider, task and review controls remain unchanged. KRT-120 2026-10-31: presentation subscriptions now coalesce hidden-view themes and refresh before Show; visible delivery belongs to its panel. Reviewed controls, labels, actions, input ownership and Help destinations are unchanged, so the existing explanation remains accurate.",
+      "sha256": "c82d3e4ba2b376376e6218953ab6014dbe41f0ff2e91120ec39a034c40f008b0",
+      "review_note": "KRT-96: Entity generation adds the documented shared session Context mode and prepared-preview state; existing provider, task and review controls remain unchanged. KRT-120 2026-10-31: presentation subscriptions now coalesce hidden-view themes and refresh before Show; visible delivery belongs to its panel. Reviewed controls, labels, actions, input ownership and Help destinations are unchanged, so the existing explanation remains accurate. KRT-161, 2026-12-10. The retrieval limit keeps its documented range and commits on Enter or focus loss. The Help excerpt now names those actions.",
       "review": "KRT-161: reviewed creator-visible task label, isolated initial settings load and theme refresh; updated writing.ai remains accurate. Native/human acceptance pending."
     },
     {
@@ -13820,8 +13820,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._get_system_prompt",
-      "sha256": "63981d09bece6100331356bb1a0a79478b35f33c011f03bdb8e0160eda152cb4",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "f801dd7f1132c8cdece29a095766f32f91f61447e12d0c21d0c6399f87a14882",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Persona still supplies the system prompt. The shared preference adapter supplies the saved value with the existing default fallback."
     },
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
@@ -13838,8 +13838,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._load_settings",
-      "sha256": "f7d6e88cc3d613bcc4f9b1f611874e95e24c241326502d20963da3302adcfee4",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes.",
+      "sha256": "61c393bdb16a9fd441bba598027c7071d0c186e91d6446b6a9ed986e49164d52",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Local provider refresh preserves active world controls and pending input. The world snapshot supplies saved generation values.",
       "review": "KRT-161: reviewed explicit reply completeness and disabled manual allowance in Auto mode against canonical generation guidance; native/human acceptance pending."
     },
     {
@@ -13857,8 +13857,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._on_generation_complete",
-      "sha256": "8ace17abad9fd8289439ef3d4fc84e882cd587c37b8609cbf291c15642d38c31",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes.",
+      "sha256": "049cd3c4e2895779debe49b64d86d3a347eab42c901f1e6c491ae26fa2e24833",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Reasoning filtering uses the saved portable value. The generated-text review and acceptance behavior retain their documented meaning.",
       "review": "KRT-161: reviewed source-only task defaults, explicit warning override, estimated budgeting and reference selection against updated writing.ai guidance; human/native acceptance pending."
     },
     {
@@ -13877,8 +13877,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._on_prompt_text_changed",
-      "sha256": "8c8373c9ae0dff453d6dce087dedfd152f06c4c1c19b480c2bb0f19d17ed3898",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "de011253acf3bbb73e78fb6a38d45568351edbcb323730ef3581fd3fd0ee8dc1",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Editing applied template text changes it to a custom draft and queues the edit for the current world."
     },
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
@@ -13907,8 +13907,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._on_use_template_clicked",
-      "sha256": "8ae0047d9188b2988234428161b68d3da5e462d15bc796eafc1eb5a85b446dfe",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes.",
+      "sha256": "a49aec09b73e34fbb9c51dd7cc89af3dce0133fd9a0f39b58ef6877fa9731ee4",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Use Template copies the selected text and retains the documented source-only controls for Revise and Condense.",
       "review": "KRT-161: reviewed source-only task defaults, explicit warning override, estimated budgeting and reference selection against updated writing.ai guidance; human/native acceptance pending."
     },
     {
@@ -13956,8 +13956,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._save_settings",
-      "sha256": "f470e649e32cbe5d192aa476814347ecee9e3566ff9460961a8d721c59d3afb5",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes.",
+      "sha256": "c440ec2895ace11f04b982f8a4b22e6c0928d02f718a8fcb2c55f9190fd9e1d5",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-161, 2026-12-10. Portable edits route through the app for saving. The writing guide now explains how to retry, discard, or keep editing after a failure.",
       "review": "KRT-161: reviewed creator-visible task label, isolated initial settings load and theme refresh; updated writing.ai remains accurate. Native/human acceptance pending."
     },
     {

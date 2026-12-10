@@ -62,6 +62,10 @@ accepting action, and use supported text/content Undo if an accepted edit is wro
 Selecting a template does not overwrite the draft. Generated text is not
 inserted until you explicitly apply it.
 
+Kraken saves generation preferences and separate Entity and Event prompt drafts
+with the current world. If saving fails, choose **Retry** to save again,
+**Discard** to drop the pending edits, or **Cancel** to keep editing.
+
 ### Review safeguards and task behaviour
 
 Applying Revise or Condense turns off World Context, retrieved context and spatial
@@ -837,7 +841,8 @@ task. This is separate from deterministic World Context.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-rag-limit-input)=
 
-**Rag limit input** — Number of context items to retrieve (1-20).
+**Rag limit input** — Set the number of context items to retrieve (1–20).
+Press Enter or leave the field to save the value.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-spatial-cb)=
 

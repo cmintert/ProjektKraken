@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtCore import QSettings
 
 from src.commands.settings_commands import ApplyWorldSettingsCommand
+from src.core.ai_generation import AIGenerationPreferences
 from src.core.settings_registry import (
     BY_ID,
     DESCRIPTION_FONT_KEY,
@@ -15,9 +16,17 @@ from src.core.settings_registry import (
     SettingsDraft,
 )
 from src.gui.widgets.settings_center import SettingsCenter
-from src.services.local_settings import LocalSettingsAdapter
-from src.services.repositories.settings_repository import POLICY_KEY, SettingsRepository
-from src.services.settings_snapshot import world_snapshot
+from src.services.local_settings import (
+    LocalSettingsAdapter,
+    read_ai_preferences,
+    write_ai_preferences,
+)
+from src.services.repositories.settings_repository import (
+    META_KEYS,
+    POLICY_KEY,
+    SettingsRepository,
+)
+from src.services.settings_snapshot import SettingsSnapshotWorker, world_snapshot
 
 pytestmark = pytest.mark.ci_fast
 
@@ -91,6 +100,78 @@ def test_legacy_seed_is_frozen_across_worlds_and_resets(local):
     assert local.legacy_seed() == first
     assert first["auto_relations"] is True
     assert first["excluded_attributes"] == ["secret", "private"]
+
+
+def test_portable_ai_cache_round_trips_all_scalar_values(local):
+    preferences = AIGenerationPreferences(
+        persona="",
+        max_tokens=1024,
+        budget_mode="manual",
+        operation="condense",
+        include_undated=True,
+        temperature_percent=0,
+        rag_enabled=False,
+        rag_limit=0,
+        spatial_enabled=True,
+        filter_reasoning=False,
+        audit_enabled=True,
+        selected_entity_template_id="entity-task",
+        selected_event_template_id="event-task",
+        entity_prompt_draft="",
+        event_prompt_draft="Keep this draft",
+    )
+    local.settings.setValue("ai_gen_entity_world_context_enabled", False)
+    write_ai_preferences(local.settings, preferences.to_dict())
+    assert read_ai_preferences(local.settings) == preferences
+    assert (
+        local.settings.value("ai_gen_entity_world_context_enabled", type=bool) is False
+    )
+    write_ai_preferences(local.settings, {"entity_prompt_draft": "updated"})
+    assert read_ai_preferences(local.settings).event_prompt_draft == "Keep this draft"
+
+
+@pytest.mark.parametrize(
+    ("legacy_limit", "budget_mode"), [(None, "auto"), ("bad", "auto"), (256, "manual")]
+)
+def test_incomplete_legacy_ai_seed_is_frozen(local, legacy_limit, budget_mode):
+    if legacy_limit is not None:
+        local.settings.setValue("ai_gen_max_tokens", legacy_limit)
+    local.settings.setValue("ai_gen_operation", "revise")
+    local.settings.setValue("ai_gen_include_undated", "false")
+    seed = local.legacy_ai_preferences()
+    assert seed["budget_mode"] == budget_mode
+    assert seed["operation"] == "revise"
+    assert seed["include_undated"] is False
+
+    write_ai_preferences(local.settings, {"budget_mode": "auto", "operation": "custom"})
+    assert local.legacy_ai_preferences() == seed
+
+
+def test_read_only_world_with_no_ai_record_publishes_defaults(tmp_path):
+    from src.services.db_service import DatabaseService
+
+    path = str(tmp_path / "read-only.kraken")
+    writable = DatabaseService(path)
+    writable.connect()
+    writable.close()
+    read_only = DatabaseService(path, read_only=True)
+    read_only.connect()
+    try:
+        result = []
+        endpoint = SettingsSnapshotWorker(lambda: read_only)
+        endpoint.loaded.connect(result.append)
+        endpoint.load(
+            {
+                "database": read_only.db_path,
+                "token": "read-only",
+                "ai_seed": AIGenerationPreferences(operation="revise").to_dict(),
+            }
+        )
+        assert result[0]["values"]["world.ai"] == AIGenerationPreferences().to_dict()
+        assert result[0]["writable"] is False
+        assert read_only.get_ai_generation_preferences() is None
+    finally:
+        read_only.close()
 
 
 def test_targeted_resets_preserve_resources_credentials_and_worlds(local):
@@ -284,6 +365,36 @@ def test_read_failure_disables_world_pages_and_contextual_writes(settings_coordi
     assert not coordinator.view.pages[("world", "Writing")].isEnabled()
     coordinator.set_contextual("world.auto_relations", True)
     assert not submitted
+
+
+def test_corrupt_lexicon_leaves_ai_snapshot_and_writes_available(
+    settings_coordinator, db_service
+):
+    coordinator, _ = settings_coordinator
+    repo = SettingsRepository(db_service.require_connection())
+    repo.restore(META_KEYS["world.lexicon"], "{")
+    saved = AIGenerationPreferences(persona="World persona").to_dict()
+    db_service.set_ai_generation_preferences(saved)
+    endpoint = SettingsSnapshotWorker(lambda: db_service)
+    endpoint.loaded.connect(coordinator.on_snapshot)
+    observed = []
+    coordinator.ai_preferences_loaded.connect(lambda *args: observed.append(args))
+    endpoint.load({"token": coordinator._token, "database": db_service.db_path})
+    assert observed == [(saved, True)]
+    assert not coordinator.view.pages[("world", "Writing")].isEnabled()
+
+    coordinator._execute = Mock(return_value=False)
+    updated = saved | {"temperature_percent": 50}
+    assert coordinator.submit_ai_preferences(updated, saved) is None
+    coordinator._execute.return_value = True
+    command_id = coordinator.submit_ai_preferences(updated, saved)
+    command = coordinator._execute.call_args.args[0]
+    assert command_id == command.command_id
+    assert command.execute(db_service).success
+    assert db_service.get_ai_generation_preferences() == updated
+    command.undo(db_service)
+    assert db_service.get_ai_generation_preferences() == saved
+    assert repo.raw(META_KEYS["world.lexicon"]) == "{"
 
 
 def test_apply_waits_for_world_acknowledgement(settings_coordinator, db_service):

@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-09
-**Commit:** 1a02751f
+**Last Updated:** 2026-12-10
+**Commit:** f1373c56
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-10)* **AI settings (KRT-161)**. Unified the portable preference
+  cache and world loading path. Added regression coverage for legacy migration,
+  world switching, save recovery, draft preservation, and retrieval reuse.
+  Updated writing Help for save recovery and the retrieved-context limit.
 
 - *(2026-12-07)* **Region perimeter coverage**. Added regression tests for
   closing edges, unequal map dimensions, and calibrated tooltip measurements.
@@ -96,6 +101,14 @@ All notable changes to this project will be documented in this file.
   share one undo step, and the graph retains node positions during authoring.
 
 ### Fixed
+
+- *(2026-12-10)* **Generation preferences (KRT-161)**. Restored each world's
+  generation controls and Entity and Event prompt drafts, including empty
+  drafts. Preserved unfinished input during refreshes and kept queued edits
+  available for retry or discard when saving failed.
+
+- *(2026-12-10)* **Retrieved context**. Cleared source references and errors
+  between searches so a generation preview reported the current retrieval.
 
 - *(2026-12-09)* **WikiLink mentions (KRT-195)**. Reconcile only links recognized
   by the Markdown renderer and use the same Entity alias matching for world

@@ -5,9 +5,12 @@ from MainWindow to reduce its size and improve maintainability.
 """
 
 import datetime
-from typing import TYPE_CHECKING, Any, cast
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Slot
+from PySide6.QtWidgets import QMessageBox
 
 from src.app.constants import (
     AI_SEARCH_THREAD_SHUTDOWN_MS,
@@ -15,10 +18,11 @@ from src.app.constants import (
     WINDOW_SETTINGS_KEY,
 )
 from src.app.qt_invocation import invoke_queued
-from src.core.ai_generation import AIGenerationPreferences, TaskTemplate
+from src.core.ai_generation import AIGenerationPreferences
 from src.core.authoring_scope import AuthoringScope
+from src.core.command import CommandResult
 from src.core.logging_config import get_logger
-from src.services.prompt_builder import DEFAULT_SYSTEM_PROMPT
+from src.services.local_settings import write_ai_preferences
 from src.services.semantic_search_worker import SemanticSearchWorker
 from src.services.task_template_catalog import TaskTemplateCatalog
 
@@ -26,6 +30,13 @@ if TYPE_CHECKING:
     from src.app.main_window import MainWindow
 
 logger = get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class _PreferenceWrite:
+    command_id: str
+    edits: dict[str, Any]
+    values: dict[str, Any]
 
 
 class AISearchManager(QObject):
@@ -51,8 +62,20 @@ class AISearchManager(QObject):
 
         self.window = main_window
         self._task_template_catalog = TaskTemplateCatalog()
-        self._custom_task_templates: tuple[TaskTemplate, ...] = ()
-        self._task_templates = self._task_template_catalog.built_in_templates()
+        self._saved_ai: dict[str, Any] | None = None
+        self._ai_edits: dict[str, Any] = {}
+        self._ai_write: _PreferenceWrite | None = None
+        self._rendered_ai: AIGenerationPreferences | None = None
+        self._ai_loading = False
+        self._ai_writable = False
+        self._ai_waiting_for_snapshot = False
+        self._ai_retried = False
+        self._ai_recovery_pending = False
+        self._close_after_ai_save: Callable[[], object] | None = None
+        self.submit_ai_preferences: (
+            Callable[[dict[str, Any], dict[str, Any]], str | None] | None
+        ) = None
+        self.refresh_ai_preferences: Callable[[], None] | None = None
         self._search_thread: QThread | None = None
         self._search_worker: SemanticSearchWorker | None = None
         self._scope = AuthoringScope()
@@ -67,10 +90,6 @@ class AISearchManager(QObject):
             worker.index_job_state.connect(
                 self.on_index_job_state, Qt.ConnectionType.QueuedConnection
             )
-            worker.ai_generation_preferences_loaded.connect(
-                self.on_ai_preferences_loaded,
-                Qt.ConnectionType.QueuedConnection,
-            )
         self._preference_save_timer = QTimer(self)
         self._preference_save_timer.setSingleShot(True)
         self._preference_save_timer.setInterval(500)
@@ -81,7 +100,7 @@ class AISearchManager(QObject):
             editor = getattr(self.window, editor_name, None)
             generator = getattr(editor, "llm_generator", None)
             if generator is not None:
-                generator.preferences_changed.connect(self._preference_save_timer.start)
+                generator.preferences_changed.connect(self.on_ai_preferences_edited)
 
     def _settings_form(self) -> Any:
         """Return the embedded status view without using it as preference storage."""
@@ -109,136 +128,192 @@ class AISearchManager(QObject):
         if hasattr(self.window, "entity_editor") and hasattr(
             self.window.entity_editor, "llm_generator"
         ):
-            self.window.entity_editor.llm_generator.set_task_templates(
-                self._task_templates
-            )
             self.window.entity_editor.llm_generator.refresh_settings()
         if hasattr(self.window, "event_editor") and hasattr(
             self.window.event_editor, "llm_generator"
         ):
-            self.window.event_editor.llm_generator.set_task_templates(
-                self._task_templates
-            )
             self.window.event_editor.llm_generator.refresh_settings()
 
-    @Slot(object)
-    def on_ai_preferences_loaded(self, raw_preferences: object) -> None:
-        """Apply world preferences, or seed a new world from legacy settings."""
-        if isinstance(raw_preferences, dict):
-            loaded = AIGenerationPreferences.from_dict(raw_preferences)
-            preferences = self._task_template_catalog.migrate_preferences(loaded)
-            self._custom_task_templates = preferences.custom_task_templates
-            self._task_templates = self._task_template_catalog.merge(
-                self._custom_task_templates
-            )
-            self._cache_world_preferences(preferences)
-            if preferences != loaded:
-                self.window.worker_manager.save_ai_preferences_requested.emit(
-                    preferences.to_dict()
-                )
-        else:
-            self._save_current_world_preferences()
-        for editor_name in ("entity_editor", "event_editor"):
-            editor = getattr(self.window, editor_name, None)
-            generator = getattr(editor, "llm_generator", None)
-            if generator is not None:
-                generator.set_task_templates(self._task_templates)
-                generator.refresh_settings()
+    @Slot()
+    def reset_world_preferences(self) -> None:
+        """Drop queued values when the settings context changes worlds."""
+        self._preference_save_timer.stop()
+        self._saved_ai = None
+        self._ai_edits.clear()
+        self._ai_write = None
+        self._rendered_ai = None
+        self._ai_loading = True
+        self._ai_writable = False
+        self._ai_waiting_for_snapshot = False
+        self._ai_retried = False
+        self._close_after_ai_save = None
+        self._cache_saved_preferences()
+        self._render_world_preferences(reset=True)
 
-    @Slot(object)
-    def _on_task_templates_changed(self, templates: object) -> None:
-        """Validate and publish a serializable world-template snapshot."""
-        if not isinstance(templates, (list, tuple)):
-            return
-        custom = tuple(
-            (template for template in templates if isinstance(template, TaskTemplate))
-        )
-        merged = self._task_template_catalog.merge(custom)
-        for template in custom:
-            self._task_template_catalog.validate_world_template(template, merged)
-        self._custom_task_templates = custom
-        self._task_templates = merged
-        for editor_name in ("entity_editor", "event_editor"):
-            editor = getattr(self.window, editor_name, None)
-            generator = getattr(editor, "llm_generator", None)
-            if generator is not None:
-                generator.set_task_templates(self._task_templates)
-        self._save_current_world_preferences()
-
-    @staticmethod
-    def _cache_world_preferences(
-        preferences: AIGenerationPreferences,
+    @Slot(dict, bool)
+    def on_ai_preferences_loaded(
+        self, snapshot: dict[str, Any], writable: bool
     ) -> None:
-        """Cache active-world preferences for existing UI consumers."""
+        """Apply the identity-checked world snapshot overlaid with local edits."""
+        self._saved_ai = snapshot.copy()
+        self._ai_loading = False
+        self._ai_writable = writable
+        self._cache_saved_preferences()
+        self._render_world_preferences()
+        if self._ai_waiting_for_snapshot and writable:
+            self._save_current_world_preferences()
+        self._continue_close_after_ai_save()
+
+    @Slot()
+    def on_ai_preferences_unavailable(self) -> None:
+        """Stop waiting for preferences when loading has failed."""
+        self._ai_loading = False
+        self._ai_writable = False
+        self._ai_waiting_for_snapshot = False
+        if self._ai_edits:
+            self._schedule_ai_recovery()
+        else:
+            self._continue_close_after_ai_save()
+
+    @Slot(dict)
+    def on_ai_preferences_edited(self, changes: dict[str, Any]) -> None:
+        """Debounce only fields edited in the generation panel."""
+        self._ai_edits.update(changes)
+        self._rendered_ai = None
+        self._ai_retried = False
+        self._preference_save_timer.start()
+
+    def _cache_saved_preferences(self) -> None:
         settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-        values = {
-            "ai_gen_system_prompt": preferences.persona,
-            "ai_gen_max_tokens": preferences.max_tokens,
-            "ai_gen_temperature": preferences.temperature_percent,
-            "ai_gen_rag_enabled": preferences.rag_enabled,
-            "ai_gen_rag_limit": preferences.rag_limit,
-            "ai_gen_spatial_enabled": preferences.spatial_enabled,
-            "ai_gen_filter_reasoning": preferences.filter_reasoning,
-            "ai_gen_audit_log": preferences.audit_enabled,
-            "ai_gen_entity_template_id": preferences.selected_entity_template_id,
-            "ai_gen_event_template_id": preferences.selected_event_template_id,
-            "ai_gen_entity_prompt": preferences.entity_prompt_draft,
-            "ai_gen_event_prompt": preferences.event_prompt_draft,
-        }
-        for key, value in values.items():
-            settings.setValue(key, value)
+        saved = self._saved_ai or AIGenerationPreferences().to_dict()
+        write_ai_preferences(
+            settings, AIGenerationPreferences.from_dict(saved).to_dict()
+        )
+
+    def _render_world_preferences(self, *, reset: bool = False) -> None:
+        values = (self._saved_ai or AIGenerationPreferences().to_dict()).copy()
+        if self._ai_write is not None:
+            values.update(self._ai_write.edits)
+        values.update(self._ai_edits)
+        preferences = AIGenerationPreferences.from_dict(values)
+        if preferences == self._rendered_ai:
+            return
+        self._rendered_ai = preferences
+        templates = self._task_template_catalog.merge(preferences.custom_task_templates)
+        for editor_name in ("entity_editor", "event_editor"):
+            editor = getattr(self.window, editor_name, None)
+            generator = getattr(editor, "llm_generator", None)
+            if generator is not None:
+                generator.apply_world_preferences(preferences, templates, reset=reset)
 
     @Slot()
     def _save_current_world_preferences(self) -> None:
-        """Persist current creative settings via the queued DB worker path."""
-        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-        preferences = AIGenerationPreferences(
-            budget_mode=str(settings.value("ai_gen_budget_mode", "manual")),
-            operation=str(settings.value("ai_gen_operation", "custom")),
-            include_undated=bool(
-                settings.value("ai_gen_include_undated", False, type=bool)
-            ),
-            persona=str(settings.value("ai_gen_system_prompt", DEFAULT_SYSTEM_PROMPT)),
-            max_tokens=cast(int, settings.value("ai_gen_max_tokens", 512, type=int)),
-            temperature_percent=cast(
-                int, settings.value("ai_gen_temperature", 70, type=int)
-            ),
-            rag_enabled=cast(
-                bool, settings.value("ai_gen_rag_enabled", True, type=bool)
-            ),
-            rag_limit=cast(int, settings.value("ai_gen_rag_limit", 3, type=int)),
-            spatial_enabled=cast(
-                bool, settings.value("ai_gen_spatial_enabled", False, type=bool)
-            ),
-            filter_reasoning=cast(
-                bool, settings.value("ai_gen_filter_reasoning", True, type=bool)
-            ),
-            audit_enabled=cast(
-                bool, settings.value("ai_gen_audit_log", False, type=bool)
-            ),
-            selected_entity_template_id=str(
-                settings.value("ai_gen_entity_template_id", "") or ""
-            ),
-            selected_event_template_id=str(
-                settings.value("ai_gen_event_template_id", "") or ""
-            ),
-            entity_prompt_draft=str(settings.value("ai_gen_entity_prompt", "") or ""),
-            event_prompt_draft=str(settings.value("ai_gen_event_prompt", "") or ""),
-            custom_task_templates=self._custom_task_templates,
-        )
-        from src.app.coordinators.settings_coordinator import SettingsCoordinator
+        """Dispatch a database-bound patch once the active snapshot is available."""
+        if not self._ai_edits or self._ai_write is not None:
+            return
+        if not self._ai_writable or self._saved_ai is None:
+            self._ai_waiting_for_snapshot = self._ai_loading
+            return
+        if self.submit_ai_preferences is None:
+            return
+        self._ai_waiting_for_snapshot = False
+        changes = {
+            field: value
+            for field, value in self._ai_edits.items()
+            if self._saved_ai.get(field) != value
+        }
+        if not changes:
+            self._ai_edits.clear()
+            self._render_world_preferences()
+            return
+        values = self._saved_ai | changes
+        command_id = self.submit_ai_preferences(values, self._saved_ai)
+        if command_id is None:
+            self._ai_waiting_for_snapshot = True
+            return
+        self._ai_write = _PreferenceWrite(command_id, changes, values)
+        self._ai_edits.clear()
 
-        coordinator = getattr(
-            getattr(self.window, "app_coordinator", None), "settings", None
+    @Slot(object)
+    def on_ai_preference_command_finished(self, result: CommandResult) -> None:
+        """Acknowledge this write while retaining edits made after dispatch."""
+        write = self._ai_write
+        if write is None or result.data.get("command_id") != write.command_id:
+            return
+        self._ai_write = None
+        if not result.success:
+            self._ai_edits = write.edits | self._ai_edits
+            self._preference_save_timer.stop()
+            if self._ai_retried:
+                self._schedule_ai_recovery()
+            else:
+                self._ai_retried = True
+                self._ai_waiting_for_snapshot = True
+            return
+        self._ai_retried = False
+        self._saved_ai = write.values
+        self._cache_saved_preferences()
+        self._render_world_preferences()
+        if self._close_after_ai_save is not None:
+            self._continue_close_after_ai_save()
+        elif self._ai_edits and not self._preference_save_timer.isActive():
+            self._preference_save_timer.start()
+
+    def _continue_close_after_ai_save(self) -> None:
+        callback = self._close_after_ai_save
+        if callback is not None and self.flush_world_preferences(callback):
+            self._close_after_ai_save = None
+            QTimer.singleShot(0, callback)
+
+    def flush_world_preferences(self, continuation: Callable[[], object]) -> bool:
+        """Finish pending edits before the window suspends database commands."""
+        self._preference_save_timer.stop()
+        if not self._ai_waiting_for_snapshot and not self._ai_recovery_pending:
+            self._save_current_world_preferences()
+        if self._ai_write is None and not self._ai_edits:
+            return True
+        self._close_after_ai_save = continuation
+        if self._ai_edits and not self._ai_loading and not self._ai_writable:
+            self._schedule_ai_recovery()
+        return False
+
+    def _schedule_ai_recovery(self) -> None:
+        """Offer a recovery decision outside the worker acknowledgement callback."""
+        if not self._ai_recovery_pending:
+            self._ai_recovery_pending = True
+            QTimer.singleShot(0, self._resolve_ai_save_failure)
+
+    def _resolve_ai_save_failure(self) -> None:
+        if not self._ai_edits or self._ai_write is not None:
+            self._ai_recovery_pending = False
+            return
+        retry = QMessageBox.StandardButton.Retry
+        discard = QMessageBox.StandardButton.Discard
+        cancel = QMessageBox.StandardButton.Cancel
+        buttons = discard | cancel
+        if self.refresh_ai_preferences is not None:
+            buttons |= retry
+        choice = QMessageBox.warning(
+            self.window,
+            "AI preferences could not be saved",
+            "Retry saving the AI preferences, discard your changes, or keep editing.",
+            buttons,
+            cancel,
         )
-        if isinstance(coordinator, SettingsCoordinator) and coordinator.world_data.get(
-            "writable"
-        ):
-            coordinator.set_contextual("world.ai", preferences.to_dict())
+        self._ai_recovery_pending = False
+        if choice == retry and self.refresh_ai_preferences is not None:
+            self._ai_retried = False
+            self._ai_loading = True
+            self._ai_waiting_for_snapshot = True
+            self.refresh_ai_preferences()
+        elif choice == discard:
+            self._ai_edits.clear()
+            self._ai_waiting_for_snapshot = False
+            self._rendered_ai = None
+            self._render_world_preferences()
+            self._continue_close_after_ai_save()
         else:
-            self.window.worker_manager.save_ai_preferences_requested.emit(
-                preferences.to_dict()
-            )
+            self._close_after_ai_save = None
 
     @Slot(str)
     def on_ai_settings_rebuild_requested(self, object_type: str) -> None:

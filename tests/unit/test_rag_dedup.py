@@ -105,6 +105,48 @@ def test_exact_object_exclusion_keeps_same_named_other_object():
     assert context == "Harbor (Unknown)"
 
 
+@pytest.mark.parametrize("next_request", ["no_hits", "excluded", "search", "no_db"])
+def test_reused_rag_drops_previous_context_sources(mock_search_service, next_request):
+    service = RAGService(":memory:")
+    with patch(
+        "src.services.rag_service.create_search_service",
+        return_value=mock_search_service,
+    ):
+        assert "Green Box 224" in service.get_context("Green Box 224")
+        assert service.source_references == (("entity", "uuid-1"),)
+        if next_request == "search":
+            assert service.search("Green Box 224")
+        elif next_request == "excluded":
+            assert (
+                service.get_context("Green Box 224", exclude_names=["Green Box 224"])
+                == ""
+            )
+        else:
+            if next_request == "no_db":
+                service.db_path = ""
+            mock_search_service.search_by_name.return_value = []
+            assert service.get_context("Another task") == ""
+
+    assert service.source_references == ()
+    assert service.last_error is None
+
+
+def test_reused_rag_clears_previous_search_error(mock_search_service):
+    service = RAGService(":memory:")
+    mock_search_service.query.side_effect = [RuntimeError("test failure"), []]
+    with patch(
+        "src.services.rag_service.create_search_service",
+        return_value=mock_search_service,
+    ):
+        assert service.get_context("First request") == ""
+        assert service.last_error == "RETRIEVAL_UNAVAILABLE"
+        assert service.source_references == ()
+        assert "Green Box 224" in service.get_context("Second request")
+
+    assert service.last_error is None
+    assert service.source_references == (("entity", "uuid-1"),)
+
+
 @pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])
 def test_retrieval_query_content_stays_out_of_ordinary_logs(level, caplog):
     secret = "KRT67_SYNTHETIC_PRIVATE_QUERY_7d92"

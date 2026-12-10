@@ -5,6 +5,7 @@ from PySide6.QtCore import QSettings
 
 from src.app.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.core.ai_generation import (
+    AIGenerationPreferences,
     GenerationApplyMode,
     GenerationRequest,
     GenerationReviewResult,
@@ -541,10 +542,78 @@ def test_initial_selection_is_custom(qtbot, clean_settings):
     assert widget.template_combo.currentIndex() == 0
 
 
+def test_generation_panels_save_only_edited_fields(qtbot, clean_settings):
+    """Editing a stale panel's draft must preserve shared settings edited elsewhere."""
+    entity_context = MagicMock()
+    entity_context.get_generation_context.return_value = {"object_type": "entity"}
+    event_context = MagicMock()
+    event_context.get_generation_context.return_value = {"object_type": "event"}
+    entity = LLMGenerationWidget(context_provider=entity_context)
+    event = LLMGenerationWidget(context_provider=event_context)
+    qtbot.addWidget(entity)
+    qtbot.addWidget(event)
+    entity_changes = []
+    event_changes = []
+    entity.preferences_changed.connect(entity_changes.append)
+    event.preferences_changed.connect(event_changes.append)
+
+    entity.operation_combo.setCurrentIndex(entity.operation_combo.findData("condense"))
+    event.custom_prompt_edit.setPlainText("New event draft")
+    assert entity_changes == [{"operation": "condense"}]
+    assert event_changes == [{"event_prompt_draft": "New event draft"}]
+    cache = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+    assert not cache.contains("ai_gen_operation")
+
+    epoch = entity._preview_epoch
+    entity.apply_world_preferences(
+        AIGenerationPreferences(
+            operation="condense", event_prompt_draft="New event draft"
+        ),
+        (),
+    )
+    assert entity._preview_epoch == epoch
+
+    event.apply_world_preferences(AIGenerationPreferences(operation="condense"), ())
+    assert event.custom_prompt_edit.toPlainText() == ""
+    assert event_changes == [{"event_prompt_draft": "New event draft"}]
+
+
+def test_same_world_refresh_preserves_rag_input_and_unapplied_template(
+    qtbot, clean_settings
+):
+    context = MagicMock()
+    context.get_generation_context.return_value = {"object_type": "entity"}
+    panel = LLMGenerationWidget(context_provider=context)
+    qtbot.addWidget(panel)
+    template = _task_template()
+    panel.apply_world_preferences(AIGenerationPreferences(), (template,), reset=True)
+    panel.template_combo.setCurrentIndex(1)
+    panel.rag_limit_input.setText("8")
+    panel.rag_limit_input.setModified(True)
+    panel.rag_limit_input.setCursorPosition(0)
+    edits = []
+    panel.preferences_changed.connect(edits.append)
+    panel.temperature_spin.setValue(60)
+
+    snapshot = AIGenerationPreferences(temperature_percent=60)
+    panel.apply_world_preferences(snapshot, (template,))
+    assert edits == [{"temperature_percent": 60}]
+    assert panel.rag_limit_input.text() == "8"
+    assert panel.rag_limit_input.cursorPosition() == 0
+    assert panel.template_combo.currentData() == template.template_id
+    assert panel.use_template_btn.isEnabled()
+    panel.rag_limit_input.editingFinished.emit()
+    assert edits[-1] == {"rag_limit": 8}
+
+    panel.apply_world_preferences(AIGenerationPreferences(), (template,), reset=True)
+    assert panel.rag_limit_input.text() == "3"
+    assert panel.template_combo.currentData() is None
+
+
 def test_recommends_create_or_update_without_crossing_object_drafts(
     qtbot, clean_settings
 ):
-    """Entity and event selectors use independent per-world preference keys."""
+    """Entity and event selectors emit independent task and draft fields."""
     create = TaskTemplate(
         template_id="create_complete_description",
         name="Create — Complete Description",
@@ -587,14 +656,17 @@ def test_recommends_create_or_update_without_crossing_object_drafts(
     )
     qtbot.addWidget(entity)
     qtbot.addWidget(event)
+    entity_edits = []
+    event_edits = []
+    entity.preferences_changed.connect(entity_edits.append)
+    event.preferences_changed.connect(event_edits.append)
     # Catalog order must not make the first generic update task the recommendation.
     entity.set_task_templates((condense, create, revise))
     event.set_task_templates((condense, create, revise))
 
-    settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
     assert entity.template_combo.currentData() == "create_complete_description"
     assert event.template_combo.currentData() == "revise_clarity_flow"
-    assert settings.value("ai_gen_entity_template_id") == (
+    assert entity_edits[-1]["selected_entity_template_id"] == (
         "create_complete_description"
     )
-    assert settings.value("ai_gen_event_template_id") == "revise_clarity_flow"
+    assert event_edits[-1]["selected_event_template_id"] == "revise_clarity_flow"

@@ -26,6 +26,8 @@ class SettingsCoordinator(QObject):
     snapshot_requested = Signal(dict)
     preferences_changed = Signal(dict)
     world_changed = Signal(dict)
+    ai_preferences_loaded = Signal(dict, bool)
+    ai_preferences_unavailable = Signal()
     relation_vocabulary_changed = Signal(dict)
     operation_requested = Signal(str)
     connection_requested = Signal(dict)
@@ -39,7 +41,7 @@ class SettingsCoordinator(QObject):
     def __init__(
         self,
         context: Callable[[], dict[str, Any]],
-        execute: Callable[[Any], None],
+        execute: Callable[[Any], bool | None],
         parent: QWidget,
         local: LocalSettingsAdapter | None = None,
     ) -> None:
@@ -62,6 +64,7 @@ class SettingsCoordinator(QObject):
         self.world_data: dict[str, Any] = {}
         self._token = ""
         self._database = ""
+        self._ai_writable = False
         self._pending: tuple[str, dict[str, Any], bool] | None = None
         self._reset_workspace = False
         self._after_apply: Callable[[], None] | None = None
@@ -113,6 +116,7 @@ class SettingsCoordinator(QObject):
         if database != self._database:
             self.relation_vocabulary_changed.emit({})
             self._database = database
+            self._ai_writable = False
             self._token = str(uuid.uuid4())
             self.world_context_changed.emit()
             if self.view:
@@ -120,6 +124,7 @@ class SettingsCoordinator(QObject):
             if database:
                 self._set_world_enabled(False, "Loading this world's settings…")
         if not database:
+            self.ai_preferences_unavailable.emit()
             self.relation_vocabulary_changed.emit({})
             self._set_world_enabled(False, "No world is loaded.")
             return
@@ -145,6 +150,12 @@ class SettingsCoordinator(QObject):
             or self._context().get("database") != self._database
         ):
             return
+        ai = payload.get("ai_preferences", payload.get("values", {}).get("world.ai"))
+        self._ai_writable = isinstance(ai, dict) and bool(payload.get("writable"))
+        if isinstance(ai, dict):
+            self.ai_preferences_loaded.emit(deepcopy(ai), self._ai_writable)
+        else:
+            self.ai_preferences_unavailable.emit()
         if payload.get("error"):
             self.world_data["writable"] = False
             self._set_world_enabled(False, payload["error"])
@@ -280,6 +291,23 @@ class SettingsCoordinator(QObject):
                 self.preferences_changed.emit(saved)
             if errors and self.view:
                 self.view.message.setText("\n".join(errors))
+
+    def submit_ai_preferences(
+        self, values: dict[str, Any], expected: dict[str, Any]
+    ) -> str | None:
+        """Queue generation panel edits against their originating snapshot."""
+        if (
+            not self._ai_writable
+            or self._pending is not None
+            or self._context().get("database") != self._database
+        ):
+            return None
+        command = ApplyWorldSettingsCommand(
+            {"world.ai": values}, {"world.ai": expected}, self._database
+        )
+        if self._execute(command) is not True:
+            return None
+        return command.command_id
 
     def has_pending_changes(self) -> bool:
         """Include drafts before the periodic UI synchronization runs."""

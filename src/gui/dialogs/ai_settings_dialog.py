@@ -6,6 +6,7 @@ exclusion.
 
 import logging
 import uuid
+from dataclasses import replace
 from typing import Optional, cast
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
@@ -57,6 +58,7 @@ from src.services.lmstudio_config import (
     discover_lmstudio_models,
     normalize_lmstudio_base_url,
 )
+from src.services.local_settings import read_ai_preferences
 from src.services.task_template_catalog import (
     TaskTemplateCatalog,
     TaskTemplateValidationError,
@@ -103,6 +105,7 @@ class AISettingsDialog(QDialog):
     rebuild_index_requested = Signal(str)  # object_type ('entity', 'event', 'all')
     index_status_requested = Signal()  # Request to refresh index status
     settings_saved = Signal()  # Emitted after settings are persisted to QSettings
+    portable_preferences_edited = Signal(dict)
     task_templates_changed = Signal(object)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -121,6 +124,7 @@ class AISettingsDialog(QDialog):
         # )  # Removed to prevent RuntimeError on re-open
 
         self._initializing = True
+        self._displayed_creative_values: dict[str, str | int | bool] = {}
         self._discovery_worker: LMStudioDiscoveryWorker | None = None
         self._task_templates: tuple[TaskTemplate, ...] = ()
         self._editing_template_id: str | None = None
@@ -476,7 +480,7 @@ class AISettingsDialog(QDialog):
         self.max_tokens_input.setRange(100, 100000)
         self.max_tokens_input.setValue(512)
         self.max_tokens_input.setToolTip("Maximum tokens to generate per request")
-        self.max_tokens_input.valueChanged.connect(self.save_settings)
+        self.max_tokens_input.valueChanged.connect(self._emit_creative_edits)
         params_layout.addRow("Max Tokens:", self.max_tokens_input)
 
         self.temperature_input = declare_inspection(
@@ -487,7 +491,7 @@ class AISettingsDialog(QDialog):
         self.temperature_input.setValue(70)
         self.temperature_input.setSuffix("%")
         self.temperature_input.setToolTip("Temperature (0-200%, where 100% = 1.0)")
-        self.temperature_input.valueChanged.connect(self.save_settings)
+        self.temperature_input.valueChanged.connect(self._emit_creative_edits)
         params_layout.addRow("Temperature:", self.temperature_input)
 
         self.enable_audit_log = declare_inspection(
@@ -498,7 +502,7 @@ class AISettingsDialog(QDialog):
             "Store structured prompts, raw responses, review decisions, feedback, "
             "and edits in the active world folder"
         )
-        self.enable_audit_log.toggled.connect(self.save_settings)
+        self.enable_audit_log.toggled.connect(self._emit_creative_edits)
         params_layout.addRow("Audit Log:", self.enable_audit_log)
 
         main_layout.addWidget(params_group)
@@ -756,7 +760,7 @@ class AISettingsDialog(QDialog):
             ["{type}", "{name}", "{description}", "{lore_date}"]
         )
         system_layout.addWidget(self.system_prompt_edit)
-        self.system_prompt_edit.textChanged.connect(self.save_settings)
+        self.system_prompt_edit.textChanged.connect(self._emit_creative_edits)
         main_layout.addWidget(system_group)
 
         # Summary Prompt
@@ -835,7 +839,7 @@ class AISettingsDialog(QDialog):
         self.filter_reasoning_cb.setToolTip(
             "Remove <think>, <thinking>, <reasoning> and similar tags from output."
         )
-        self.filter_reasoning_cb.toggled.connect(self.save_settings)
+        self.filter_reasoning_cb.toggled.connect(self._emit_creative_edits)
         filters_layout.addWidget(self.filter_reasoning_cb)
         main_layout.addWidget(filters_group)  # BUG FIX: was missing!
 
@@ -1390,18 +1394,32 @@ class AISettingsDialog(QDialog):
                 settings.remove(f"ai_gen_{provider}_location")
                 settings.remove(f"ai_gen_{provider}_credentials_path")
 
-            # Clear generation options
-            settings.remove("ai_gen_audit_log")
-            settings.remove("ai_gen_max_tokens")
-            settings.remove("ai_gen_temperature")
             for provider in ("lmstudio", "openai", "anthropic"):
                 set_api_key(provider, "")
 
             # Reload settings to update UI
             self.load_settings()
+            preferences = read_ai_preferences(settings)
+            defaults = AIGenerationPreferences()
+            self._show_creative_controls(
+                replace(
+                    preferences,
+                    audit_enabled=defaults.audit_enabled,
+                    max_tokens=defaults.max_tokens,
+                    temperature_percent=defaults.temperature_percent,
+                )
+            )
+            self.portable_preferences_edited.emit(
+                {
+                    field: self._displayed_creative_values[field]
+                    for field in ("audit_enabled", "max_tokens", "temperature_percent")
+                }
+            )
 
             QMessageBox.information(
-                self, "Settings Cleared", "All generation settings have been cleared."
+                self,
+                "Settings Cleared",
+                "Generation provider settings have been cleared.",
             )
 
     @Slot()
@@ -1596,14 +1614,7 @@ class AISettingsDialog(QDialog):
             "ai_gen_anthropic_model", self.anthropic_model_input.text().strip()
         )
 
-        # Generation options
-        settings.setValue("ai_gen_audit_log", self.enable_audit_log.isChecked())
-        settings.setValue("ai_gen_max_tokens", self.max_tokens_input.value())
-        settings.setValue("ai_gen_temperature", self.temperature_input.value())
-        settings.setValue("ai_gen_system_prompt", self.system_prompt_edit.toPlainText())
-        settings.setValue(
-            "ai_gen_filter_reasoning", self.filter_reasoning_cb.isChecked()
-        )
+        # Summary options
         settings.setValue(
             "ai_gen_summary_prompt", self.summary_prompt_edit.toPlainText()
         )
@@ -1758,32 +1769,19 @@ class AISettingsDialog(QDialog):
         )
 
         # Generation options
-        self.enable_audit_log.setChecked(
-            read_bool_setting(settings, "ai_gen_audit_log", False)
+        preferences = read_ai_preferences(
+            settings,
+            persona_default=(
+                "You are an expert fantasy world-builder assisting a user in creating a "
+                "rich and immersive setting. Your tone is descriptive, evocative, and "
+                "consistent with high-fantasy literature.\n\n"
+                "IMPORTANT: Time in this world is represented as floating-point numbers "
+                "where 1.0 = 1 day. The decimal portion represents time within the day "
+                "(e.g., 0.5 = noon). When referencing dates or durations, understand "
+                "that event dates and durations use this numeric format."
+            ),
         )
-        self.max_tokens_input.setValue(
-            read_int_setting(settings, "ai_gen_max_tokens", 512)
-        )
-        self.temperature_input.setValue(
-            read_int_setting(settings, "ai_gen_temperature", 70)
-        )
-        self.filter_reasoning_cb.setChecked(
-            read_bool_setting(settings, "ai_gen_filter_reasoning", True)
-        )
-
-        # System prompt with default fallback
-        default_prompt = (
-            "You are an expert fantasy world-builder assisting a user in creating a "
-            "rich and immersive setting. Your tone is descriptive, evocative, and "
-            "consistent with high-fantasy literature.\n\n"
-            "IMPORTANT: Time in this world is represented as floating-point numbers "
-            "where 1.0 = 1 day. The decimal portion represents time within the day "
-            "(e.g., 0.5 = noon). When referencing dates or durations, understand "
-            "that event dates and durations use this numeric format."
-        )
-        self.system_prompt_edit.setPlainText(
-            read_str_setting(settings, "ai_gen_system_prompt", default_prompt)
-        )
+        self._show_creative_controls(preferences)
 
         stored_summary_prompt = read_str_setting(
             settings, "ai_gen_summary_prompt", DEFAULT_SUMMARY_PROMPT
@@ -1799,46 +1797,31 @@ class AISettingsDialog(QDialog):
             read_int_setting(settings, "ai_gen_summary_temperature", 0)
         )
 
-    def export_world_preferences(self) -> AIGenerationPreferences:
-        """Build the portable creative settings for the current world."""
-        from PySide6.QtCore import QSettings
+    def _creative_control_values(self) -> dict[str, str | int | bool]:
+        return {
+            "persona": self.system_prompt_edit.toPlainText(),
+            "max_tokens": self.max_tokens_input.value(),
+            "temperature_percent": self.temperature_input.value(),
+            "filter_reasoning": self.filter_reasoning_cb.isChecked(),
+            "audit_enabled": self.enable_audit_log.isChecked(),
+        }
 
-        from src.gui.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
+    @Slot()
+    def _emit_creative_edits(self) -> None:
+        if self._initializing:
+            return
+        values = self._creative_control_values()
+        changed = {
+            field: value
+            for field, value in values.items()
+            if self._displayed_creative_values.get(field) != value
+        }
+        self._displayed_creative_values = values
+        if changed:
+            self.portable_preferences_edited.emit(changed)
 
-        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-        return AIGenerationPreferences(
-            budget_mode=str(settings.value("ai_gen_budget_mode", "manual")),
-            operation=str(settings.value("ai_gen_operation", "custom")),
-            include_undated=bool(
-                settings.value("ai_gen_include_undated", False, type=bool)
-            ),
-            persona=self.system_prompt_edit.toPlainText(),
-            max_tokens=self.max_tokens_input.value(),
-            temperature_percent=self.temperature_input.value(),
-            rag_enabled=read_bool_setting(settings, "ai_gen_rag_enabled", True),
-            rag_limit=read_int_setting(settings, "ai_gen_rag_limit", 3),
-            spatial_enabled=read_bool_setting(
-                settings, "ai_gen_spatial_enabled", False
-            ),
-            filter_reasoning=self.filter_reasoning_cb.isChecked(),
-            audit_enabled=self.enable_audit_log.isChecked(),
-            selected_entity_template_id=str(
-                settings.value("ai_gen_entity_template_id", "") or ""
-            ),
-            selected_event_template_id=str(
-                settings.value("ai_gen_event_template_id", "") or ""
-            ),
-            entity_prompt_draft=str(settings.value("ai_gen_entity_prompt", "") or ""),
-            event_prompt_draft=str(settings.value("ai_gen_event_prompt", "") or ""),
-            custom_task_templates=self.get_custom_task_templates(),
-        )
-
-    def apply_world_preferences(self, preferences: AIGenerationPreferences) -> None:
-        """Apply portable world settings to the dialog and compatibility cache."""
-        from PySide6.QtCore import QSettings
-
-        from src.gui.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
-
+    def _show_creative_controls(self, preferences: AIGenerationPreferences) -> None:
+        initializing = self._initializing
         self._initializing = True
         try:
             self.system_prompt_edit.setPlainText(preferences.persona)
@@ -1846,29 +1829,32 @@ class AISettingsDialog(QDialog):
             self.temperature_input.setValue(preferences.temperature_percent)
             self.filter_reasoning_cb.setChecked(preferences.filter_reasoning)
             self.enable_audit_log.setChecked(preferences.audit_enabled)
+            self._displayed_creative_values = self._creative_control_values()
+        finally:
+            self._initializing = initializing
 
-            settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-            settings.setValue("ai_gen_system_prompt", preferences.persona)
-            settings.setValue("ai_gen_max_tokens", preferences.max_tokens)
-            settings.setValue("ai_gen_budget_mode", preferences.budget_mode)
-            settings.setValue("ai_gen_operation", preferences.operation)
-            settings.setValue("ai_gen_include_undated", preferences.include_undated)
-            settings.setValue("ai_gen_temperature", preferences.temperature_percent)
-            settings.setValue("ai_gen_rag_enabled", preferences.rag_enabled)
-            settings.setValue("ai_gen_rag_limit", preferences.rag_limit)
-            settings.setValue("ai_gen_spatial_enabled", preferences.spatial_enabled)
-            settings.setValue("ai_gen_filter_reasoning", preferences.filter_reasoning)
-            settings.setValue("ai_gen_audit_log", preferences.audit_enabled)
-            settings.setValue(
-                "ai_gen_entity_template_id",
-                preferences.selected_entity_template_id,
-            )
-            settings.setValue(
-                "ai_gen_event_template_id",
-                preferences.selected_event_template_id,
-            )
-            settings.setValue("ai_gen_entity_prompt", preferences.entity_prompt_draft)
-            settings.setValue("ai_gen_event_prompt", preferences.event_prompt_draft)
+    def export_world_preferences(self) -> AIGenerationPreferences:
+        """Build the portable creative settings for the current world."""
+        from PySide6.QtCore import QSettings
+
+        from src.gui.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
+
+        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+        return replace(
+            read_ai_preferences(settings),
+            persona=self.system_prompt_edit.toPlainText(),
+            max_tokens=self.max_tokens_input.value(),
+            temperature_percent=self.temperature_input.value(),
+            filter_reasoning=self.filter_reasoning_cb.isChecked(),
+            audit_enabled=self.enable_audit_log.isChecked(),
+            custom_task_templates=self.get_custom_task_templates(),
+        )
+
+    def apply_world_preferences(self, preferences: AIGenerationPreferences) -> None:
+        """Display portable world settings without writing them back."""
+        self._initializing = True
+        try:
+            self._show_creative_controls(preferences)
             built_ins = tuple(
                 template
                 for template in self._task_templates

@@ -1115,6 +1115,10 @@ class MainWindow(QMainWindow):
                 )
                 return
 
+        if not self.ai_search_manager.flush_world_preferences(self.close):
+            event.ignore()
+            return
+
         # Check unsaved changes
         for editor in [self.event_editor, self.entity_editor]:
             if not self.check_unsaved_changes(editor):

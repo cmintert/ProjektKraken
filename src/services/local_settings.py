@@ -8,6 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import QSettings
 
+from src.core.ai_generation import AIGenerationPreferences
 from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.core.settings_registry import SETTINGS
 from src.core.timeline_visibility import (
@@ -17,6 +18,12 @@ from src.core.timeline_visibility import (
     dependency_visibility,
 )
 from src.services import secret_store
+from src.services.prompt_builder import DEFAULT_SYSTEM_PROMPT
+from src.services.settings_values import (
+    read_bool_setting,
+    read_int_setting,
+    read_str_setting,
+)
 
 SEED_KEY = "settings_center/legacy_policy_seed_v1"
 WORKSPACE_KEYS = (
@@ -36,6 +43,60 @@ LEGACY_SECRETS = {
     "languagetool.username": "SpellCheck/username",
     "languagetool.api_key": "SpellCheck/api_key",
 }
+
+
+_AI_PREFERENCE_KEYS = {
+    "persona": "system_prompt",
+    "max_tokens": "max_tokens",
+    "budget_mode": "budget_mode",
+    "operation": "operation",
+    "include_undated": "include_undated",
+    "temperature_percent": "temperature",
+    "rag_enabled": "rag_enabled",
+    "rag_limit": "rag_limit",
+    "spatial_enabled": "spatial_enabled",
+    "filter_reasoning": "filter_reasoning",
+    "audit_enabled": "audit_log",
+    "selected_entity_template_id": "entity_template_id",
+    "selected_event_template_id": "event_template_id",
+    "entity_prompt_draft": "entity_prompt",
+    "event_prompt_draft": "event_prompt",
+}
+
+
+def read_ai_preferences(
+    settings: QSettings, *, persona_default: str = ""
+) -> AIGenerationPreferences:
+    """Read the portable scalar values in the local generation cache."""
+    defaults = AIGenerationPreferences(persona=persona_default).to_dict()
+    values: dict[str, str | int | bool] = {}
+    for field, suffix in _AI_PREFERENCE_KEYS.items():
+        key = f"ai_gen_{suffix}"
+        default = defaults[field]
+        if isinstance(default, bool):
+            values[field] = read_bool_setting(settings, key, default)
+        elif isinstance(default, int):
+            values[field] = read_int_setting(settings, key, default)
+        else:
+            values[field] = read_str_setting(settings, key, default)
+
+    if values["budget_mode"] not in {"auto", "manual"} or not settings.contains(
+        "ai_gen_budget_mode"
+    ):
+        legacy_limit = (
+            read_int_setting(settings, "ai_gen_max_tokens", 0)
+            if settings.contains("ai_gen_max_tokens")
+            else 0
+        )
+        values["budget_mode"] = "manual" if legacy_limit > 0 else "auto"
+    return AIGenerationPreferences.from_dict(defaults | values)
+
+
+def write_ai_preferences(settings: QSettings, values: dict[str, Any]) -> None:
+    """Cache the supplied portable fields while preserving all other values."""
+    for field, suffix in _AI_PREFERENCE_KEYS.items():
+        if field in values:
+            settings.setValue(f"ai_gen_{suffix}", values[field])
 
 
 def read_dependency_visibility(settings: QSettings) -> DependencyVisibility:
@@ -79,32 +140,13 @@ class LocalSettingsAdapter:
 
     def legacy_ai_preferences(self) -> dict[str, Any]:
         """Capture portable legacy values before loading another world's cache."""
-        from src.core.ai_generation import AIGenerationPreferences
-        from src.services.prompt_builder import DEFAULT_SYSTEM_PROMPT
-
         seed_key = "settings_center/legacy_ai_seed_v1"
         stored = self.settings.value(seed_key, "")
         if stored:
             return dict(json.loads(str(stored)))
-        defaults = AIGenerationPreferences(persona=DEFAULT_SYSTEM_PROMPT).to_dict()
-        keys = {
-            "persona": "system_prompt",
-            "max_tokens": "max_tokens",
-            "temperature_percent": "temperature",
-            "rag_enabled": "rag_enabled",
-            "rag_limit": "rag_limit",
-            "spatial_enabled": "spatial_enabled",
-            "filter_reasoning": "filter_reasoning",
-            "audit_enabled": "audit_log",
-            "selected_entity_template_id": "entity_template_id",
-            "selected_event_template_id": "event_template_id",
-            "entity_prompt_draft": "entity_prompt",
-            "event_prompt_draft": "event_prompt",
-        }
-        for field, suffix in keys.items():
-            defaults[field] = self.settings.value(
-                f"ai_gen_{suffix}", defaults[field], type=type(defaults[field])
-            )
+        defaults = read_ai_preferences(
+            self.settings, persona_default=DEFAULT_SYSTEM_PROMPT
+        ).to_dict()
         self.settings.setValue(seed_key, json.dumps(defaults))
         self.settings.sync()
         return defaults
