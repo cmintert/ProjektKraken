@@ -16,7 +16,11 @@ from src.app.coordinators.relation_dictionary_coordinator import (
 from src.app.coordinators.settings_coordinator import SettingsCoordinator
 from src.core.calendar import CalendarConfig
 from src.core.paths import get_backup_directory
-from src.core.settings_registry import DESCRIPTION_FONT_KEY
+from src.core.settings_registry import (
+    DEFAULT_FOCUS_WRITING_WIDTH,
+    DESCRIPTION_FONT_KEY,
+    FOCUS_WRITING_WIDTH_KEY,
+)
 from src.core.theme_manager import ThemeManager
 from src.core.timeline_visibility import DEPENDENCY_VISIBILITY_KEY
 from src.gui.utils.settings_navigation import settings_navigation
@@ -100,6 +104,13 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
     coordinator.world_changed.connect(world_changed)
     _apply_description_font(
         window, str(coordinator.local.settings.value(DESCRIPTION_FONT_KEY, ""))
+    )
+    window.ui_manager.focus_writing.set_width(
+        str(
+            coordinator.local.settings.value(
+                FOCUS_WRITING_WIDTH_KEY, DEFAULT_FOCUS_WRITING_WIDTH
+            )
+        )
     )
 
     def relation_vocabulary_changed(vocabulary: dict[str, Any]) -> None:
@@ -283,6 +294,8 @@ def _apply_effective_theme(coordinator: SettingsCoordinator) -> None:
 def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None:
     if DESCRIPTION_FONT_KEY in values:
         _apply_description_font(window, str(values[DESCRIPTION_FONT_KEY]))
+    if FOCUS_WRITING_WIDTH_KEY in values:
+        window.ui_manager.focus_writing.set_width(str(values[FOCUS_WRITING_WIDTH_KEY]))
     if "longform_auto_refresh" in values:
         window.longform_editor.set_refresh_button_visible(
             not values["longform_auto_refresh"]

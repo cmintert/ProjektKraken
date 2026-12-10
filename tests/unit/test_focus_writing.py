@@ -3,19 +3,22 @@
 from unittest.mock import MagicMock
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QMenu, QVBoxLayout, QWidget
 
 from src.core.entities import Entity
 from src.core.events import Event
+from src.core.settings_registry import DUOSPACE_FONT_CHOICE
 from src.gui.widgets.entity_editor import EntityEditorWidget
 from src.gui.widgets.event_editor import EventEditorWidget
 from src.gui.widgets.focus_writing import FocusWritingController
 from src.gui.workspace.workspace_shell import WorkspaceShell
+from src.services.language_tool_service import LTMatch
 
 
 @pytest.fixture(params=["event", "entity"])
-def focus_setup(qtbot, request):
+def focus_setup(qtbot, request, tmp_path, monkeypatch):
     window = QWidget()
     window.worker = MagicMock()
     layout = QVBoxLayout(window)
@@ -34,6 +37,11 @@ def focus_setup(qtbot, request):
         Entity(id="entity", name="Ada", type="Character", description="First paragraph")
     )
     workspace.show_panel(request.param)
+    settings_path = str(tmp_path / "focus.ini")
+    monkeypatch.setattr(
+        "src.gui.widgets.focus_writing.QSettings",
+        lambda *_: QSettings(settings_path, QSettings.Format.IniFormat),
+    )
     controller = FocusWritingController(window, QMenu(window))
     qtbot.addWidget(window)
     window.resize(1050, 750)
@@ -74,6 +82,22 @@ def test_focus_mode_preserves_live_document_and_state(focus_setup, qtbot):
     view.editor.undo()
     assert view.editor.toPlainText() == "First paragraph"
     assert window.workspace.active_panel("center") in {"event", "entity"}
+
+
+def test_exit_restores_inspector_with_detached_observers(focus_setup):
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    controller.enter(editor)
+    surface = editor._focus_surface
+    assert QObject.disconnect(surface.effects._document_connection)
+    assert QObject.disconnect(surface.view_connections[0])
+
+    controller.exit()
+
+    assert controller.active is None
+    assert editor._focus_surface is None
+    assert editor.inspector.isVisible()
+    assert editor.description_field.indexOf(view) == 0
 
 
 def test_workspace_switch_exits_focus_without_reloading_dirty_inspector(
@@ -215,6 +239,247 @@ def test_focus_controls_fit_available_width(focus_setup, qtbot, width):
     assert editor._focus_surface.exit_button.isVisible()
     assert editor._focus_surface.toc_button.isVisible()
     assert editor._focus_surface.toolbar_button.isVisible()
+    assert editor._focus_surface.options_button.isVisible()
+
+
+def test_width_presets_apply_to_live_editor(focus_setup, qtbot):
+    window, editor, controller = focus_setup
+    window.resize(1600, 800)
+    view = editor.desc_edit
+    view.apply_description_font(DUOSPACE_FONT_CHOICE)
+    original_limits = (view.minimumWidth(), view.maximumWidth())
+    controller.enter(editor)
+    surface = editor._focus_surface
+    text = view.editor
+    document = text.document()
+    cursor = text.textCursor()
+    cursor.setPosition(5, QTextCursor.MoveMode.KeepAnchor)
+    text.setTextCursor(cursor)
+    source = view.get_wiki_text()
+    wide = view.width()
+    controller.set_width("standard")
+    qtbot.waitUntil(lambda: view.width() < wide)
+    standard = view.width()
+    surface.toc_button.setChecked(True)
+    qtbot.waitUntil(lambda: view.width() > standard)
+    controller.set_width("fill_pane")
+    qtbot.waitUntil(lambda: view.width() == surface.contentsRect().width() - 24)
+    assert text.document() is document
+    assert text.textCursor().selectedText() == cursor.selectedText()
+    assert view.get_wiki_text() == source
+    assert not editor.has_unsaved_changes()
+    controller.exit()
+    assert (view.minimumWidth(), view.maximumWidth()) == original_limits
+
+
+def test_paragraph_focus_keeps_spelling_and_survives_mode_switch(focus_setup, qtbot):
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    view.set_wiki_text("First paragraph\n\nSecond paragraph")
+    text = view.editor
+    text.moveCursor(QTextCursor.MoveOperation.Start)
+    controller.enter(editor)
+    surface = editor._focus_surface
+    paragraph, scrolling = surface.options_button.menu().actions()
+    assert not paragraph.isChecked()
+    assert not scrolling.isChecked()
+    text.spell_check._matches = [LTMatch(0, 5, "Test", [], "SPELL", "misspelling")]
+    text.spell_check._render()
+    paragraph.trigger()
+    qtbot.waitUntil(lambda: len(text.extraSelections()) > 1)
+    assert not scrolling.isChecked()
+    assert {item.cursor.selectedText() for item in text.extraSelections()} == {
+        "First",
+        "Second paragraph",
+    }
+    source = view.get_wiki_text()
+    view.toggle_view_mode()
+    qtbot.waitUntil(lambda: bool(text.extraSelections()))
+    assert view.get_wiki_text() == source
+    controller.exit()
+    assert not text.extraSelections()
+    controller._settings.sync()
+    controller._settings = QSettings(
+        controller._settings.fileName(), QSettings.Format.IniFormat
+    )
+    controller.enter(editor)
+    paragraph, scrolling = editor._focus_surface.options_button.menu().actions()
+    assert paragraph.isChecked()
+    assert not scrolling.isChecked()
+
+
+def test_paragraph_focus_keeps_an_entire_markdown_unit(focus_setup, qtbot):
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    original = "First line\nSecond line\n\n```\nliteral\n```\n\nLast paragraph"
+    view.set_wiki_text(original)
+    text = view.editor
+    text.moveCursor(QTextCursor.MoveOperation.Start)
+    controller.enter(editor)
+    editor._focus_surface.options_button.menu().actions()[0].trigger()
+    qtbot.waitUntil(lambda: bool(text.extraSelections()))
+    assert {item.cursor.selectedText() for item in text.extraSelections()} == {
+        "```",
+        "literal",
+        "Last paragraph",
+    }
+    text.setTextCursor(text.document().find("literal"))
+    qtbot.waitUntil(
+        lambda: any(
+            item.cursor.selectedText() == "Second line"
+            for item in text.extraSelections()
+        )
+    )
+    assert not any(
+        item.cursor.selectedText() in {"```", "literal"}
+        for item in text.extraSelections()
+    )
+    assert view.get_wiki_text() == original
+
+
+def test_writing_options_keyboard_menu_closes_before_focus_writing(focus_setup, qtbot):
+    _, editor, controller = focus_setup
+    controller.enter(editor)
+    button = editor._focus_surface.options_button
+    menu = button.menu()
+    opened = []
+    menu.aboutToShow.connect(lambda: opened.append(True))
+    button.setFocus()
+    QTimer.singleShot(100, lambda: qtbot.keyClick(menu, Qt.Key.Key_Escape))
+    qtbot.keyClick(button, Qt.Key.Key_Space)
+    assert opened and not menu.isVisible()
+    assert controller.active is editor
+    qtbot.keyClick(button, Qt.Key.Key_Escape)
+    assert controller.active is None
+
+
+def test_paragraph_focus_keeps_both_cells_in_the_active_table_row(focus_setup, qtbot):
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    view.set_wiki_text(
+        "Before\n\n| Left | Right |\n| --- | --- |\n| Ada | Bea |\n| Cai | Dee |"
+    )
+    text = view.editor
+    cursor = text.document().find("Ada")
+    cursor.clearSelection()
+    text.setTextCursor(cursor)
+    controller.enter(editor)
+    editor._focus_surface.options_button.menu().actions()[0].trigger()
+    qtbot.waitUntil(lambda: bool(text.extraSelections()))
+    dimmed = {item.cursor.selectedText() for item in text.extraSelections()}
+    assert {"Cai", "Dee"} <= dimmed
+    assert not ({"Ada", "Bea"} & dimmed)
+
+
+def test_typewriter_centers_keyboard_edits_after_manual_positioning(focus_setup, qtbot):
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    view.set_wiki_text("\n\n".join(f"## Section {row}" for row in range(60)))
+    controller.enter(editor)
+    surface = editor._focus_surface
+    text = view.editor
+    paragraph, scrolling = surface.options_button.menu().actions()
+    scrolling.trigger()
+    assert not paragraph.isChecked()
+    surface.toc_button.setChecked(True)
+    position = text.get_headings()[25][2]
+    view.toc_widget.header_clicked.emit(position)
+    qtbot.wait(10)
+    top = text.cursorRect().top()
+    assert abs(top) <= 2
+    text.setFocus()
+    qtbot.keyClick(text, Qt.Key.Key_Right)
+    qtbot.waitUntil(
+        lambda: abs(
+            text.cursorRect().center().y() - text.viewport().rect().center().y()
+        )
+        <= 1
+    )
+    bar = text.verticalScrollBar()
+    bar.setValue(0)
+    qtbot.wait(10)
+    assert bar.value() == 0
+    paragraph.trigger()
+    text.moveCursor(QTextCursor.MoveOperation.Start)
+    qtbot.keyClicks(text, "Text ")
+    qtbot.waitUntil(lambda: bool(text.extraSelections()))
+    qtbot.waitUntil(
+        lambda: abs(text.cursorRect().center().y() - text.viewport().height() // 2) <= 1
+    )
+    controller.exit()
+    controller.enter(editor)
+    assert editor._focus_surface.options_button.menu().actions()[1].isChecked()
+
+
+def test_typewriter_centers_empty_draft_through_wraps_and_final_line(
+    focus_setup, qtbot
+):
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    view.set_wiki_text("")
+    text = view.editor
+    policy = text.verticalScrollBarPolicy()
+    controller.enter(editor)
+    action = editor._focus_surface.options_button.menu().actions()[1]
+    action.trigger()
+
+    def centered():
+        return (
+            abs(text.cursorRect().center().y() - text.viewport().rect().center().y())
+            <= 1
+        )
+
+    qtbot.waitUntil(centered)
+    assert not text.document().isUndoAvailable()
+    text.setFocus()
+    for _ in range(12):
+        qtbot.keyClicks(text, "writing through a soft wrap ")
+        qtbot.waitUntil(centered)
+    qtbot.keyClick(text, Qt.Key.Key_Return)
+    qtbot.waitUntil(centered)
+    qtbot.keyClicks(text, "Last line")
+    qtbot.waitUntil(centered)
+    view.toggle_view_mode()
+    qtbot.waitUntil(centered)
+    text.setFocus()
+    text.moveCursor(QTextCursor.MoveOperation.Start)
+    qtbot.keyClicks(text, "First ")
+    qtbot.waitUntil(centered)
+    text.moveCursor(QTextCursor.MoveOperation.End)
+    qtbot.keyClick(text, Qt.Key.Key_Return)
+    qtbot.keyClicks(text, "Source ending")
+    qtbot.waitUntil(centered)
+    controller.exit()
+    assert text.verticalScrollBar().minimum() == 0
+    assert text.verticalScrollBarPolicy() == policy
+    controller.enter(editor)
+    qtbot.waitUntil(centered)
+
+
+def test_focus_writing_wraps_an_overwide_word_without_editing_it(focus_setup, qtbot):
+    window, editor, controller = focus_setup
+    window.workspace.hide_zone("left")
+    window.resize(700, 750)
+    view = editor.desc_edit
+    view.set_wiki_text("A draft begins")
+    controller.enter(editor)
+    text = view.editor
+    qtbot.waitUntil(lambda: text.viewport().width() > 280)
+    text.moveCursor(QTextCursor.MoveOperation.End)
+    word = "a" * 140
+    qtbot.keyClicks(text, " " + word)
+
+    def assert_soft_wrap():
+        document = text.document()
+        assert document.blockCount() == 1
+        assert document.firstBlock().layout().lineCount() > 1
+        assert text.horizontalScrollBar().maximum() == 0
+        assert text.verticalScrollBar().maximum() == 0
+        assert view.get_wiki_text() == "A draft begins " + word
+
+    assert_soft_wrap()
+    view.toggle_view_mode()
+    assert_soft_wrap()
 
 
 def test_navigation_closes_focus_without_blocking_panel(focus_setup):

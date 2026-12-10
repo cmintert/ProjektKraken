@@ -177,6 +177,7 @@ class WikiTextEditView(QTextEdit):
     document_replacing = Signal()
     completion_prefix_changed = Signal(str)  # Emits prefix when >= 3 chars inside [[
     view_mode_changed = Signal(str)
+    writing_font_changed = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         """Initializes the WikiTextEdit.
@@ -215,12 +216,9 @@ class WikiTextEditView(QTextEdit):
         # Remove frame from view as it's handled by wrapper
         self.setFrameShape(QFrame.Shape.NoFrame)
 
-        # The wrapper limits the viewport to the configured reading width;
-        # wrap within that viewport without splitting words at an exact column.
+        # Wrap at word boundaries, with a fallback for a token wider than the pane.
         self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
-        text_option = self.document().defaultTextOption()
-        text_option.setWrapMode(QTextOption.WrapMode.WordWrap)
-        self.document().setDefaultTextOption(text_option)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
 
         # Force viewport transparency via Palette
         p = self.viewport().palette()
@@ -248,7 +246,9 @@ class WikiTextEditView(QTextEdit):
         self._setup_actions()
 
         # Spell / grammar check (LanguageTool)
-        self.spell_check = SpellCheckController(self)
+        self._spelling_selections: list[QTextEdit.ExtraSelection] = []
+        self._paragraph_selections: list[QTextEdit.ExtraSelection] = []
+        self.spell_check = SpellCheckController(self, self._set_spelling_selections)
         self.document_replacing.connect(self.spell_check.clear)
         from src.gui.widgets.wiki_edit_history import WikiEditHistory
 
@@ -256,6 +256,19 @@ class WikiTextEditView(QTextEdit):
         from src.gui.widgets.wiki_tables import WikiTableController
 
         self._tables = WikiTableController(self)
+
+    def _set_spelling_selections(
+        self, selections: list[QTextEdit.ExtraSelection]
+    ) -> None:
+        self._spelling_selections = selections
+        self.setExtraSelections(self._paragraph_selections + selections)
+
+    def set_paragraph_selections(
+        self, selections: list[QTextEdit.ExtraSelection]
+    ) -> None:
+        """Draw paragraph focus together with any active spelling marks."""
+        self._paragraph_selections = selections
+        self.setExtraSelections(selections + self._spelling_selections)
 
     def _setup_actions(self) -> None:
         """Setup formatting actions with shortcuts."""
@@ -2212,6 +2225,7 @@ class WikiTextEdit(QFrame):
         self.editor._apply_theme_stylesheet()
         self.editor._update_link_colors()
         self._apply_editor_width_limit()
+        self.editor.writing_font_changed.emit()
 
     def _apply_editor_width_limit(self) -> None:
         """Set the minimum width for the text column and visible editor chrome."""

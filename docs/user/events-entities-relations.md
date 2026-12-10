@@ -384,6 +384,8 @@ surface while dimming the surrounding workspace.
 1. Select an Event or Entity.
 2. Choose **Focus writing** in the description toolbar, or press **F11**.
 3. Continue editing. Use **Formatting** and **Contents** when you need those tools.
+   Open **Writing options** to enable **Paragraph focus**, **Typewriter scrolling**,
+   or both.
 4. Choose **Exit focus**, or press **F11** again, to return to the inspector.
 
 You are editing the same description, not a separate copy. Leaving Focus writing
@@ -392,6 +394,16 @@ inspector layout.
 
 Links remain available while you write. You can also press **F1** for Help. Returning
 from Help keeps Focus writing active; closing Help does not exit the writing surface.
+
+**Paragraph focus** keeps your current paragraph at full contrast while dimming
+surrounding prose. **Typewriter scrolling** places the current line at the vertical
+center as soon as you enable it, even in an empty draft. The line stays centered
+as you type, wrap onto a new line, or press Enter. You can scroll or jump using **Contents**
+before resuming your edit.
+
+To adjust the width, open **Settings → Kraken → Writing**, choose **Standard**,
+**Wide**, or **Fill pane** under **Focus writing width**, then select **Apply**.
+**Wide** is the default. Each setting adapts to the available space.
 
 **Example:** Open Ada’s biography in Focus writing to revise several paragraphs. Return
 to the inspector when you want to work on her attributes or connections.
@@ -1661,6 +1673,21 @@ description.
 
 **Exit focus** — Enter or leave the focused writing presentation while retaining the
 same live description, caret and scroll position.
+
+(help-inspect-focus-writing-options)=
+
+**Writing options** — Turn paragraph dimming and typewriter scrolling on or off
+independently. Kraken remembers both preferences on this device.
+
+(help-inspect-focus-writing-paragraph)=
+
+**Paragraph focus** — Keep the current paragraph at full contrast while dimming
+surrounding prose.
+
+(help-inspect-focus-writing-typewriter)=
+
+**Typewriter scrolling** — Center the caret from the first line through the last.
+You can scroll or jump to a heading and resume centered typing with your next edit.
 
 (help-inspect-src-gui-widgets-lore-duration-widget-loredurationwidget-create-spinbox-spin)=
 

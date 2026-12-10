@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QKeySequence, QResizeEvent
+from PySide6.QtCore import QEvent, QMetaObject, QObject, QPoint, QSettings, Qt, QTimer
+from PySide6.QtGui import QColor, QFontMetricsF, QKeySequence, QResizeEvent, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -17,13 +17,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
+from src.core.settings_registry import DEFAULT_FOCUS_WRITING_WIDTH, FOCUS_WRITING_WIDTHS
 from src.core.theme_manager import ThemeManager
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.editor_presentation import COMPACT_EDITOR_WIDTH
+from src.gui.widgets.focus_writing_effects import FocusWritingEffects
 from src.gui.widgets.standard_buttons import LabelSizedToolButton as QToolButton
 from src.gui.widgets.standard_buttons import StandardButton as QPushButton
+
+_PARAGRAPH_FOCUS_KEY = "writing/paragraph_focus"
+_TYPEWRITER_SCROLLING_KEY = "writing/typewriter_scrolling"
 
 
 class _PaneTint(QWidget):
@@ -62,24 +68,62 @@ class _FocusSurface(QWidget):
     status_label: QLabel
     toolbar_button: QToolButton
     toc_button: QToolButton
+    options_button: QToolButton
     exit_button: QPushButton
     writing_view: Any
+    effects: FocusWritingEffects
+    view_connections: tuple[QMetaObject.Connection, ...]
+
+    def __init__(self, parent: QWidget, width_choice: str) -> None:
+        super().__init__(parent)
+        self.width_choice = width_choice
+        self._reading_anchor: tuple[QTextCursor, int] | None = None
+        self._restore_scroll = QTimer(self)
+        self._restore_scroll.setSingleShot(True)
+        self._restore_scroll.timeout.connect(self._restore_reading_position)
 
     def reflow(self) -> None:
         """Fill compact panes and cap wide panes at the preferred reading width."""
         view = self.writing_view
         available = max(1, self.contentsRect().width() - 24)
         document = view.editor.document()
+        line_length = view.editor._typography.line_length
+        if self.width_choice == "wide":
+            line_length *= 1.15
         preferred = round(
-            QFontMetricsF(document.defaultFont()).averageCharWidth()
-            * view.editor._typography.line_length
+            QFontMetricsF(document.defaultFont()).averageCharWidth() * line_length
             + document.documentMargin() * 2
             + view.editor.verticalScrollBar().sizeHint().width()
             + 6
         )
         if not view.toc_widget.isHidden() and available >= COMPACT_EDITOR_WIDTH:
-            preferred += 200
-        view.setFixedWidth(min(available, preferred))
+            preferred += 200 + view._content_layout.spacing()
+        width = (
+            available if self.width_choice == "fill_pane" else min(available, preferred)
+        )
+        if view.minimumWidth() != width or view.maximumWidth() != width:
+            editor = view.editor
+            if (
+                not self.effects.following_caret
+                and editor.verticalScrollBar().value()
+                and self._reading_anchor is None
+            ):
+                cursor = editor.cursorForPosition(
+                    QPoint(int(document.documentMargin()), 0)
+                )
+                self._reading_anchor = (cursor, editor.cursorRect(cursor).top())
+            view.setFixedWidth(width)
+            self._restore_scroll.start()
+        self.effects.refresh()
+
+    def _restore_reading_position(self) -> None:
+        anchor, self._reading_anchor = self._reading_anchor, None
+        if anchor is not None and not self.effects.following_caret:
+            cursor, offset = anchor
+            editor = self.writing_view.editor
+            if cursor.document() is editor.document():
+                bar = editor.verticalScrollBar()
+                bar.setValue(bar.value() + editor.cursorRect(cursor).top() - offset)
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         """Recompute width from available space, never from a stale size hint."""
@@ -99,6 +143,8 @@ class FocusWritingController(QObject):
         self._active_panel_id = self.workspace.active_panel("center")
         self.active: Any | None = None
         self._restoring = False
+        self._settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+        self._width_choice = DEFAULT_FOCUS_WRITING_WIDTH
         self._tints = {
             zone: _PaneTint(self.workspace.panes[zone])
             for zone in ("left", "center", "right", "bottom")
@@ -180,8 +226,9 @@ class FocusWritingController(QObject):
             self.enter(editor)
 
     def _make_surface(self, editor: Any) -> _FocusSurface:
-        surface = _FocusSurface(editor._content_widget)
+        surface = _FocusSurface(editor._content_widget, self._width_choice)
         surface.writing_view = editor.desc_edit
+        surface.effects = FocusWritingEffects(editor.desc_edit.editor, surface)
         surface.setObjectName("FocusWritingSurface")
         layout = QVBoxLayout(surface)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -218,6 +265,7 @@ class FocusWritingController(QObject):
             else None
         )
         toc_button.toggled.connect(surface.reflow)
+        options_button = self._make_options_button(surface)
         exit_button = declare_inspection(
             QPushButton("Exit focus"),
             "src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-exit-button|writing.focus|help-inspect-src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-exit-button",
@@ -232,7 +280,7 @@ class FocusWritingController(QObject):
         controls = ActionFlowLayout()
         controls.setSpacing(8)
         controls.addStretch()
-        for widget in (toolbar_button, toc_button, exit_button):
+        for widget in (toolbar_button, toc_button, options_button, exit_button):
             controls.addWidget(widget)
         header.addLayout(controls)
         layout.addLayout(header)
@@ -246,8 +294,58 @@ class FocusWritingController(QObject):
         surface.status_label = status
         surface.toolbar_button = toolbar_button
         surface.toc_button = toc_button
+        surface.options_button = options_button
         surface.exit_button = exit_button
         return surface
+
+    def _make_options_button(self, surface: _FocusSurface) -> QToolButton:
+        button = declare_inspection(
+            QToolButton(),
+            "focus-writing-options|writing.focus|help-inspect-focus-writing-options",
+        )
+        button.setText("Writing options")
+        button.setMinimumHeight(32)
+        menu = QMenu(button)
+        button.setMenu(menu)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        for label, key, apply, inspection in (
+            (
+                "Paragraph focus",
+                _PARAGRAPH_FOCUS_KEY,
+                surface.effects.set_paragraph_focus,
+                "focus-writing-paragraph|writing.focus|help-inspect-focus-writing-paragraph",
+            ),
+            (
+                "Typewriter scrolling",
+                _TYPEWRITER_SCROLLING_KEY,
+                surface.effects.set_typewriter_scrolling,
+                "focus-writing-typewriter|writing.focus|help-inspect-focus-writing-typewriter",
+            ),
+        ):
+            action = declare_inspection(menu.addAction(label), inspection)
+            action.setCheckable(True)
+            checked = bool(self._settings.value(key, False, type=bool))
+            action.setChecked(checked)
+            apply(checked)
+            action.toggled.connect(apply)
+            action.toggled.connect(
+                lambda enabled, setting=key: self._settings.setValue(setting, enabled)
+            )
+        return button
+
+    def set_width(self, choice: str) -> None:
+        """Apply the saved width to the active surface and future F11 sessions."""
+        self._width_choice = (
+            choice if choice in FOCUS_WRITING_WIDTHS else DEFAULT_FOCUS_WRITING_WIDTH
+        )
+        self.reflow()
+
+    def reflow(self) -> None:
+        """Refresh width after writing preferences change."""
+        if self.active is not None:
+            surface = self.active._focus_surface
+            surface.width_choice = self._width_choice
+            surface.reflow()
 
     def enter(self, editor: Any) -> None:
         """Show the original live editor in a centered writing surface."""
@@ -282,6 +380,11 @@ class FocusWritingController(QObject):
         )
         surface = self._make_surface(editor)
         editor._focus_surface = surface
+        surface.view_connections = (
+            view.editor.view_mode_changed.connect(surface.reflow),
+            view.editor.writing_font_changed.connect(surface.reflow),
+            view.toc_widget.header_clicked.connect(surface.effects.cancel_centering),
+        )
         content_layout = editor._content_widget.layout()
         content_layout.insertWidget(
             content_layout.indexOf(editor.inspector), surface, 1
@@ -313,6 +416,10 @@ class FocusWritingController(QObject):
             state = editor._focus_return_state
             view = editor.desc_edit
             surface = editor._focus_surface
+            surface.effects.close()
+            surface._restore_scroll.stop()
+            for connection in surface.view_connections:
+                QObject.disconnect(connection)
             focused_scroll = view.editor.verticalScrollBar().value()
             surface.hide()
             editor._content_widget.layout().removeWidget(surface)
@@ -375,6 +482,7 @@ class FocusWritingController(QObject):
             for button in (
                 surface.toolbar_button,
                 surface.toc_button,
+                surface.options_button,
                 surface.exit_button,
             ):
                 button.setStyleSheet(

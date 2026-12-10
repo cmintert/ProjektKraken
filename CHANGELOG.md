@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-10
-**Commit:** f1373c56
+**Commit:** 8cfde305
 ---
 
 # Changelog
@@ -55,6 +55,12 @@ All notable changes to this project will be documented in this file.
   obsolete hover tests replaced by Sheet behavior checks.
 
 ### Added
+
+- *(2026-12-10)* **Focus writing (KRT-196)**. Added adjustable editor widths,
+  paragraph focus, and independent typewriter scrolling for Entity and Event
+  descriptions. The caret can stay centered from the first line through the
+  last. Long words soft-wrap. Updated contextual Help and added regression
+  coverage for the writing controls and editor behavior.
 
 - *(2026-12-09)* **Description font**. Added iA Writer Duospace as an optional
   font for Entity and Event descriptions in Rich and Source modes. Bundled

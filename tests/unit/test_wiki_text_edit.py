@@ -17,7 +17,7 @@ from src.gui.widgets.wiki_text_edit import ResizableWikiTextEditField, WikiTextE
 
 
 def test_visual_line_length_wraps_at_words_without_changing_text(qtbot):
-    """Wiki editors use their capped viewport without splitting or changing text."""
+    """Wiki editors use the viewport and can visually wrap an overwide token."""
     widget = WikiTextEdit()
     qtbot.addWidget(widget)
     long_line = "x" * (WIKI_EDITOR_MAX_LINE_LENGTH + 30)
@@ -27,7 +27,7 @@ def test_visual_line_length_wraps_at_words_without_changing_text(qtbot):
     assert widget.editor.lineWrapMode() == widget.editor.LineWrapMode.WidgetWidth
     assert (
         widget.editor.document().defaultTextOption().wrapMode()
-        == QTextOption.WrapMode.WordWrap
+        == QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere
     )
     assert widget.editor.toPlainText() == long_line
 

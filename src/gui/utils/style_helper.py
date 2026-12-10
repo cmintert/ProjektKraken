@@ -29,6 +29,8 @@ from src.gui.ui_constants import WORKSPACE_CONTENT_INSET
 logger = logging.getLogger(__name__)
 
 _FULL_HEX_COLOR_LENGTH = 7
+_SRGB_LINEAR_THRESHOLD = 0.04045
+_NORMAL_TEXT_CONTRAST = 4.5
 
 
 def _relative_luminance(color: QColor) -> float:
@@ -1991,3 +1993,35 @@ class StyleHelper:
             f"border-bottom: 1px solid {theme['border']}; "
             f"border-right: 1px solid {theme['border']}; }}"
         )
+
+    @staticmethod
+    def focus_prose_color() -> QColor:
+        """Resolve legible muted prose against the writing surface."""
+        theme = ThemeManager().get_theme()
+        muted = QColor(theme["text_dim"])
+        normal = QColor(theme["text_main"])
+
+        def luminance(color: QColor) -> float:
+            def linear(channel: float) -> float:
+                if channel <= _SRGB_LINEAR_THRESHOLD:
+                    return channel / 12.92
+                return ((channel + 0.055) / 1.055) ** 2.4
+
+            return (
+                0.2126 * linear(color.redF())
+                + 0.7152 * linear(color.greenF())
+                + 0.0722 * linear(color.blueF())
+            )
+
+        background = luminance(QColor(theme["surface"]))
+        for step in range(10):
+            weight = step / 10
+            candidate = QColor.fromRgbF(
+                muted.redF() + (normal.redF() - muted.redF()) * weight,
+                muted.greenF() + (normal.greenF() - muted.greenF()) * weight,
+                muted.blueF() + (normal.blueF() - muted.blueF()) * weight,
+            )
+            dark, light = sorted((luminance(candidate), background))
+            if (light + 0.05) / (dark + 0.05) >= _NORMAL_TEXT_CONTRAST:
+                return candidate
+        return normal

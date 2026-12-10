@@ -13,6 +13,7 @@ from src.core.settings_registry import (
     BY_ID,
     DESCRIPTION_FONT_KEY,
     DUOSPACE_FONT_CHOICE,
+    FOCUS_WRITING_WIDTH_KEY,
     SettingsDraft,
 )
 from src.gui.widgets.settings_center import SettingsCenter
@@ -1015,6 +1016,30 @@ def test_description_font_applies_to_open_rich_and_source_editors(
     coordinator.apply()
     for editor in (rich, source):
         assert editor.document().defaultFont().family() != "iA Writer Duospace"
+
+
+def test_focus_writing_width_applies_and_persists(settings_coordinator, local, qtbot):
+    from src.app.settings_composition import _refresh_local_consumers
+
+    coordinator, _ = settings_coordinator
+    window = Mock()
+    coordinator.preferences_changed.connect(
+        lambda values: _refresh_local_consumers(window, values)
+    )
+    chooser = coordinator.view.controls[FOCUS_WRITING_WIDTH_KEY]
+    coordinator.open_settings(FOCUS_WRITING_WIDTH_KEY, "kraken")
+    qtbot.waitUntil(chooser.isVisible)
+    assert [chooser.itemText(i) for i in range(chooser.count())] == [
+        "Standard",
+        "Wide",
+        "Fill pane",
+    ]
+    assert chooser.currentData() == local.snapshot()[FOCUS_WRITING_WIDTH_KEY] == "wide"
+    chooser.setCurrentIndex(chooser.findData("fill_pane"))
+    assert local.snapshot()[FOCUS_WRITING_WIDTH_KEY] == "wide"
+    coordinator.apply()
+    assert local.snapshot()[FOCUS_WRITING_WIDTH_KEY] == "fill_pane"
+    window.ui_manager.focus_writing.set_width.assert_called_once_with("fill_pane")
 
 
 @pytest.mark.parametrize("already_blocked", [False, True])

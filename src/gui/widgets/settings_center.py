@@ -24,6 +24,8 @@ from src.core.settings_registry import (
     BY_ID,
     DESCRIPTION_FONT_KEY,
     DUOSPACE_FONT_CHOICE,
+    FOCUS_WRITING_WIDTH_KEY,
+    FOCUS_WRITING_WIDTHS,
     SETTINGS,
 )
 from src.core.theme_manager import ThemeManager
@@ -278,6 +280,12 @@ class SettingsCenter(QDialog):
         font_choice.setItemText(0, "App default")
         font_choice.setItemText(1, "iA Writer Duospace")
         font_label.setBuddy(font_choice)
+        width_label = QLabel(BY_ID[FOCUS_WRITING_WIDTH_KEY].label)
+        layout_of(writing).addWidget(width_label)
+        self._field(writing, FOCUS_WRITING_WIDTH_KEY, list(FOCUS_WRITING_WIDTHS))
+        width_choice = cast(QComboBox, self.controls[FOCUS_WRITING_WIDTH_KEY])
+        width_choice.setItemText(2, "Fill pane")
+        width_label.setBuddy(width_choice)
         for key in (
             "longform_auto_refresh",
             "SpellCheck/enabled",

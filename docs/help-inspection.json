@@ -3972,6 +3972,36 @@
       "kind": "QToolButton"
     },
     {
+      "id": "focus-writing-options",
+      "topic_id": "writing.focus",
+      "target": "help-inspect-focus-writing-options",
+      "source": "src/gui/widgets/focus_writing.py",
+      "symbol": "FocusWritingController._make_options_button",
+      "binding": "button",
+      "label": "Writing options",
+      "kind": "QToolButton"
+    },
+    {
+      "id": "focus-writing-paragraph",
+      "topic_id": "writing.focus",
+      "target": "help-inspect-focus-writing-paragraph",
+      "source": "src/gui/widgets/focus_writing.py",
+      "symbol": "FocusWritingController._make_options_button",
+      "binding": "action",
+      "label": "Paragraph focus",
+      "kind": "addAction"
+    },
+    {
+      "id": "focus-writing-typewriter",
+      "topic_id": "writing.focus",
+      "target": "help-inspect-focus-writing-typewriter",
+      "source": "src/gui/widgets/focus_writing.py",
+      "symbol": "FocusWritingController._make_options_button",
+      "binding": "action",
+      "label": "Typewriter scrolling",
+      "kind": "addAction"
+    },
+    {
       "id": "src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-exit-button",
       "topic_id": "writing.focus",
       "target": "help-inspect-src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-exit-button",
@@ -13477,8 +13507,8 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController.__init__",
-      "sha256": "c4b1c3e04460ec4f58a01f13035dc739a28d98f633958c70e460f3646ceebaa7",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-120 2026-10-31: presentation subscriptions now coalesce hidden-view themes and refresh before Show; visible delivery belongs to its panel. Reviewed controls, labels, actions, input ownership and Help destinations are unchanged, so the existing explanation remains accurate."
+      "sha256": "7b5e8165b2eb70bd29f876c57f285817a896c7da30ccace876ed24b257a7e270",
+      "review_note": "KRT-196: device preferences extend the same F11 entry action and retain its existing navigation behavior."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -13489,8 +13519,8 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._apply_theme",
-      "sha256": "05b59761e11720cec1f39fbc177e097a0415dd23f4ddd99ec27bca6037cda559",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "1c188f629f873f3de2d5880b9336bc7c21df27e4784a798b322c40eee49acf99",
+      "review_note": "KRT-196: theme refresh now styles Writing options and updates the responsive writing presentation."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -13501,14 +13531,20 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._enter_view",
-      "sha256": "1b2e19571bf195460cd94323732bfae4b47430cb5d47483c90252722999b365e",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "058142af73eb60fe00edc5c11f34fefaeaf3214279a36b83c0f38749f1f2f955",
+      "review_note": "KRT-196: font, view mode and Contents updates refresh the single live editor while Focus writing is active. KRT-196 review: retain connection handles for this session; the entry route and wiring behavior are unchanged."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._make_surface",
-      "sha256": "06ba00caa0becd553e46970bda127fe71666bbc2679d1ece1e6697848fd5d4fb",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "27031da313eb631498954f01e00d02ea9ee31d648a8c077ff8860c9fdca9e48b",
+      "review_note": "KRT-196: Writing options joins Formatting and Contents in the existing responsive control row. The Focus writing task describes the new route."
+    },
+    {
+      "source": "src/gui/widgets/focus_writing.py",
+      "symbol": "FocusWritingController._make_options_button",
+      "sha256": "bf5173a861a01dcab9201b525ab33a7aa88916f15cd4ebf65eb421eb5fbe6a05",
+      "review_note": "KRT-196: the menu and both independently checkable writing actions have task links and canonical excerpts."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -13555,8 +13591,8 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController.exit",
-      "sha256": "237029de9991cb94ec4ade710a91cd67e7ac643d3094532b0fd0dbd7ce126d58",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "b0b4a2965029805e2b7b26226755be9c51214b68eea7a5bb1aba205b82bd46a0",
+      "review_note": "KRT-196: leaving clears transient effects and detaches input observers before restoring the live inspector field. KRT-196 review: disconnect by handle so an already-detached observer does not interrupt inspector restoration."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -17569,8 +17605,8 @@
     {
       "source": "src/gui/widgets/spell_check_controller.py",
       "symbol": "SpellCheckController._render",
-      "sha256": "591b782ace860bc9f66aeab5ab05eabf69650a7e500714f1449629baa45fcce0",
-      "review_note": "KRT-39: spelling uses transient error-role wavy underlines; theme refresh does not edit authored text."
+      "sha256": "0ca3a241d2a5e9170c60f320d25a1032fd2acc33fb8b4c16b733385d1bb44947",
+      "review_note": "KRT-196: the wiki editor composes the existing error-role underlines with paragraph dimming. Suggestions and text editing are unaffected."
     },
     {
       "source": "src/gui/widgets/spell_check_controller.py",

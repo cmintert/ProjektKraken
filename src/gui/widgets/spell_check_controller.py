@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import weakref
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
@@ -45,10 +46,16 @@ class SpellCheckController(QObject):
 
     check_requested = Signal(int, int, str, str, str, str)
 
-    def __init__(self, editor: QTextEdit) -> None:
+    def __init__(
+        self,
+        editor: QTextEdit,
+        render_selections: Callable[[list[QTextEdit.ExtraSelection]], None]
+        | None = None,
+    ) -> None:
         """Attach scheduling and cleanup to the lifetime of a standard text edit."""
         super().__init__(editor)
         self._editor = weakref.ref(editor)
+        self._render_selections = render_selections
         self._observed_text = editor.toPlainText()
         self._active = True
         self._settings = _settings()
@@ -217,7 +224,7 @@ class SpellCheckController(QObject):
             setattr(selection, "cursor", cursor)
             setattr(selection, "format", fmt)
             selections.append(selection)
-        editor.setExtraSelections(selections)
+        (self._render_selections or editor.setExtraSelections)(selections)
 
     @Slot(dict)
     def _theme_changed(self, _theme: dict) -> None:
@@ -246,7 +253,7 @@ class SpellCheckController(QObject):
         self._checked_text = ""
         editor = self._view()
         if editor is not None:
-            editor.setExtraSelections([])
+            (self._render_selections or editor.setExtraSelections)([])
 
     def match_at(self, position: int) -> LTMatch | None:
         """Return the current spelling match under a document position."""
