@@ -7,11 +7,88 @@ import pytest
 from PySide6.QtCore import QThread
 
 from src.core.ai_generation import GenerationRequest, PreparedGeneration
-from src.core.authoring_context import EntityAuthoringContext
+from src.core.authoring_context import EntityAuthoringContext, EventAuthoringContext
+from src.core.generation_prompt import EVIDENCE_MARKERS
 from src.gui.dialogs.prepared_generation_dialog import PreparedGenerationDialog
 from src.gui.widgets.llm_generation_widget import GenerationWorker, LLMGenerationWidget
+from src.services.prompt_builder import PromptBuilder
 
 pytestmark = pytest.mark.ci_fast
+
+
+@pytest.mark.parametrize("kind", ["entity", "event"])
+@pytest.mark.parametrize(
+    "retrieval", ["found", "empty", "error", "disabled", "no query"]
+)
+def test_preparation_fills_only_evidence_slots(qapp, kind, retrieval):
+    markers = " ".join(EVIDENCE_MARKERS.values())
+    builder = PromptBuilder()
+    sections = builder.construct_sections(
+        f"Draft {markers}",
+        f"Task {markers}",
+        include_authoring_placeholder=True,
+        include_rag_placeholder=True,
+        include_spatial_placeholder=kind == "entity",
+        object_type=kind,
+    )
+    prompt = builder.render_prompt(sections)
+    request = GenerationRequest(
+        prompt,
+        db_path="unused",
+        target_id="subject",
+        object_type=kind,
+        authoring_context_enabled=True,
+        rag_enabled=retrieval != "disabled",
+        retrieval_query="" if retrieval == "no query" else "task",
+        spatial_enabled=kind == "entity",
+        active_map_id="map",
+        prompt_sections=sections,
+    )
+    facts = f"[Authoritative Context]\n{markers}"
+    spatial = f"[Spatial Context]\n{markers}"
+    retrieved = f"[Retrieved Context]\n{markers}" if retrieval == "found" else ""
+    expected = [f"[{kind.title()}]\nDraft {markers}", facts, retrieved]
+    if kind == "entity":
+        expected.append(spatial)
+    expected.append(f"[Task]\nTask {markers}")
+    rag = MagicMock(source_references=())
+    rag.get_context.return_value = markers if retrieval == "found" else ""
+    if retrieval == "error":
+        rag.get_context.side_effect = RuntimeError("unavailable")
+
+    with (
+        patch(
+            "src.services.generation_worker.lookup_entity_authoring_context",
+            return_value=EntityAuthoringContext("subject"),
+        ),
+        patch(
+            "src.services.generation_worker.lookup_event_authoring_context",
+            return_value=EventAuthoringContext("subject", 0.0),
+        ),
+        patch(
+            "src.services.generation_worker.format_entity_authoring_context",
+            return_value=facts,
+        ),
+        patch(
+            "src.services.generation_worker.format_event_authoring_context",
+            return_value=facts,
+        ),
+        patch(
+            "src.services.generation_worker.lookup_spatial_context",
+            return_value=spatial,
+        ),
+    ):
+        worker = GenerationWorker(
+            None, prompt, 100, 0.1, request=request, rag_factory=lambda _: rag
+        )
+        prepared = worker.prepare_context()
+
+    assert prepared.prompt == {
+        "system": prompt["system"],
+        "user": "\n\n".join(expected),
+    }
+    assert PreparedGeneration.from_dict(prepared.to_dict()) == prepared
+    assert rag.get_context.call_count == int(retrieval not in {"disabled", "no query"})
 
 
 def test_prepared_prompt_is_sent_without_retrieval_or_context_lookups(qapp):

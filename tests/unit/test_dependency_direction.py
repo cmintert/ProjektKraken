@@ -15,6 +15,19 @@ _FORBIDDEN_IMPORT_ROOTS = {
 pytestmark = pytest.mark.ci_fast
 
 
+def test_generation_prompt_rendering_has_no_framework_dependencies():
+    for relative in (
+        "core/generation_prompt.py",
+        "core/generation_experiment.py",
+        "services/prompt_builder.py",
+    ):
+        modules = {module for _, module in _imported_modules(_SOURCE_ROOT / relative)}
+        assert not any(
+            module.startswith(("PySide6", "src.app", "src.gui", "src.services"))
+            for module in modules
+        )
+
+
 @pytest.mark.parametrize(
     "relative",
     [

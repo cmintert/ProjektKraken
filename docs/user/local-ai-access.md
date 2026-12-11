@@ -483,11 +483,13 @@ returned prose or credentials. Closing Kraken clears this history.
 Preparation accepts an explicit operation and `include_undated` reference choice.
 Optional `include_world_context`, `include_retrieved` and `include_spatial` flags
 override task defaults for deliberate evidence comparisons.
-Revise and Condense use source-only defaults. Trial variants accept `exclude`
-for optional `authoring`, `retrieved` and `spatial` frozen blocks; source and task
-cannot be removed. `max_tokens` overrides the output allowance without changing
-the baseline messages when it is the only variant. Neither option changes the
-saved world or promotes a prompt.
+Revise and Condense use source-only defaults. Use `instruction` to append text
+to the exact baseline, or `max_tokens` to change only the output allowance.
+Use `exclude` to remove optional `authoring`, `retrieved` or `spatial` sections
+while preserving the surrounding prompt text. These options can be combined.
+Setting `order`, `headings` or `separator` explicitly rebuilds the layout from
+the retained frozen blocks. The selected subject and original task are required
+in every trial. Variants are temporary and belong to the current session.
 
 Job state `completed` describes execution. Separate `completion_status` reports
 `complete`, `incomplete` or `unknown` provider termination. `findings` reports

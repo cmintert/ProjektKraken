@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-11
-**Commit:** a6659f89
+**Commit:** 0d7f2118
 ---
 
 # Changelog
@@ -107,6 +107,13 @@ All notable changes to this project will be documented in this file.
   share one undo step, and the graph retains node positions during authoring.
 
 ### Fixed
+
+- *(2026-12-11)* **AI prompts (KRT-160, KRT-161)**. Instruction-only trials
+  preserve the baseline layout, and evidence exclusions remove only the selected
+  sections. Prompt preparation preserves literal context markers in authored
+  text, and retrieval keeps the task in scope when a template uses `{description}`.
+  Updated contextual Help and added regression coverage for desktop preview and
+  queued MCP trials.
 
 - *(2026-12-11)* **Longform (KRT-197)**. Kept matching sections visible in
   filtered desktop and published outlines and paused rearranging until filters

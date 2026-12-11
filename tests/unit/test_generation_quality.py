@@ -58,7 +58,14 @@ def test_variant_excludes_only_optional_blocks():
     baseline = {"system": "policy", "user": "[Subject] source\n\nfacts\n\n[Task] edit"}
     blocks = {"subject": "source", "task": "edit", "authoring": "facts"}
     result = render_variant(
-        baseline, blocks, {"exclude": ["authoring"], "max_tokens": 1024}
+        baseline,
+        blocks,
+        {"exclude": ["authoring"], "max_tokens": 1024},
+        sections=(
+            ("subject", "[Subject] source"),
+            ("authoring", "facts"),
+            ("task", "[Task] edit"),
+        ),
     )
     assert "facts" not in result["user"]
     assert result["system"] == "policy"
@@ -104,16 +111,22 @@ def test_legacy_numeric_preferences_stay_manual():
 
 
 def test_exclusion_keeps_every_other_prompt_byte():
+    duplicate = "[Retrieved Context]\nreference"
     baseline = {
         "system": "policy",
-        "user": "[Subject]\nsource\n\n[Retrieved Context]\nreference\n\n[Task]\nedit\n",
+        "user": f"[Subject]\n{duplicate}\n\n{duplicate}\n\n[Task]\nedit\n",
     }
     result = render_variant(
         baseline,
-        {"subject": "source", "task": "edit", "retrieved": "reference"},
+        {"subject": duplicate, "task": "edit", "retrieved": "reference"},
         {"exclude": ["retrieved"], "max_tokens": 1024},
+        sections=(
+            ("subject", f"[Subject]\n{duplicate}"),
+            ("retrieved", duplicate),
+            ("task", "[Task]\nedit\n"),
+        ),
     )
     assert result == {
         "system": "policy",
-        "user": "[Subject]\nsource\n\n\n\n[Task]\nedit\n",
+        "user": f"[Subject]\n{duplicate}\n\n\n\n[Task]\nedit\n",
     }

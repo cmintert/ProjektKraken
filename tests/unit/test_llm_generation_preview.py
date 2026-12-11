@@ -7,7 +7,6 @@ from PySide6.QtWidgets import QPlainTextEdit
 from src.app.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.core.authoring_context import EntityAuthoringContext
 from src.gui.widgets.llm_generation_widget import GenerationWorker, LLMGenerationWidget
-from src.services.prompt_builder import PromptBuilder, build_retrieval_query
 
 
 @pytest.fixture
@@ -113,7 +112,8 @@ def _assert_preview_rag_success(mock_rag_cls, widget, qtbot, world_context_enabl
 
         display_text = captured["display_text"]
         assert "Verified RAG Context" in display_text
-        assert "{{RAG_CONTEXT}}" not in display_text
+        assert display_text.count("{{RAG_CONTEXT}}") == 1
+        assert "Find past conflicts with Northwatch {{RAG_CONTEXT}}" in display_text
         assert ("[Authoritative Context]" in display_text) == world_context_enabled
 
 
@@ -152,7 +152,9 @@ def test_preview_and_generation_use_identical_retrieval_arguments(
     widget._resolve_db_path = MagicMock(return_value="dummy.db")
     widget.rag_cb.setChecked(True)
     widget.rag_limit_input.setText("2")
-    widget.custom_prompt_edit.setPlainText("Find past conflicts with {name}")
+    widget.custom_prompt_edit.setPlainText(
+        "Expand {description}, focusing on political conflicts."
+    )
     mock_rag_cls.return_value.get_context.return_value = "Relevant conflict"
 
     def finish_preview(_dialog):
@@ -165,31 +167,25 @@ def test_preview_and_generation_use_identical_retrieval_arguments(
         widget._on_preview_clicked()
     preview_call = mock_rag_cls.return_value.get_context.call_args
 
-    builder = PromptBuilder()
-    task = builder.substitute_variables(
-        widget.custom_prompt_edit.toPlainText(), context
-    )
-    prompt = builder.construct_prompt(
-        builder.build_context_string(context), task, include_rag_placeholder=True
-    )
-    widget._current_provider = MagicMock()
-    with patch.object(GenerationWorker, "start") as start:
-        widget._start_generation(
-            prompt,
-            0.7,
-            "dummy.db",
-            object_id=context["object_id"],
-            object_type=context["object_type"],
-            retrieval_query=build_retrieval_query(task, context),
-        )
+    widget.db_path = "dummy.db"
+    with (
+        patch.object(GenerationWorker, "start") as start,
+        patch("src.gui.widgets.llm_generation_widget.create_provider"),
+    ):
+        widget._on_generate_clicked()
         start.assert_called_once()
     worker = widget._worker
     assert worker is not None
     assert not worker.isRunning()
-    worker._apply_rag_to_prompt()
+    prepared = worker.prepare_context()
 
+    assert preview_call.args[0] == (
+        "Expand the subject, focusing on political conflicts.\n"
+        "Subject: entity Northwatch"
+    )
     assert preview_call == mock_rag_cls.return_value.get_context.call_args
-    assert worker.prompt["user"].count("Relevant conflict") == 1
+    assert prepared.prompt["user"].count("Relevant conflict") == 1
+    assert f"Expand {context['existing_description']}" in prepared.prompt["user"]
 
 
 def test_quality_defaults_do_not_overwrite_saved_settings(widget, qtbot):

@@ -27,13 +27,32 @@ def test_retrieval_query_uses_task_and_subject_without_source_content() -> None:
         include_rag_placeholder=True,
     )["user"]
 
-    query = build_retrieval_query(substituted, context)
+    query = build_retrieval_query(task, context)
 
     assert "Find past conflicts" not in assembled[:300]
     assert query == "Find past conflicts with Northwatch\nSubject: entity Northwatch"
     assert "Unrelated manuscript" not in query
     assert "{{RAG_CONTEXT}}" not in query
     assert len(query) <= 300
+
+
+def test_retrieval_expands_the_task_without_interpolating_the_draft() -> None:
+    draft = "Unrelated manuscript prose. " * 40
+    context = {
+        "name": "Northwatch {description}",
+        "type": "City",
+        "lore_date": "Era 2",
+        "object_type": "entity",
+        "existing_description": draft,
+    }
+    task = (
+        "Expand {description} for {name} ({type}) at {lore_date}: political conflicts"
+    )
+    assert build_retrieval_query(task, context) == (
+        "Expand the subject for Northwatch {description} (City) at Era 2: political "
+        "conflicts\nSubject: entity Northwatch {description}"
+    )
+    assert draft in PromptBuilder().substitute_variables(task, context)
 
 
 def test_retrieval_query_bounds_long_task_and_keeps_subject() -> None:

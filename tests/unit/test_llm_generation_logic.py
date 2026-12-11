@@ -90,38 +90,66 @@ def test_custom_prompt_structure(qtbot, widget, monkeypatch):
     )
 
 
-def test_preview_fetches_rag(qtbot, widget, monkeypatch):
-    """An Event preview displays context retrieved for its task and subject."""
-    from PySide6.QtWidgets import QDialog
+@pytest.mark.parametrize("kind", ["event", None], ids=["event", "fallback"])
+def test_preview_fetches_rag(qtbot, widget, monkeypatch, kind):
+    """Prepared and fallback previews retrieve from the task template."""
+    from PySide6.QtWidgets import QDialog, QPlainTextEdit
 
-    context = {"name": "Test Item", "object_type": "event", "object_id": "event-id"}
+    marker = "{{RAG_CONTEXT}}"
+    draft = "Unrelated manuscript prose. " * 40 + marker
+    context = {
+        "name": "Test Item",
+        "existing_description": draft,
+    }
+    if kind:
+        context.update(object_type=kind, object_id="event-id")
     monkeypatch.setattr(widget, "_get_generation_context", lambda: context)
     monkeypatch.setattr(widget, "_resolve_db_path", lambda: "test.db")
     rag = Mock()
     rag.return_value.get_context.return_value = "Retrieved lore for the preview"
     rag.return_value.source_references = ()
-    monkeypatch.setattr("src.services.generation_worker.RAGService", rag)
+    rag_module = (
+        "src.services.generation_worker"
+        if kind
+        else "src.gui.widgets.llm_generation_widget"
+    )
+    monkeypatch.setattr(f"{rag_module}.RAGService", rag)
 
     widget.world_context_cb.setChecked(False)
     widget.spatial_cb.setChecked(False)
     widget.undated_cb.setChecked(True)
     widget.rag_cb.setChecked(True)
     widget.rag_limit_input.setText("2")
-    widget.custom_prompt_edit.setPlainText("Test Prompt")
+    widget.custom_prompt_edit.setPlainText(
+        "Expand {description}, focusing on political conflicts."
+    )
 
     def capture_preview(dialog):
-        qtbot.waitUntil(lambda: widget._prepared_request is not None)
-        assert "Retrieved lore for the preview" in dialog.text.toPlainText()
+        if kind:
+            qtbot.waitUntil(lambda: widget._prepared_request is not None)
+            display = dialog.text
+        else:
+            display = dialog.findChild(QPlainTextEdit)
+        text = display.toPlainText()
+        assert text.count("Retrieved lore for the preview") == 1
+        assert text.count(marker) == 2  # Literal marker in the draft and expanded task.
+        assert f"Expand {draft}, focusing on political conflicts." in text
         return QDialog.DialogCode.Rejected
 
     monkeypatch.setattr(QDialog, "exec", capture_preview)
     widget._on_preview_clicked()
 
     rag.assert_called_once_with("test.db")
+    subject = "event Test Item" if kind else "Test Item"
+    exclusion = (
+        {"exclude_object": ("event", "event-id")}
+        if kind
+        else {"exclude_names": ["Test Item"]}
+    )
     rag.return_value.get_context.assert_called_once_with(
-        "Test Prompt\nSubject: event Test Item",
+        f"Expand the subject, focusing on political conflicts.\nSubject: {subject}",
         top_k=2,
-        exclude_object=("event", "event-id"),
+        **exclusion,
     )
 
 

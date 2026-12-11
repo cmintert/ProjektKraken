@@ -170,6 +170,10 @@ If the context changes, **Refresh** prepares a new snapshot before Generate beco
 available again. Ordinary Generate prepares fresh context. Spatial context stays
 separately labeled and uses the captured viewing date, even in All history mode.
 The current description draft is author input, separate from saved World Context.
+When Retrieved Context is enabled, Preview and Generate search using the
+task and the selected entry's identity. If the task uses `{description}`,
+the model receives the full draft in the task and the search uses a short
+reference to the entry.
 Missing date-scoped context reports an error instead of silently using history.
 
 Generated Event and Entity descriptions cannot contain explicit dates. Kraken

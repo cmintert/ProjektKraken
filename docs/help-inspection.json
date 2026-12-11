@@ -13887,8 +13887,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._on_generate_clicked",
-      "sha256": "3e5b8bc9129aa00d26a27832e7ea2dbc8295c865b29e5cd10be3c59a4055256c",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "9080b00053e7c3f1398fe560cddafaabeea98ba910208249f350bd1ab0749e20",
+      "review_note": "KRT-161. The writing.ai guide now explains how the task drives retrieval when the generation template includes the full description. Generate still sends the configured input for explicit response review."
     },
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
@@ -13906,8 +13906,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._on_preview_clicked",
-      "sha256": "f8d912573697325e437d2946a242b01635aebd22a55d133eb4b158376a685ab9",
-      "review_note": "KRT-96: Entity Preview prepares messages in the background and exposes Generate/Refresh/Close; canonical World Context instructions and new inspection targets describe frozen send and stale refresh. Event preview retains its existing behavior.",
+      "sha256": "64e0fdf5a98406a63ed64db6f63e90e87aa5e66234881fe3a76a26c22df64142",
+      "review_note": "KRT-161. Prepared and fallback previews use task-based retrieval and preserve authored text. The existing read-only fallback preview and Close excerpts still match the controls.",
       "review": "KRT-161: reviewed source-only task defaults, explicit warning override, estimated budgeting and reference selection against updated writing.ai guidance; human/native acceptance pending."
     },
     {
@@ -14023,8 +14023,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._start_generation",
-      "sha256": "3e12191bf2059f8e678070458cf76b3b3260bfb3ccfd61d89242bd2984fa5449",
-      "review_note": "KRT-96: ordinary Generate captures fresh context; Generate from preview retains exact prepared messages. Completion/error/finished notifications are explicitly queued to the GUI and explicit response review remains unchanged."
+      "sha256": "af6d58d3f695ae21ee603027532ae6bc6564e5ef3184b41a2d355f9a001665cf",
+      "review_note": "KRT-161. Fresh Generate resolves the selected context sections. Generate from preview still sends the exact reviewed messages, with queued completion and explicit response review as described in writing.ai."
     },
     {
       "source": "src/gui/widgets/llm_generation_widget.py",

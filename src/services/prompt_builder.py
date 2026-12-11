@@ -6,7 +6,14 @@ of concerns between UI and business logic.
 """
 
 import logging
+import re
 from typing import Any, Dict, List, Optional
+
+from src.core.generation_prompt import (
+    EVIDENCE_MARKERS,
+    PromptSections,
+    render_sections,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,22 +37,27 @@ DESCRIPTION_DATE_POLICY = (
 
 _MAX_RETRIEVAL_QUERY_CHARS = 300
 _MAX_RETRIEVAL_SUBJECT_CHARS = 100
-_RETRIEVAL_PLACEHOLDERS = (
-    "{{RAG_CONTEXT}}",
-    "{{AUTHORING_CONTEXT}}",
-    "{{SPATIAL_CONTEXT}}",
-)
+_RETRIEVAL_VARIABLE = re.compile(r"\{(name|type|description|lore_date)\}")
 
 
-def build_retrieval_query(task: str, context: Dict[str, Any]) -> str:
+def build_retrieval_query(task_template: str, context: Dict[str, Any]) -> str:
     """Build a bounded search query from the task and selected object only.
 
     The assembled generation prompt and authored description must never become
     implicit search input. The task comes first so its intent survives the
     retrieval service's own 300-character limit.
     """
-    for placeholder in _RETRIEVAL_PLACEHOLDERS:
-        task = task.replace(placeholder, " ")
+    for placeholder in EVIDENCE_MARKERS.values():
+        task_template = task_template.replace(placeholder, " ")
+    variables = {
+        "name": context.get("name", ""),
+        "type": context.get("type", ""),
+        "description": "the subject",
+        "lore_date": context.get("lore_date", ""),
+    }
+    task = _RETRIEVAL_VARIABLE.sub(
+        lambda match: str(variables[match[1]]), task_template
+    )
     task_text = " ".join(task.split())
     object_type = str(context.get("object_type") or "").strip()
     name = str(context.get("name") or "").strip()
@@ -185,7 +197,28 @@ class PromptBuilder:
             Dict[str, str]: Structured prompt with 'system' and 'user' keys.
 
         """
-        user_message_parts: List[str] = []
+        sections = self.construct_sections(
+            context_str,
+            user_prompt,
+            include_rag_placeholder=include_rag_placeholder,
+            include_spatial_placeholder=include_spatial_placeholder,
+            include_authoring_placeholder=include_authoring_placeholder,
+            object_type=object_type,
+        )
+        return self.render_prompt(sections)
+
+    def construct_sections(
+        self,
+        context_str: str,
+        user_prompt: str,
+        *,
+        include_rag_placeholder: bool = False,
+        include_spatial_placeholder: bool = False,
+        include_authoring_placeholder: bool = False,
+        object_type: str | None = None,
+    ) -> PromptSections:
+        """Assemble data and evidence slots before the final task."""
+        sections: list[tuple[str, str]] = []
 
         # -- DATA: ENTITY/EVENT DETAILS -- (placed first)
         if context_str:
@@ -193,24 +226,24 @@ class PromptBuilder:
                 "entity": "Entity",
                 "event": "Event",
             }.get((object_type or "").lower(), "Item")
-            user_message_parts.append(f"[{context_label}]\n{context_str}")
+            sections.append(("subject", f"[{context_label}]\n{context_str}"))
 
         # -- DATA: AUTHORITATIVE CONTEXT -- (optional placeholder)
         if include_authoring_placeholder:
-            user_message_parts.append("{{AUTHORING_CONTEXT}}")
+            sections.append(("authoring", EVIDENCE_MARKERS["authoring"]))
 
         # -- DATA: RAG CONTEXT -- (optional placeholder)
         if include_rag_placeholder:
-            user_message_parts.append("{{RAG_CONTEXT}}")
+            sections.append(("retrieved", EVIDENCE_MARKERS["retrieved"]))
 
         # -- DATA: SPATIAL CONTEXT -- (optional placeholder)
         if include_spatial_placeholder:
-            user_message_parts.append("{{SPATIAL_CONTEXT}}")
+            sections.append(("spatial", EVIDENCE_MARKERS["spatial"]))
 
         # -- TASK -- (placed last to reduce recency bias)
-        user_message_parts.append(f"[Task]\n{user_prompt}")
+        sections.append(("task", f"[Task]\n{user_prompt}"))
+        return tuple(sections)
 
-        # Filter out empty parts and assemble
-        final_user_message = "\n\n".join(filter(None, user_message_parts))
-
-        return {"system": self.system_prompt, "user": final_user_message}
+    def render_prompt(self, sections: PromptSections) -> dict[str, str]:
+        """Render the chat provider's system and user messages."""
+        return {"system": self.system_prompt, "user": render_sections(sections)}

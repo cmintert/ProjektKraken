@@ -10,6 +10,11 @@ from PySide6.QtCore import QThread, Signal
 from src.core.ai_generation import GenerationRequest, ModelReply, PreparedGeneration
 from src.core.authoring_context import EntityAuthoringContext
 from src.core.entity_context_mode import EntityContextMode
+from src.core.generation_prompt import (
+    EVIDENCE_MARKERS,
+    render_sections,
+    resolve_sections,
+)
 from src.core.operation_trace import safe_stack
 from src.services.authoring_context_builder import (
     format_entity_authoring_context,
@@ -111,6 +116,8 @@ class GenerationWorker(QThread):
         self.provider = provider
         raw_prompt: object = request.prompt if request is not None else prompt
         self.prompt = _normalize_generation_prompt(raw_prompt)
+        self._prompt_sections = tuple(request.prompt_sections) if request else ()
+        self._evidence: dict[str, str] = {}
         if request is not None:
             self.max_tokens = request.max_tokens
             self.temperature = request.temperature
@@ -151,98 +158,93 @@ class GenerationWorker(QThread):
         self.context_warnings: list[str] = []
         self._cancelled = False
 
+    def _user_message(self) -> str:
+        return self.prompt if isinstance(self.prompt, str) else self.prompt["user"]
+
+    def _set_user_message(self, user_message: str) -> None:
+        if isinstance(self.prompt, str):
+            self.prompt = user_message
+        else:
+            self.prompt["user"] = user_message
+
+    def _has_evidence_slot(self, key: str) -> bool:
+        if self._prompt_sections:
+            return any(section == key for section, _ in self._prompt_sections)
+        return EVIDENCE_MARKERS[key] in self._user_message()
+
+    def _fill_evidence_slot(self, key: str, text: str) -> None:
+        if self._prompt_sections:
+            self._evidence[key] = text
+        else:
+            self._set_user_message(
+                self._user_message().replace(EVIDENCE_MARKERS[key], text)
+            )
+
     def _apply_rag_to_prompt(self) -> None:
-        """Inject RAG context into the prompt."""
+        """Resolve retrieval and fill its slot or apply the legacy fallback."""
         # Check if RAG is useful/enabled
         dated = self.object_type == "event" or self.entity_context_mode != "all_history"
         if dated and not self.include_undated:
             self.context_warnings.append(
                 "Undated retrieved prose excluded at the selected date."
             )
-            if isinstance(self.prompt, dict):
-                self.prompt["user"] = self.prompt["user"].replace("{{RAG_CONTEXT}}", "")
+            if self._prompt_sections or isinstance(self.prompt, dict):
+                self._fill_evidence_slot("retrieved", "")
             return
         if not self.rag_enabled or not self.db_path:
             return
-
-        rag_context = ""
-        user_msg = ""
-        prompt = self.prompt
-
-        # Extract user message for context key
-        if isinstance(prompt, dict):
-            user_msg = prompt.get("user", "")
-        else:
-            user_msg = prompt
-
-        # A zero limit disables retrieval even when a legacy prompt contains
-        # the placeholder. Empty request queries retain legacy prompt behavior.
-        should_run = self.rag_limit > 0
-
-        if should_run:
-            try:
-                # Use modular RAGService
-                rag_service = (
-                    self.rag_factory(self.db_path)
-                    if self.rag_factory
-                    else RAGService(self.db_path)
-                )
-                retrieval_query = self.retrieval_query or user_msg
-                logger.info(
-                    "RAG: Searching context (query_chars=%d limit=%d)",
-                    len(retrieval_query),
-                    self.rag_limit,
-                )
-                rag_context = rag_service.get_context(
-                    retrieval_query,
-                    top_k=self.rag_limit,
-                    **retrieval_exclusion_kwargs(
-                        self.object_type, self.object_id, self.exclude_names
-                    ),
-                )
-                self.source_references = getattr(rag_service, "source_references", ())
-                retrieval_error = getattr(rag_service, "last_error", None)
-                if isinstance(retrieval_error, str):
-                    self.context_warnings.append(retrieval_error)
-
-                if rag_context:
-                    logger.info("RAG: Found context (chars=%d)", len(rag_context))
-                else:
-                    logger.info("RAG: No context found or returned empty.")
-
-            except Exception as e:
-                logger.error(
-                    "RAG service failure error_type=%s stack=%s",
-                    type(e).__name__,
-                    safe_stack(e),
-                )
-                rag_context = ""
-
-        # Inject logic
-        if isinstance(prompt, dict):
-            if "{{RAG_CONTEXT}}" in prompt["user"]:
-                replacement = (
-                    f"[Retrieved Context]\n{rag_context}" if rag_context else ""
-                )
-                prompt["user"] = prompt["user"].replace("{{RAG_CONTEXT}}", replacement)
-            elif rag_context:
-                # Prepend if no placeholder but content found
-                prompt["user"] = f"[Context]\n{rag_context}\n\n" + prompt["user"]
-        else:
-            # String prompt
-            if "{{RAG_CONTEXT}}" in prompt:
-                replacement = (
-                    f"[Retrieved Context]\n{rag_context}" if rag_context else ""
-                )
-                prompt = prompt.replace("{{RAG_CONTEXT}}", replacement)
-            elif rag_context:
-                prompt = f"[Context]\n{rag_context}\n\n" + prompt
-
-        self.prompt = prompt
+        has_slot = self._has_evidence_slot("retrieved")
+        if self._prompt_sections and not has_slot:
+            return
+        query = self.retrieval_query
+        if not query:
+            if self._prompt_sections:
+                return
+            query = self._user_message()
+        rag_context = self._retrieve_context(self.db_path, query)
+        if has_slot:
+            self._fill_evidence_slot(
+                "retrieved",
+                f"[Retrieved Context]\n{rag_context}" if rag_context else "",
+            )
+        elif rag_context:
+            self._set_user_message(
+                f"[Context]\n{rag_context}\n\n{self._user_message()}"
+            )
         self.rag_context_used = rag_context or None
 
-        if rag_context:
-            logger.debug(f"Applied RAG context: {len(rag_context)} chars")
+    def _retrieve_context(self, db_path: str, query: str) -> str:
+        if self.rag_limit <= 0:
+            return ""
+        try:
+            rag_service = (
+                self.rag_factory(db_path) if self.rag_factory else RAGService(db_path)
+            )
+            logger.info(
+                "RAG: Searching context (query_chars=%d limit=%d)",
+                len(query),
+                self.rag_limit,
+            )
+            context = rag_service.get_context(
+                query,
+                top_k=self.rag_limit,
+                **retrieval_exclusion_kwargs(
+                    self.object_type, self.object_id, self.exclude_names
+                ),
+            )
+            self.source_references = getattr(rag_service, "source_references", ())
+            retrieval_error = getattr(rag_service, "last_error", None)
+            if isinstance(retrieval_error, str):
+                self.context_warnings.append(retrieval_error)
+            logger.info("RAG: Retrieved context (chars=%d)", len(context or ""))
+            return context or ""
+        except Exception as error:
+            logger.error(
+                "RAG service failure error_type=%s stack=%s",
+                type(error).__name__,
+                safe_stack(error),
+            )
+            return ""
 
     def _lookup_entity_context(self) -> EntityAuthoringContext | None:
         assert self.db_path is not None and self.object_id is not None
@@ -257,10 +259,7 @@ class GenerationWorker(QThread):
 
     def _apply_authoring_context_to_prompt(self) -> None:
         """Inject deterministic authoring context using a read-only connection."""
-        placeholder = "{{AUTHORING_CONTEXT}}"
-        prompt = self.prompt
-        user_msg = prompt.get("user", "") if isinstance(prompt, dict) else prompt
-        if placeholder not in user_msg:
+        if not self._has_evidence_slot("authoring"):
             return
 
         context_text: Optional[str] = None
@@ -355,11 +354,7 @@ class GenerationWorker(QThread):
                     self.description_date_values = tuple(values)
 
         self.authoring_context_used = context_text
-        if isinstance(prompt, dict):
-            prompt["user"] = prompt["user"].replace(placeholder, context_text or "")
-        else:
-            prompt = prompt.replace(placeholder, context_text or "")
-        self.prompt = prompt
+        self._fill_evidence_slot("authoring", context_text or "")
 
     def _apply_spatial_to_prompt(self) -> None:
         """Inject spatial context into the prompt (mirrors ``_apply_rag_to_prompt``).
@@ -370,10 +365,7 @@ class GenerationWorker(QThread):
         spatial context is disabled, no DB is available, or the quality
         gate fails.
         """
-        placeholder = "{{SPATIAL_CONTEXT}}"
-        prompt = self.prompt
-        user_msg = prompt.get("user", "") if isinstance(prompt, dict) else prompt
-        if placeholder not in user_msg:
+        if not self._has_evidence_slot("spatial"):
             return
 
         context_text: Optional[str] = None
@@ -393,12 +385,7 @@ class GenerationWorker(QThread):
             )
 
         self.spatial_context_used = context_text
-        replacement = context_text if context_text else ""
-        if isinstance(prompt, dict):
-            prompt["user"] = prompt["user"].replace(placeholder, replacement)
-        else:
-            prompt = prompt.replace(placeholder, replacement)
-        self.prompt = prompt
+        self._fill_evidence_slot("spatial", context_text or "")
 
         if context_text:
             logger.debug(
@@ -414,6 +401,9 @@ class GenerationWorker(QThread):
                 self._apply_rag_to_prompt()
             if not self._cancelled:
                 self._apply_spatial_to_prompt()
+            sections = resolve_sections(self._prompt_sections, self._evidence)
+            if sections:
+                self._set_user_message(render_sections(sections))
             prompt = (
                 self.prompt if isinstance(self.prompt, dict) else {"user": self.prompt}
             )
@@ -425,6 +415,7 @@ class GenerationWorker(QThread):
                 self.description_date_values,
                 self.source_references,
                 tuple(self.context_warnings),
+                sections,
             )
         prepared = self.prepared
         self.prompt = dict(prepared.prompt)

@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from src.core.generation_prompt import PromptSections
+
 AI_GENERATION_PREFERENCES_VERSION = 3
 
 
@@ -91,6 +93,7 @@ class PreparedGeneration:
     description_date_values: tuple[float, ...] = ()
     source_references: tuple[tuple[str, str], ...] = ()
     context_warnings: tuple[str, ...] = ()
+    prompt_sections: PromptSections = ()
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "PreparedGeneration":
@@ -109,6 +112,7 @@ class PreparedGeneration:
             tuple(float(value) for value in data.get("description_date_values", [])),
             tuple(tuple(item) for item in data.get("source_references", [])),
             tuple(str(item) for item in data.get("context_warnings", [])),
+            tuple((key, text) for key, text in data.get("prompt_sections", ())),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -121,6 +125,7 @@ class PreparedGeneration:
             "description_date_values": list(self.description_date_values),
             "source_references": list(self.source_references),
             "context_warnings": list(self.context_warnings),
+            "prompt_sections": self.prompt_sections,
         }
 
 
@@ -149,6 +154,7 @@ class GenerationRequest:
     operation: str = "custom"
     budget_mode: str = "manual"
     prepared: PreparedGeneration | None = None
+    prompt_sections: PromptSections = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Return a serialization-safe snapshot for queued boundaries."""
@@ -174,6 +180,7 @@ class GenerationRequest:
             "operation": self.operation,
             "budget_mode": self.budget_mode,
             "prepared": self.prepared.to_dict() if self.prepared is not None else None,
+            "prompt_sections": self.prompt_sections,
         }
 
 

@@ -43,6 +43,7 @@ from src.core.ai_generation import (
     TaskTemplate,
 )
 from src.core.description_date_policy import find_description_dates
+from src.core.generation_prompt import PromptSections, resolve_sections
 from src.core.generation_quality import output_allowance
 from src.core.logging_config import get_world_audit_log_path
 from src.core.operation_trace import safe_stack
@@ -974,14 +975,14 @@ class LLMGenerationWidget(QWidget):
         # Build prompt using PromptBuilder service
         builder = PromptBuilder(system_prompt=self._get_system_prompt())
         context_str = builder.build_context_string(context)
-        user_prompt = builder.substitute_variables(user_prompt, context)
         retrieval_query = build_retrieval_query(user_prompt, context)
+        user_prompt = builder.substitute_variables(user_prompt, context)
         object_type = str(context.get("object_type") or "")
         authoring_enabled = object_type in {"entity", "event"} and (
             self.world_context_cb.isChecked()
         )
         spatial_enabled = object_type != "event" and self.spatial_cb.isChecked()
-        prompt = builder.construct_prompt(
+        prompt_sections = builder.construct_sections(
             context_str,
             user_prompt,
             include_rag_placeholder=self.rag_cb.isChecked(),
@@ -989,6 +990,7 @@ class LLMGenerationWidget(QWidget):
             include_authoring_placeholder=authoring_enabled,
             object_type=object_type,
         )
+        prompt = builder.render_prompt(prompt_sections)
         self.status_label.setText("Generating with context...")
 
         # Get temperature as float (0.0-2.0)
@@ -1024,6 +1026,7 @@ class LLMGenerationWidget(QWidget):
                 object_id=context.get("object_id") or None,
                 object_type=context.get("object_type") or None,
                 retrieval_query=retrieval_query,
+                prompt_sections=prompt_sections,
             )
 
         except Exception as e:
@@ -1182,6 +1185,7 @@ class LLMGenerationWidget(QWidget):
         object_type: Optional[str] = None,
         retrieval_query: str = "",
         prepared_request: GenerationRequest | None = None,
+        prompt_sections: PromptSections = (),
     ) -> None:
         """Start generation in worker thread."""
         self._audit_interaction_id = new_interaction_id()
@@ -1200,7 +1204,13 @@ class LLMGenerationWidget(QWidget):
         self._set_world_context_used_visible(False)
 
         request = prepared_request or self._capture_generation_request(
-            prompt, temperature, db_path, object_id, object_type, retrieval_query
+            prompt,
+            temperature,
+            db_path,
+            object_id,
+            object_type,
+            retrieval_query,
+            prompt_sections,
         )
         self._worker = GenerationWorker(
             self._current_provider,
@@ -1232,6 +1242,7 @@ class LLMGenerationWidget(QWidget):
         object_id: str | None,
         object_type: str | None,
         retrieval_query: str,
+        prompt_sections: PromptSections = (),
     ) -> GenerationRequest:
         """Capture identity, mode and one date for both preview and generation."""
         current_context = self._get_generation_context() or {}
@@ -1258,6 +1269,7 @@ class LLMGenerationWidget(QWidget):
         # Create worker
         return GenerationRequest(
             prompt=dict(prompt),
+            prompt_sections=prompt_sections,
             max_tokens=(
                 output_allowance(
                     str(current_context.get("existing_description", "")),
@@ -1933,22 +1945,26 @@ class LLMGenerationWidget(QWidget):
         self.invalidate_context_preview()
         dialog.status.setText("Preparing context…")
         builder = PromptBuilder(system_prompt=self._get_system_prompt())
-        task = builder.substitute_variables(task, context)
-        prompt = builder.construct_prompt(
+        retrieval_query = build_retrieval_query(task, context)
+        object_type = str(context.get("object_type", "entity"))
+        prompt_sections = builder.construct_sections(
             builder.build_context_string(context),
-            task,
+            builder.substitute_variables(task, context),
             include_rag_placeholder=self.rag_cb.isChecked(),
-            include_spatial_placeholder=self.spatial_cb.isChecked(),
+            include_spatial_placeholder=object_type != "event"
+            and self.spatial_cb.isChecked(),
             include_authoring_placeholder=self.world_context_cb.isChecked(),
-            object_type=str(context.get("object_type", "entity")),
+            object_type=object_type,
         )
+        prompt = builder.render_prompt(prompt_sections)
         request = self._capture_generation_request(
             prompt,
             self.temperature_spin.value() / 100.0,
             self._resolve_db_path(),
             str(context.get("object_id") or "") or None,
-            str(context.get("object_type", "entity")),
-            build_retrieval_query(task, context),
+            object_type,
+            retrieval_query,
+            prompt_sections,
         )
         epoch = self._preview_epoch
         worker = GenerationWorker(
@@ -2092,14 +2108,14 @@ class LLMGenerationWidget(QWidget):
         # Build prompt using PromptBuilder (same as generate path)
         builder = PromptBuilder(system_prompt=self._get_system_prompt())
         context_str = builder.build_context_string(context)
-        user_prompt = builder.substitute_variables(user_prompt, context)
         retrieval_query = build_retrieval_query(user_prompt, context)
+        user_prompt = builder.substitute_variables(user_prompt, context)
         object_type = str(context.get("object_type") or "")
         authoring_enabled = object_type in {"entity", "event"} and (
             self.world_context_cb.isChecked()
         )
         spatial_enabled = object_type != "event" and self.spatial_cb.isChecked()
-        prompt = builder.construct_prompt(
+        prompt_sections = builder.construct_sections(
             context_str,
             user_prompt,
             include_rag_placeholder=self.rag_cb.isChecked(),
@@ -2125,23 +2141,19 @@ class LLMGenerationWidget(QWidget):
             else None
         )
 
-        if authoring_enabled and db_path:
-            prompt["user"] = prompt["user"].replace(
-                "{{AUTHORING_CONTEXT}}",
-                self._preview_authoring_context(db_path, context),
+        evidence = {}
+        if authoring_enabled:
+            evidence["authoring"] = (
+                self._preview_authoring_context(db_path, context) if db_path else ""
             )
-        elif authoring_enabled:
-            prompt["user"] = prompt["user"].replace("{{AUTHORING_CONTEXT}}", "")
 
         # Perform RAG search for preview
         rag_context = ""
-        # prompt is a dict with 'system' and 'user' keys
-        user_msg = prompt.get("user", "")
-        if db_path and "{{RAG_CONTEXT}}" in user_msg:
+        if db_path and self.rag_cb.isChecked():
             # Show loading status (simple blocking for now as requested)
             try:
                 rag_limit = self._get_rag_limit()
-                if rag_limit > 0:
+                if rag_limit > 0 and retrieval_query:
                     rag_service = RAGService(db_path)
                     logger.info(
                         "Preview RAG: Searching context query_chars=%d limit=%d",
@@ -2173,19 +2185,19 @@ class LLMGenerationWidget(QWidget):
                     safe_stack(e),
                 )
 
-            # Update the user message in the prompt dict
-            replacement = f"[Retrieved Context]\n{rag_context}" if rag_context else ""
-            prompt["user"] = user_msg.replace("{{RAG_CONTEXT}}", replacement)
+            evidence["retrieved"] = (
+                f"[Retrieved Context]\n{rag_context}" if rag_context else ""
+            )
 
         # Resolve spatial context for preview, mirroring the worker's path
         if spatial_enabled and db_path:
             spatial_text = self._preview_spatial_context(db_path, context)
-            replacement = (
+            evidence["spatial"] = (
                 spatial_text
                 if spatial_text
                 else "[Spatial Context]\n(No spatial context available)"
             )
-            prompt["user"] = prompt["user"].replace("{{SPATIAL_CONTEXT}}", replacement)
+        prompt = builder.render_prompt(resolve_sections(prompt_sections, evidence))
 
         # Format for display in preview (show keys clearly)
         display_text = (

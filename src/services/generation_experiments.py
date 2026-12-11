@@ -182,9 +182,10 @@ class GenerationExperiments(QObject):
             context["lore_date"] = snapshot["lore_date_caption"]
         if args["kind"] == "entity":
             context["entity_context_mode"] = args.get("context_mode", "all_history")
+        retrieval_query = build_retrieval_query(task, context)
         task = builder.substitute_variables(task, context)
         details = builder.build_context_string(context)
-        prompt = builder.construct_prompt(
+        prompt_sections = builder.construct_sections(
             details,
             task,
             include_authoring_placeholder=authoring_enabled,
@@ -193,6 +194,7 @@ class GenerationExperiments(QObject):
             and prefs.spatial_enabled,
             object_type=args["kind"],
         )
+        prompt = builder.render_prompt(prompt_sections)
         request = GenerationRequest(
             prompt,
             max_tokens=(
@@ -206,7 +208,8 @@ class GenerationExperiments(QObject):
             object_type=args["kind"],
             rag_enabled=prefs.rag_enabled,
             rag_limit=prefs.rag_limit,
-            retrieval_query=build_retrieval_query(task, context),
+            retrieval_query=retrieval_query,
+            prompt_sections=prompt_sections,
             authoring_context_enabled=authoring_enabled,
             include_undated=bool(args.get("include_undated", False)),
             operation=operation,
@@ -387,7 +390,10 @@ class GenerationExperiments(QObject):
         if entry["state"] != "ready" or self._busy.is_set():
             raise McpFailure("BUSY")
         prompt = render_variant(
-            entry["baseline"], entry["blocks"], args.get("variant") or {}
+            entry["baseline"],
+            entry["blocks"],
+            args.get("variant") or {},
+            sections=entry.get("prepared", {}).get("prompt_sections", ()),
         )
         trial = str(uuid.uuid4())
         entry["trials"][trial] = {
@@ -410,7 +416,9 @@ class GenerationExperiments(QObject):
         variant: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         prepared = replace(
-            PreparedGeneration.from_dict(entry["prepared"]), prompt=prompt
+            PreparedGeneration.from_dict(entry["prepared"]),
+            prompt=prompt,
+            prompt_sections=(),
         )
         request_data = {**entry["request"], "prepared": prepared}
         if variant and "max_tokens" in variant:

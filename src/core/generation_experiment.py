@@ -4,6 +4,7 @@ import hashlib
 import json
 from typing import Any
 
+from src.core.generation_prompt import PromptSections, render_sections
 from src.core.mcp_access import McpFailure
 
 MAX_VARIANT_CHARS = 8000
@@ -16,22 +17,22 @@ def fingerprint(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def _exclude_blocks(
-    baseline: dict[str, str], blocks: dict[str, str], excluded: list[str]
+def _render_baseline_variant(
+    baseline: dict[str, str],
+    sections: PromptSections,
+    excluded: list[str],
+    instruction: str,
 ) -> dict[str, str]:
-    """Remove only exact frozen sections while retaining other message bytes."""
+    """Apply changes to the exact baseline, retaining its surrounding bytes."""
     result = dict(baseline)
-    prefixes = {"retrieved": "[Retrieved Context]", "spatial": "[Spatial Context]"}
-    for key in excluded:
-        block = blocks[key]
-        prefix = prefixes.get(key)
-        candidates = [f"{prefix}\n{block}", block] if prefix else [block]
-        for candidate in candidates:
-            if result["user"].count(candidate) == 1:
-                result["user"] = result["user"].replace(candidate, "", 1)
-                break
-        else:
-            raise McpFailure("INVALID_INPUT", "AMBIGUOUS_FROZEN_BLOCK")
+    if excluded:
+        if set(excluded) - {key for key, _ in sections}:
+            raise McpFailure("INVALID_INPUT", "MISSING_FROZEN_BLOCK")
+        result["user"] = render_sections(
+            tuple((key, "" if key in excluded else text) for key, text in sections)
+        )
+    if instruction:
+        result["user"] += "\n\n" + instruction
     return result
 
 
@@ -39,6 +40,8 @@ def render_variant(
     baseline: dict[str, str],
     blocks: dict[str, str],
     variant: dict[str, Any],
+    *,
+    sections: PromptSections = (),
 ) -> dict[str, str]:
     """Reorder whole immutable blocks with temporary surrounding instructions."""
     if not variant:
@@ -86,8 +89,8 @@ def render_variant(
         or len(json.dumps(variant)) > MAX_VARIANT_CHARS
     ):
         raise McpFailure("INVALID_INPUT")
-    if not set(variant) - {"exclude", "max_tokens"}:
-        return _exclude_blocks(baseline, blocks, excluded)
+    if not {"order", "headings", "separator"}.intersection(variant):
+        return _render_baseline_variant(baseline, sections, excluded, instruction)
     parts = [headings.get(key, "") + "\n" + blocks[key] for key in order]
     return {
         "system": baseline["system"],
