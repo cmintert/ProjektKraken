@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QMenu, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractSlider, QMenu, QVBoxLayout, QWidget
 
 from src.core.entities import Entity
 from src.core.events import Event
@@ -384,10 +384,20 @@ def test_typewriter_centers_keyboard_edits_after_manual_positioning(focus_setup,
     surface.toc_button.setChecked(True)
     position = text.get_headings()[25][2]
     view.toc_widget.header_clicked.emit(position)
-    qtbot.wait(10)
-    top = text.cursorRect().top()
-    assert abs(top) <= 2
+
+    def centered():
+        return (
+            abs(text.cursorRect().center().y() - text.viewport().rect().center().y())
+            <= 1
+        )
+
+    qtbot.waitUntil(centered)
+    view.toc_widget.header_clicked.emit(position)
+    qtbot.waitUntil(centered)
     text.setFocus()
+    qtbot.keyClick(text, Qt.Key.Key_Home, Qt.KeyboardModifier.ControlModifier)
+    assert text.textCursor().position() == 0
+    qtbot.waitUntil(centered)
     qtbot.keyClick(text, Qt.Key.Key_Right)
     qtbot.waitUntil(
         lambda: abs(
@@ -396,9 +406,10 @@ def test_typewriter_centers_keyboard_edits_after_manual_positioning(focus_setup,
         <= 1
     )
     bar = text.verticalScrollBar()
-    bar.setValue(0)
+    bar.triggerAction(QAbstractSlider.SliderAction.SliderPageStepAdd)
+    browsed = bar.value()
     qtbot.wait(10)
-    assert bar.value() == 0
+    assert bar.value() == browsed
     paragraph.trigger()
     text.moveCursor(QTextCursor.MoveOperation.Start)
     qtbot.keyClicks(text, "Text ")
@@ -453,6 +464,36 @@ def test_typewriter_centers_empty_draft_through_wraps_and_final_line(
     assert text.verticalScrollBar().minimum() == 0
     assert text.verticalScrollBarPolicy() == policy
     controller.enter(editor)
+    qtbot.waitUntil(centered)
+
+
+def test_typewriter_stays_centered_when_window_is_maximized(focus_setup, qtbot):
+    window, editor, controller = focus_setup
+    view = editor.desc_edit
+    view.set_wiki_text("Long paragraph " * 12 + "\n\nAnother paragraph")
+    controller.enter(editor)
+    text = view.editor
+    text.moveCursor(QTextCursor.MoveOperation.Start)
+    editor._focus_surface.options_button.menu().actions()[1].trigger()
+
+    def centered():
+        return (
+            abs(text.cursorRect().center().y() - text.viewport().rect().center().y())
+            <= 1
+        )
+
+    qtbot.waitUntil(centered)
+    # Qt can see a modifier key before Windows handles the maximize shortcut.
+    qtbot.keyClick(text, Qt.Key.Key_Meta)
+    qtbot.keyClick(text, Qt.Key.Key_Up, Qt.KeyboardModifier.MetaModifier)
+    window.showMaximized()
+    qtbot.wait(50)
+    assert window.isMaximized()
+    assert controller.active is editor
+    assert text.textCursor().position() == 0
+    qtbot.waitUntil(centered)
+    window.showNormal()
+    qtbot.wait(50)
     qtbot.waitUntil(centered)
 
 

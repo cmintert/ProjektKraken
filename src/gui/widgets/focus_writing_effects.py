@@ -38,7 +38,6 @@ _BROWSE_EVENTS = {
     QEvent.Type.MouseButtonPress,
     QEvent.Type.MouseButtonDblClick,
     QEvent.Type.Wheel,
-    QEvent.Type.FocusOut,
 }
 _SOURCE_UNITS = {"paragraph_open", "heading_open", "fence", "code_block", "html_block"}
 
@@ -82,8 +81,11 @@ class FocusWritingEffects(QObject):
             widget.installEventFilter(self)
         self._editor_connections = (
             editor.cursorPositionChanged.connect(self.refresh),
+            editor.cursorPositionChanged.connect(self.follow_cursor),
             editor.selectionChanged.connect(self.refresh),
             editor.verticalScrollBar().valueChanged.connect(self.refresh),
+            editor.verticalScrollBar().rangeChanged.connect(self._layout_changed),
+            editor.verticalScrollBar().actionTriggered.connect(self.cancel_centering),
             editor.document_replacing.connect(self._before_document_change),
             editor.view_mode_changed.connect(self._bind_document),
         )
@@ -142,15 +144,31 @@ class FocusWritingEffects(QObject):
         self._pending_center = None
         self.following_caret = False
 
+    def follow_cursor(self) -> None:
+        """Center after a caret move, including jumps from editor commands."""
+        if self.scrolling_enabled:
+            self.following_caret = True
+            self._pending_center = None
+            self._center.start()
+
+    def _layout_changed(self) -> None:
+        # Qt can restore the native range after a deferred document relayout.
+        if self.following_caret:
+            self.follow_cursor()
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         """Observe the input source without consuming the editor event."""
         kind = event.type()
         if kind in _BROWSE_EVENTS:
             self.cancel_centering()
+        elif (
+            kind == QEvent.Type.MouseButtonRelease and watched is self.editor.viewport()
+        ):
+            self.follow_cursor()
         elif kind == QEvent.Type.Resize:
             self.refresh()
-            if self.following_caret and watched is self.editor.viewport():
-                self._center.start()
+            if watched is self.editor.viewport():
+                self._layout_changed()
         elif kind == QEvent.Type.Show and watched is self.editor:
             if self.scrolling_enabled:
                 self.following_caret = True
@@ -172,7 +190,6 @@ class FocusWritingEffects(QObject):
         )
 
     def _observe_input(self, writing: bool) -> None:
-        self.cancel_centering()
         if self.scrolling_enabled and writing and not self._popup_is_open():
             self.following_caret = True
             self._pending_center = (
@@ -221,6 +238,7 @@ class FocusWritingEffects(QObject):
         if removed or added:
             self._source_units = None
             self.refresh()
+            self.follow_cursor()
 
     def _source_unit(self, line: int) -> tuple[int, int]:
         if self._source_units is None:

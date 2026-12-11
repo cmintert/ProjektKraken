@@ -398,8 +398,8 @@ from Help keeps Focus writing active; closing Help does not exit the writing sur
 **Paragraph focus** keeps your current paragraph at full contrast while dimming
 surrounding prose. **Typewriter scrolling** places the current line at the vertical
 center as soon as you enable it, even in an empty draft. The line stays centered
-as you type, wrap onto a new line, or press Enter. You can scroll or jump using **Contents**
-before resuming your edit.
+as you type, move the caret, or jump to a heading using **Contents**.
+You can scroll to browse without moving the caret.
 
 To adjust the width, open **Settings → Kraken → Writing**, choose **Standard**,
 **Wide**, or **Fill pane** under **Focus writing width**, then select **Apply**.
@@ -1687,7 +1687,7 @@ surrounding prose.
 (help-inspect-focus-writing-typewriter)=
 
 **Typewriter scrolling** — Center the caret from the first line through the last.
-You can scroll or jump to a heading and resume centered typing with your next edit.
+Moving the caret or jumping to a heading centers the new line.
 
 (help-inspect-src-gui-widgets-lore-duration-widget-loredurationwidget-create-spinbox-spin)=
 

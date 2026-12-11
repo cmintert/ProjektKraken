@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-10
-**Commit:** 8cfde305
+**Last Updated:** 2026-12-11
+**Commit:** 594256fe
 ---
 
 # Changelog
@@ -107,6 +107,10 @@ All notable changes to this project will be documented in this file.
   share one undo step, and the graph retains node positions during authoring.
 
 ### Fixed
+
+- *(2026-12-11)* **Typewriter scrolling (KRT-196)**. Kept the caret centered
+  when jumping to headings, moving through the draft, or maximizing and
+  restoring the window. Updated contextual Help and added regression coverage.
 
 - *(2026-12-10)* **Generation preferences (KRT-161)**. Restored each world's
   generation controls and Entity and Event prompt drafts, including empty

@@ -13531,8 +13531,8 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._enter_view",
-      "sha256": "058142af73eb60fe00edc5c11f34fefaeaf3214279a36b83c0f38749f1f2f955",
-      "review_note": "KRT-196: font, view mode and Contents updates refresh the single live editor while Focus writing is active. KRT-196 review: retain connection handles for this session; the entry route and wiring behavior are unchanged."
+      "sha256": "1462976358ac72f76563aa0cba978661d112a1c540f09faa06a3b3ca3178cd94",
+      "review_note": "KRT-196: font, view mode and Contents updates refresh the single live editor while Focus writing is active. KRT-196 review: retain connection handles for this session; Contents navigation centers the heading when Typewriter scrolling is active."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",

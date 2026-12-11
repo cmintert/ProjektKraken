@@ -383,7 +383,7 @@ class FocusWritingController(QObject):
         surface.view_connections = (
             view.editor.view_mode_changed.connect(surface.reflow),
             view.editor.writing_font_changed.connect(surface.reflow),
-            view.toc_widget.header_clicked.connect(surface.effects.cancel_centering),
+            view.toc_widget.header_clicked.connect(surface.effects.follow_cursor),
         )
         content_layout = editor._content_widget.layout()
         content_layout.insertWidget(
