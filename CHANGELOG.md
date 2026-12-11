@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-11
-**Commit:** 0d7f2118
+**Commit:** 4212481b
 ---
 
 # Changelog
@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Maintenance
+
+- *(2026-12-11)* **AI preview test inventory**. Record the prepared Event and
+  fallback preview cases in the reviewed test inventory.
 
 - *(2026-12-10)* **AI settings (KRT-161)**. Unified the portable preference
   cache and world loading path. Added regression coverage for legacy migration,
