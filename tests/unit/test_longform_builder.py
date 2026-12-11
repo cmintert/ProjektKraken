@@ -351,79 +351,41 @@ def test_build_longform_sequence_nesting(mock_connection):
 
 
 def test_build_longform_sequence_heading_levels(mock_connection):
-    """Test that heading levels are computed correctly."""
+    """Derive headings from ancestry even when saved depths disagree."""
     rows = [
         MockRow(
             {
-                "id": "level-0",
-                "name": "Level 0",
+                "id": str(depth),
+                "name": f"Level {depth}",
                 "description": "",
                 "attributes": json.dumps(
                     {
                         "_longform": {
                             "default": {
                                 "position": 100.0,
-                                "depth": 0,
-                                "parent_id": None,
+                                "depth": 42 if depth == 0 else None,
+                                "parent_id": str(depth - 1) if depth else None,
                             }
                         }
                     }
                 ),
             }
-        ),
-        MockRow(
-            {
-                "id": "level-5",
-                "name": "Level 5",
-                "description": "",
-                "attributes": json.dumps(
-                    {
-                        "_longform": {
-                            "default": {
-                                "position": 200.0,
-                                "depth": 5,
-                                "parent_id": None,
-                            }
-                        }
-                    }
-                ),
-            }
-        ),
-        MockRow(
-            {
-                "id": "level-10",
-                "name": "Level 10 (capped at 6)",
-                "description": "",
-                "attributes": json.dumps(
-                    {
-                        "_longform": {
-                            "default": {
-                                "position": 300.0,
-                                "depth": 10,
-                                "parent_id": None,
-                            }
-                        }
-                    }
-                ),
-            }
-        ),
+        )
+        for depth in range(8)
     ]
 
     def execute_side_effect(query, *args):
         cursor = MagicMock()
-        if "events" in query:
-            cursor.fetchall.return_value = rows
-        else:
-            cursor.fetchall.return_value = []
+        cursor.fetchall.return_value = rows if "events" in query else []
         return cursor
 
     mock_connection.execute.side_effect = execute_side_effect
-
     sequence = longform_builder.build_longform_sequence(mock_connection)
-
-    assert sequence[0]["heading_level"] == 1  # depth 0 -> level 1
-    assert sequence[1]["heading_level"] == 6  # depth 5 -> level 6
-    assert sequence[2]["heading_level"] == 6  # depth 10 -> level 6 (capped)
+    assert [row["heading_level"] for row in sequence] == [1, 2, 3, 4, 5, 6, 6, 6]
+    assert sequence[0]["meta"]["depth"] == 42
+    assert all(
+        "SELECT" in call.args[0] for call in mock_connection.execute.call_args_list
+    )
 
 
 # Test insert_or_update_longform_meta

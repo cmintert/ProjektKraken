@@ -10670,26 +10670,26 @@
     {
       "source": "src/commands/longform_commands.py",
       "symbol": "DemoteLongformEntryCommand.execute",
-      "sha256": "a92607cc3d48eabdafdf8e361da6c25e653ea8cba6ab95277bee115ae8df0f3a",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "c5500f76d54f1f24e2cb7f8cb35072c2c445e0e77a5b0a591e784d30b62d14e1",
+      "review_note": "KRT-197. Demote still nests beneath the preceding saved sibling. The whole subtree follows, with exact undo."
     },
     {
       "source": "src/commands/longform_commands.py",
       "symbol": "MoveLongformEntryCommand.execute",
-      "sha256": "40a48b7bbb3475cbd3ca503830ff60b18e2ceb9b81b60bab9cbb362bc99eb2e8",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "25a64362e88e092730a0acdf46ab9e782331dfe51750ef481ad5d65a3139c70e",
+      "review_note": "KRT-197. Relative moves resolve against the saved outline before applying order and heading changes as one undoable edit."
     },
     {
       "source": "src/commands/longform_commands.py",
       "symbol": "PromoteLongformEntryCommand.execute",
-      "sha256": "b54542d6b3ff2b412d1acd87afb8996ec15d12000ebf659f49aa24c7b89c706a",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "e5a35cda705af4d3db8ef118fd0148b3ad362f5a34c58b4c7d45789b5a8327ab",
+      "review_note": "KRT-197. Promote still lifts the section one level. Descendants stay with the section and their headings follow the new hierarchy."
     },
     {
       "source": "src/commands/longform_commands.py",
       "symbol": "RemoveLongformEntryCommand.execute",
-      "sha256": "2883c13a9b353b4233ca25598a919e816161e7cf76c2e8157ba681f7993ae5dd",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "4631e814508a0e57c3b7ea37a9516e53fc4712e51ace0f85ccd227c08d2a990f",
+      "review_note": "KRT-197. Remove from document still excludes only the selected entry and lifts its children in reading order. Their depths follow the resulting hierarchy."
     },
     {
       "source": "src/commands/longform_commands.py",
@@ -10700,8 +10700,8 @@
     {
       "source": "src/commands/longform_commands.py",
       "symbol": "_LongformMetadataCommand.undo",
-      "sha256": "007eeead82ed7b40884fba8f4c72eab477d16570aa2a2032ec39a85d993878b1",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "f320559335d2dcfa96b6fedebe5ad6ea3db3706834867a1bb8b9ff03f8835ad7",
+      "review_note": "KRT-197. One undo restores every affected Longform row, including depths and sibling positions, while preserving other attributes."
     },
     {
       "source": "src/commands/map_crud_commands.py",
@@ -14173,8 +14173,8 @@
     {
       "source": "src/gui/widgets/longform/outline.py",
       "symbol": "LongformOutlineWidget._demote_selected",
-      "sha256": "af55745a858d16ed9477c4f493c71b38898adae69e6777d35d99029c9029e9bc",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "6d9f7bc70a2328dc9c1ea4cd667d6cee70eb39c41d5e5acc1b648f6435386bea",
+      "review_note": "KRT-197. The Demote route is paused during filtering. Clear Filters restores movement after the full outline loads."
     },
     {
       "source": "src/gui/widgets/longform/outline.py",
@@ -14197,20 +14197,20 @@
     {
       "source": "src/gui/widgets/longform/outline.py",
       "symbol": "LongformOutlineWidget._move_down_selected",
-      "sha256": "724600fd8e7ebd77b8bd092aa2429c149b5dd19403fdd585d3afb33a659c937c",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "5ccb54279f4f22c076b5aa52f43ff9764c737ee1a7a4ca6a34927cfb4c8badd8",
+      "review_note": "KRT-197. Move Down acts on a sibling in the full outline. Clear Filters restores access to the action."
     },
     {
       "source": "src/gui/widgets/longform/outline.py",
       "symbol": "LongformOutlineWidget._move_up_selected",
-      "sha256": "021b840f0bed7ec995a57b4079fcf78f4c999cf6ff34e1d569ebfcff5584c149",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "939bfecab84bdfec3e1774cace1570e667fba1f855a01b472e9105bbf299bb54",
+      "review_note": "KRT-197. Move Up acts on a sibling in the full outline. Clear Filters restores access to the action."
     },
     {
       "source": "src/gui/widgets/longform/outline.py",
       "symbol": "LongformOutlineWidget._promote_selected",
-      "sha256": "96c9e9a200e657808c31a11d4cd237d67b2a6b0e613fd9aa074600b729c31fa3",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "e18f4ed51c12b0a3da5d2deea03c986944c859b54c873ba4502b1510639ccffc",
+      "review_note": "KRT-197. Promote and its keyboard shortcut pause during filtering until the full outline is restored."
     },
     {
       "source": "src/gui/widgets/longform/outline.py",
@@ -14227,8 +14227,8 @@
     {
       "source": "src/gui/widgets/longform/outline.py",
       "symbol": "LongformOutlineWidget.populate_actions_menu",
-      "sha256": "354137e348ce7d98805e4d513c0996c6e6cc49a7bf3ebaf0566e74970ce5353a",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "dcdb2bfa91fc5081c8ce09b2d8b23c7a2ac9767d11e85f4c2e9791b9ad3a3472",
+      "review_note": "KRT-197. Both menus pause structural moves during filtering and point to Clear Filters. Membership and world deletion keep their distinct routes."
     },
     {
       "source": "src/gui/widgets/lore_date_widget.py",

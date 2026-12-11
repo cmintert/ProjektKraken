@@ -5,7 +5,7 @@ MainWindow to reduce its size and improve maintainability.
 """
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from PySide6.QtCore import Q_ARG, QObject, QTimer, Signal, Slot
 from PySide6.QtWidgets import QDialog, QMessageBox
@@ -19,9 +19,9 @@ from src.commands.longform_commands import (
     RemoveLongformEntryCommand,
 )
 from src.core.logging_config import get_logger
+from src.core.longform_placement import LongformPlacement
 from src.gui.ui_constants import COMPLETION_FEEDBACK_TIMEOUT_MS
 from src.gui.widgets.auto_closing_message_box import AutoClosingMessageBox
-from src.services.longform_builder import DEFAULT_POSITION_GAP
 
 if TYPE_CHECKING:
     from src.app.main_window import MainWindow
@@ -57,6 +57,7 @@ class LongformManager(QObject):
         self._pending_sequence: list | None = None
         self._load_in_flight = False
         self._dirty = True
+        self._outline_moves_paused = False
         self._reload_timer = QTimer(self)
         self._reload_timer.setSingleShot(True)
         self._reload_timer.setInterval(100)
@@ -176,6 +177,7 @@ class LongformManager(QObject):
         self.window.data_coordinator.cached_longform_sequence = sequence
         if self._is_active():
             self.window.longform_editor.load_sequence(sequence)
+        self._pause_outline_moves(bool(self.window.longform_filter_config))
 
     def on_command_finished_reload_longform(self) -> None:
         """Handler to reload longform sequence after command completion."""
@@ -203,19 +205,24 @@ class LongformManager(QObject):
             current_config=self.window.longform_filter_config,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            config = dialog.get_filter_config()
-            self.window.longform_filter_config = config
+            self._apply_filter(dialog.get_filter_config())
 
-            logger.info(f"Applying longform filter: {config}")
-            # Refresh longform view with new filter
-            self.load_longform_sequence()
+    def _apply_filter(self, config: dict) -> None:
+        if not any(config.get(key) for key in ("include", "exclude", "object_type")):
+            config = {}
+        self._pause_outline_moves(True)
+        self.window.longform_filter_config = config
+        logger.info("Applying Longform filter: %s", config)
+        self.load_longform_sequence()
+
+    def _pause_outline_moves(self, paused: bool) -> None:
+        self._outline_moves_paused = paused
+        self.window.longform_editor.outline.set_moves_paused(paused)
 
     @Slot()
     def clear_longform_filter(self) -> None:
         """Clears the longform filter and reloads the longform view."""
-        logger.info("Clearing longform filters")
-        self.window.longform_filter_config = {}
-        self.load_longform_sequence()
+        self._apply_filter({})
 
     def promote_longform_entry(self, table: str, row_id: str, old_meta: dict) -> None:
         """Promotes a longform entry by reducing its depth.
@@ -226,6 +233,8 @@ class LongformManager(QObject):
             old_meta: Previous longform metadata for undo.
 
         """
+        if self._outline_moves_paused:
+            return
         cmd = PromoteLongformEntryCommand(table, row_id, old_meta)
         self.window.command_requested.emit(cmd)
 
@@ -238,23 +247,21 @@ class LongformManager(QObject):
             old_meta: Previous longform metadata for undo.
 
         """
+        if self._outline_moves_paused:
+            return
         cmd = DemoteLongformEntryCommand(table, row_id, old_meta)
         self.window.command_requested.emit(cmd)
 
     def move_longform_entry(
-        self, table: str, row_id: str, old_meta: dict, new_meta: dict
+        self, table: str, row_id: str, old_meta: dict, placement: LongformPlacement
     ) -> None:
-        """Moves a longform entry to a new position.
-
-        Args:
-            table: Table name.
-            row_id: ID.
-            old_meta: Old metadata.
-            new_meta: New metadata with position/parent/depth.
-
-        """
-        cmd = MoveLongformEntryCommand(table, row_id, old_meta, new_meta)
-        self.window.command_requested.emit(cmd)
+        """Submit the outline's relative placement for worker validation."""
+        if self._outline_moves_paused:
+            return
+        command = MoveLongformEntryCommand(
+            table, row_id, old_meta, {}, placement=placement
+        )
+        self.window.command_requested.emit(command)
 
     def delete_longform_item(self, table: str, row_id: str) -> None:
         """Delete an item completely (Event or Entity).
@@ -292,156 +299,43 @@ class LongformManager(QObject):
         self.window.editor_coordinator.on_item_delete_requested(kind, row_id)
 
     def move_up_longform_entry(self, table: str, row_id: str, old_meta: dict) -> None:
-        """Move a longform entry up in its sibling list.
-
-        Args:
-            table: Table name ("events" or "entities").
-            row_id: ID of the item to move up.
-            old_meta: Previous longform metadata for undo.
-
-        """
-        # Calculate new position - between previous sibling and the one before it
-        sequence = self.window.data_coordinator.cached_longform_sequence
-
-        # Find current item in sequence
-        current_idx = None
-        for idx, item in enumerate(sequence):
-            if item["table"] == table and item["id"] == row_id:
-                current_idx = idx
-                break
-
-        if current_idx is None:
-            logger.warning(
-                f"Cannot move up: item {table}.{row_id} not found in sequence"
-            )
-            return
-
-        if current_idx == 0:
-            logger.debug(f"Cannot move up: item {table}.{row_id} is already at top")
-            return  # Already at top
-
-        # Get parent_id and depth from old_meta
-        parent_id = old_meta.get("parent_id")
-        depth = old_meta.get("depth", 0)
-
-        # Find the previous sibling (same parent and depth)
-        prev_idx = None
-        for idx in range(current_idx - 1, -1, -1):
-            item = sequence[idx]
-            if (
-                item["meta"].get("parent_id") == parent_id
-                and item["meta"].get("depth", 0) == depth
-            ):
-                prev_idx = idx
-                break
-
-        if prev_idx is None:
-            return  # No previous sibling
-
-        # Calculate new position between prev_sibling's predecessor and prev_sibling
-        prev_item = sequence[prev_idx]
-        prev_pos = prev_item["meta"].get("position", 0.0)
-
-        # Find predecessor of prev_sibling
-        before_prev_idx = None
-        for idx in range(prev_idx - 1, -1, -1):
-            item = sequence[idx]
-            if (
-                item["meta"].get("parent_id") == parent_id
-                and item["meta"].get("depth", 0) == depth
-            ):
-                before_prev_idx = idx
-                break
-
-        if before_prev_idx is not None:
-            before_prev_pos = sequence[before_prev_idx]["meta"].get("position", 0.0)
-            new_pos = (before_prev_pos + prev_pos) / 2.0
-        else:
-            new_pos = prev_pos - DEFAULT_POSITION_GAP
-
-        # Create new metadata
-        new_meta = old_meta.copy()
-        new_meta["position"] = new_pos
-
-        cmd = MoveLongformEntryCommand(table, row_id, old_meta, new_meta)
-        self.window.command_requested.emit(cmd)
+        """Move before the previous sibling in the visible full outline."""
+        self._move_relative(table, row_id, old_meta, "before")
 
     def move_down_longform_entry(self, table: str, row_id: str, old_meta: dict) -> None:
-        """Move a longform entry down in its sibling list.
+        """Move after the next sibling in the visible full outline."""
+        self._move_relative(table, row_id, old_meta, "after")
 
-        Args:
-            table: Table name ("events" or "entities").
-            row_id: ID of the item to move down.
-            old_meta: Previous longform metadata for undo.
-
-        """
-        # Calculate new position - between next sibling and the one after it
-        sequence = self.window.data_coordinator.cached_longform_sequence
-
-        # Find current item in sequence
-        current_idx = None
-        for idx, item in enumerate(sequence):
-            if item["table"] == table and item["id"] == row_id:
-                current_idx = idx
-                break
-
-        if current_idx is None:
-            logger.warning(
-                f"Cannot move down: item {table}.{row_id} not found in sequence"
-            )
+    def _move_relative(
+        self, table: str, row_id: str, old_meta: dict, mode: Literal["before", "after"]
+    ) -> None:
+        if self._outline_moves_paused:
             return
-
-        if current_idx >= len(sequence) - 1:
-            logger.debug(
-                f"Cannot move down: item {table}.{row_id} is already at bottom"
+        parent = old_meta.get("parent_id")
+        siblings = [
+            (item["table"], item["id"])
+            for item in self.window.data_coordinator.cached_longform_sequence
+            if item["meta"].get("parent_id") == parent
+        ]
+        try:
+            index = siblings.index((table, row_id))
+        except ValueError:
+            return
+        target_index = index + (-1 if mode == "before" else 1)
+        if 0 <= target_index < len(siblings):
+            target_table, target_id = siblings[target_index]
+            self.move_longform_entry(
+                table,
+                row_id,
+                old_meta,
+                {
+                    "mode": mode,
+                    "target_table": target_table,
+                    "target_id": target_id,
+                    "target_parent_id": parent,
+                    "adjacent": True,
+                },
             )
-            return  # Already at bottom
-
-        # Get parent_id and depth from old_meta
-        parent_id = old_meta.get("parent_id")
-        depth = old_meta.get("depth", 0)
-
-        # Find the next sibling (same parent and depth)
-        next_idx = None
-        for idx in range(current_idx + 1, len(sequence)):
-            item = sequence[idx]
-            if (
-                item["meta"].get("parent_id") == parent_id
-                and item["meta"].get("depth", 0) == depth
-            ):
-                next_idx = idx
-                break
-
-        if next_idx is None:
-            return  # No next sibling
-
-        # Calculate new position between next_sibling and its successor
-        next_item = sequence[next_idx]
-        next_pos = next_item["meta"].get("position", 0.0)
-
-        # Find successor of next_sibling
-        after_next_idx = None
-        for idx in range(next_idx + 1, len(sequence)):
-            item = sequence[idx]
-            if (
-                item["meta"].get("parent_id") == parent_id
-                and item["meta"].get("depth", 0) == depth
-            ):
-                after_next_idx = idx
-                break
-
-        if after_next_idx is not None:
-            after_next_pos = sequence[after_next_idx]["meta"].get("position", 0.0)
-            new_pos = (next_pos + after_next_pos) / 2.0
-        else:
-            new_pos = next_pos + DEFAULT_POSITION_GAP
-
-        # Create new metadata
-        new_meta = old_meta.copy()
-        new_meta["position"] = new_pos
-
-        cmd = MoveLongformEntryCommand(table, row_id, old_meta, new_meta)
-        self.window.command_requested.emit(cmd)
 
     def export_longform_document(self) -> None:
         """Open the shared publishing workflow with Markdown selected."""

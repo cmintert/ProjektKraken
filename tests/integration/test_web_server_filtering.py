@@ -4,8 +4,12 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+from src.core.entities import Entity
 from src.services.db_service import DatabaseService
-from src.services.longform_builder import insert_or_update_longform_meta
+from src.services.longform_builder import (
+    build_longform_sequence,
+    insert_or_update_longform_meta,
+)
 from src.webserver.config import ServerConfig
 from src.webserver.server import create_app
 
@@ -129,3 +133,50 @@ def test_get_longform_invalid_filter_json(client):
     # -> returns all.
     data = response.json()
     assert len(data["sections"]) == 2
+
+
+def test_nested_matches_share_desktop_web_and_toc_order(client, db_service):
+    members = (
+        ("root-match", "e1", True),
+        ("hidden-parent", "e2", False),
+        ("hidden-grandparent", "hidden-parent", False),
+        ("nested-match", "hidden-grandparent", True),
+        ("unindexed-match", None, True),
+    )
+    with db_service.transaction() as conn:
+        for row_id, parent, matches in members:
+            db_service.insert_entity(Entity(id=row_id, name=row_id, type="test"))
+            if parent:
+                insert_or_update_longform_meta(
+                    conn, "entities", row_id, position=100, parent_id=parent
+                )
+            if matches:
+                db_service.assign_tag_to_entity(row_id, "B")
+    conn = db_service.require_connection()
+    before = tuple(conn.iterdump())
+    allowed = {row_id for _, row_id in db_service.filter_ids_by_tags(include=["B"])}
+    for include_content in (True, False):
+        desktop = build_longform_sequence(
+            conn,
+            allowed_ids=allowed,
+            include_unindexed=True,
+            include_content=include_content,
+        )
+        assert [
+            (row["id"], row["display_parent_id"], row["heading_level"])
+            for row in desktop
+        ] == [
+            ("root-match", None, 1),
+            ("e2", None, 1),
+            ("nested-match", "e2", 2),
+            ("unindexed-match", None, 1),
+        ]
+        assert desktop[2]["meta"]["parent_id"] == "hidden-grandparent"
+    params = {"filter_json": json.dumps({"include": ["B"]})}
+    sections = client.get("/api/longform", params=params).json()["sections"]
+    toc = client.get("/api/toc", params=params).json()
+    expected = [(row["id"], row["heading_level"]) for row in desktop]
+    assert [(row["id"], row["heading_level"]) for row in sections] == expected
+    assert [(row["id"], row["level"]) for row in toc] == expected
+    assert build_longform_sequence(conn, allowed_ids=set(), include_content=False) == []
+    assert tuple(conn.iterdump()) == before

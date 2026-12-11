@@ -21,10 +21,14 @@ including when indexing missing records before building an export.
 
 import json
 import logging
+import math
 import re
+from collections.abc import Iterator
 from copy import deepcopy
 from sqlite3 import Connection
 from typing import Any, Dict, List, Optional, Set, Tuple, TypedDict
+
+from src.core.longform_placement import LongformPlacement
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +47,35 @@ class LongformMetadataSnapshot(TypedDict):
 
     metadata: dict[str, Any] | None
     container_present: bool
+
+
+OutlineUpdate = tuple[dict[str, Any], dict[str, Any]]
+
+
+def _ordered_children(items: list[dict]) -> dict[str | None, list[dict]]:
+    children: dict[str | None, list[dict]] = {}
+    for item in items:
+        children.setdefault(item["meta"].get("parent_id"), []).append(item)
+    for siblings in children.values():
+        siblings.sort(key=lambda item: item["meta"].get("position", 0.0))
+    return children
+
+
+def _walk_outline(
+    roots: list[dict], children: dict[str | None, list[dict]], depth: int = 0
+) -> Iterator[tuple[dict, int]]:
+    pending = [(item, depth) for item in reversed(roots)]
+    seen = set()
+    while pending:
+        item, level = pending.pop()
+        key = (item["table"], item["id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        yield item, level
+        pending.extend(
+            (child, level + 1) for child in reversed(children.get(item["id"], ()))
+        )
 
 
 def validate_doc_id(doc_id: str) -> str:
@@ -452,7 +485,7 @@ def build_longform_sequence(
 ) -> List[Dict[str, Any]]:
     """Build an ordered sequence of longform items for rendering.
 
-    Computes heading_level based on parent-child relationships and depth.
+    Computes heading_level from saved parent relationships.
     Returns items in reading order.
 
     This function is read-only. Call :func:`ensure_all_items_indexed` explicitly
@@ -463,70 +496,56 @@ def build_longform_sequence(
     Args:
         conn: SQLite connection.
         doc_id: Document ID to build sequence for.
+        allowed_ids: Entries to render, with hidden ancestors skipped in display.
+        include_unindexed: Project new content without writing metadata.
+        include_content: Include description text and full attributes.
 
     Returns:
         List[Dict]: Ordered list of items with heading_level computed.
                     Each item includes: table, id, name, content, meta, heading_level.
 
     """
-    if include_unindexed:
-        items = read_all_longform_items(
-            conn,
-            doc_id,
-            allowed_ids=allowed_ids,
-            include_unindexed=True,
-            include_content=include_content,
-        )
-    else:
-        items = read_all_longform_items(
-            conn, doc_id, allowed_ids=allowed_ids, include_content=include_content
-        )
+    items = read_all_longform_items(
+        conn,
+        doc_id,
+        include_unindexed=include_unindexed,
+        include_content=include_content,
+    )
+    children = _ordered_children(items)
+    outline = list(_walk_outline(children.get(None, []), children))
+    if not include_content and len(outline) != len(items):
+        raise ValueError("Longform hierarchy contains unreachable records")
+    return _project_outline(outline, allowed_ids)
 
-    # Build parent-child map
-    children_map: Dict[Optional[str], List[Dict]] = {}
-    for item in items:
+
+def _project_outline(
+    outline: list[tuple[dict, int]], allowed_ids: set[str] | None
+) -> list[dict]:
+    sequence = []
+    # Each entry records the display parent and depth to pass on to its children.
+    descendants: dict[str, tuple[str | None, int]] = {}
+    for item, depth in outline:
+        row_id = item["id"]
         parent_id = item["meta"].get("parent_id")
-        if parent_id not in children_map:
-            children_map[parent_id] = []
-        children_map[parent_id].append(item)
-
-    # Sort children by position
-    for parent_id in children_map:
-        children_map[parent_id].sort(key=lambda x: x["meta"].get("position", 0.0))
-
-    # Recursively build sequence
-    def _walk(parent_id: Optional[str], current_depth: int = 0) -> List[Dict]:
-        """Walk the tree and build ordered sequence."""
-        result: list[Dict] = []
-        if parent_id not in children_map:
-            return result
-
-        for item in children_map[parent_id]:
-            # Compute heading level (1-6, capped)
-            item_depth = item["meta"].get("depth", 0)
-            heading_level = min(max(item_depth + 1, 1), 6)
-
-            # Create output item
-            output_item = {
+        if allowed_ids is not None:
+            parent_id, depth = descendants.get(parent_id, (None, 0))
+            if row_id not in allowed_ids:
+                descendants[row_id] = (parent_id, depth)
+                continue
+            descendants[row_id] = (row_id, depth + 1)
+        sequence.append(
+            {
                 "table": item["table"],
-                "id": item["id"],
+                "id": row_id,
                 "name": item["name"],
                 "content": item["content"],
                 "meta": item["meta"],
-                "heading_level": heading_level,
+                "display_parent_id": parent_id,
+                "heading_level": min(depth + 1, 6),
                 "lore_date": item.get("lore_date"),
                 "lore_duration": item.get("lore_duration", 0.0),
             }
-            result.append(output_item)
-
-            # Recursively add children
-            result.extend(_walk(item["id"], item_depth + 1))
-
-        return result
-
-    sequence = _walk(None, 0)
-    if not include_content and len(sequence) != len(items):
-        raise ValueError("Longform hierarchy contains unreachable records")
+        )
     return sequence
 
 
@@ -654,44 +673,19 @@ def place_between_siblings_and_set_parent(
             if meta:
                 next_pos = meta.get("position")
 
-    # Compute new position
-    if prev_pos is not None and next_pos is not None:
-        new_position = (prev_pos + next_pos) / 2.0
-    elif prev_pos is not None:
-        new_position = prev_pos + DEFAULT_POSITION_GAP
-    elif next_pos is not None:
-        new_position = next_pos - DEFAULT_POSITION_GAP
+    new_position = _allocate_sibling_position(prev_pos, next_pos)
+    if new_position is None:
+        raise ValueError("No position is available between those siblings")
+    if parent_id is None and not get_longform_meta(
+        conn, target_table, target_id, doc_id
+    ).get("parent_id"):
+        updates: list[OutlineUpdate] = [
+            ({"table": target_table, "id": target_id}, {"parent_id": None, "depth": 0})
+        ]
     else:
-        # No siblings, use default
-        new_position = DEFAULT_POSITION_GAP
-
-    # Compute depth from parent
-    depth = 0
-    if parent_id:
-        # Find parent in either table
-        # Security: Iterating over hardcoded table list, IDs are parameterized
-        for parent_table in VALID_TABLES:
-            cursor = conn.execute(
-                f"SELECT attributes FROM {parent_table} WHERE id = ?", (parent_id,)
-            )
-            row = cursor.fetchone()
-            if row:
-                attrs = _safe_json_loads(row["attributes"])
-                meta = _get_longform_meta(attrs, doc_id)
-                if meta:
-                    depth = meta.get("depth", 0) + 1
-                break
-
-    # Update target
-    insert_or_update_longform_meta(
-        conn,
-        target_table,
-        target_id,
-        position=new_position,
-        parent_id=parent_id,
-        depth=depth,
-        doc_id=doc_id,
-    )
+        updates = reparent_updates(conn, target_table, target_id, parent_id, doc_id)
+    updates[0][1]["position"] = new_position
+    apply_outline_updates(conn, doc_id, updates)
 
 
 def reindex_document_positions(conn: Connection, doc_id: str = DOC_ID_DEFAULT) -> None:
@@ -721,139 +715,224 @@ def reindex_document_positions(conn: Connection, doc_id: str = DOC_ID_DEFAULT) -
     logger.info(f"Reindexed {len(sequence)} items in document {doc_id}")
 
 
+def _parent_depth(
+    parent_id: str | None, parents: dict[str, str | None], forbidden: str
+) -> int:
+    depth = 0
+    visited = {forbidden}
+    while parent_id is not None:
+        if parent_id in visited or parent_id not in parents:
+            raise ValueError(
+                "The destination is outside the reachable Longform outline"
+            )
+        visited.add(parent_id)
+        depth += 1
+        parent_id = parents[parent_id]
+    return depth
+
+
+def _reparent_updates(
+    items: list[dict], table: str, row_id: str, parent_id: str | None
+) -> list[OutlineUpdate]:
+    children = _ordered_children(items)
+    parents = {item["id"]: item["meta"].get("parent_id") for item in items}
+    depth = _parent_depth(parent_id, parents, row_id)
+    root = {"table": table, "id": row_id}
+    updates: list[OutlineUpdate] = [(root, {"parent_id": parent_id, "depth": depth})]
+    updates.extend(
+        (item, {"depth": level})
+        for item, level in _walk_outline([root], children, depth)
+        if item is not root and item["meta"].get("depth") != level
+    )
+    return updates
+
+
+def reparent_updates(
+    conn: Connection, table: str, row_id: str, parent_id: str | None, doc_id: str
+) -> list[OutlineUpdate]:
+    """Plan a parent change and synchronize the affected subtree depths."""
+    items = read_all_longform_items(conn, doc_id, include_content=False)
+    return _reparent_updates(items, table, row_id, parent_id)
+
+
+def _allocate_sibling_position(
+    previous: float | None, following: float | None
+) -> float | None:
+    if previous is None and following is None:
+        return DEFAULT_POSITION_GAP
+    if previous is None:
+        assert following is not None
+        position = following - DEFAULT_POSITION_GAP
+        if not position < following:
+            position = math.nextafter(following, -math.inf)
+    elif following is None:
+        position = previous + DEFAULT_POSITION_GAP
+        if not position > previous:
+            position = math.nextafter(previous, math.inf)
+    else:
+        position = previous / 2 + following / 2
+        if not previous < position < following:
+            position = math.nextafter(previous, following)
+    if (
+        not math.isfinite(position)
+        or (previous is not None and position <= previous)
+        or (following is not None and position >= following)
+    ):
+        return None
+    return position
+
+
+def _placement_parent(
+    placement: LongformPlacement, items: dict[str, dict]
+) -> str | None:
+    mode = placement["mode"]
+    if mode == "root":
+        return None
+    target = items.get(placement["target_id"] or "")
+    if target is None or target["table"] != placement["target_table"]:
+        raise ValueError("The destination section is no longer in this document")
+    parent = target["meta"].get("parent_id")
+    if parent != placement["target_parent_id"]:
+        raise ValueError("The destination section has moved")
+    return target["id"] if mode == "inside" else parent
+
+
+def _insertion_index(siblings: list[dict], placement: LongformPlacement) -> int:
+    mode = placement["mode"]
+    if mode in ("root", "inside"):
+        return len(siblings)
+    target_index = next(
+        (i for i, item in enumerate(siblings) if item["id"] == placement["target_id"]),
+        None,
+    )
+    if target_index is None:
+        raise ValueError("Choose a sibling other than the section being moved")
+    return target_index + (mode == "after")
+
+
+def _position_updates(
+    source: dict, siblings: list[dict], index: int
+) -> list[OutlineUpdate]:
+    previous = siblings[index - 1]["meta"].get("position", 0.0) if index else None
+    following = (
+        siblings[index]["meta"].get("position", 0.0) if index < len(siblings) else None
+    )
+    position = _allocate_sibling_position(previous, following)
+    if position is not None:
+        return [(source, {"position": position})]
+    ordered = [*siblings[:index], source, *siblings[index:]]
+    return [
+        (item, {"position": i * DEFAULT_POSITION_GAP})
+        for i, item in enumerate(ordered, 1)
+        if item is source or item["meta"].get("position") != i * DEFAULT_POSITION_GAP
+    ]
+
+
+def placement_updates(
+    conn: Connection,
+    table: str,
+    row_id: str,
+    doc_id: str,
+    expected_parent: str | None,
+    placement: LongformPlacement,
+) -> list[OutlineUpdate]:
+    """Resolve placement against saved membership and plan one atomic edit."""
+    items = read_all_longform_items(conn, doc_id, include_content=False)
+    by_id = {item["id"]: item for item in items}
+    source = by_id.get(row_id)
+    if (
+        source is None
+        or source["table"] != table
+        or source["meta"].get("parent_id") != expected_parent
+    ):
+        raise ValueError("The section has moved or is no longer in this document")
+    parent = _placement_parent(placement, by_id)
+    groups = _ordered_children(items)
+    destination = groups.get(parent, [])
+    siblings = [item for item in destination if item["id"] != row_id]
+    index = _insertion_index(siblings, placement)
+    if parent == expected_parent:
+        old_index = destination.index(source)
+        if placement["adjacent"] and (
+            index - old_index != (-1 if placement["mode"] == "before" else 1)
+        ):
+            raise ValueError("The outline order changed before the move")
+        if old_index == index:
+            raise ValueError("The section is already in that position")
+    elif placement["adjacent"]:
+        raise ValueError("The adjacent section is no longer a sibling")
+
+    positions = _position_updates(source, siblings, index)
+    if parent == expected_parent:
+        return positions
+    updates = _reparent_updates(items, table, row_id, parent)
+    root_patch = updates[0][1]
+    return [
+        (item, root_patch | patch) if item is source else (item, patch)
+        for item, patch in positions
+    ] + updates[1:]
+
+
+def apply_outline_updates(
+    conn: Connection, doc_id: str, updates: list[OutlineUpdate]
+) -> None:
+    """Apply planned metadata patches in the caller's transaction."""
+    for item, patch in updates:
+        insert_or_update_longform_meta(
+            conn, item["table"], item["id"], doc_id=doc_id, **patch
+        )
+
+
+def promote_updates(
+    conn: Connection, table: str, row_id: str, doc_id: str
+) -> list[OutlineUpdate]:
+    """Plan promotion beneath the selected section's grandparent."""
+    parent_id = get_longform_meta(conn, table, row_id, doc_id).get("parent_id")
+    if parent_id is None:
+        return []
+    items = read_all_longform_items(conn, doc_id, include_content=False)
+    parent = next((item for item in items if item["id"] == parent_id), None)
+    if parent is None:
+        raise ValueError("The saved Longform parent is missing")
+    return _reparent_updates(items, table, row_id, parent["meta"].get("parent_id"))
+
+
+def demote_updates(
+    conn: Connection, table: str, row_id: str, doc_id: str
+) -> list[OutlineUpdate]:
+    """Plan demotion beneath the preceding saved sibling."""
+    items = read_all_longform_items(conn, doc_id, include_content=False)
+    target = next(
+        (item for item in items if (item["table"], item["id"]) == (table, row_id)),
+        None,
+    )
+    if target is None:
+        return []
+    siblings = _ordered_children(items)[target["meta"].get("parent_id")]
+    index = siblings.index(target)
+    if index == 0:
+        return []
+    return _reparent_updates(items, table, row_id, siblings[index - 1]["id"])
+
+
 def promote_item(
     conn: Connection, table: str, row_id: str, doc_id: str = DOC_ID_DEFAULT
 ) -> None:
-    """Promote an item (reduce depth, change parent to parent's parent).
-
-    Equivalent to Shift+Tab in an outline editor.
-
-    Args:
-        conn: SQLite connection.
-        table: Table name.
-        row_id: Row ID to promote.
-        doc_id: Document ID.
-
-    """
-    _validate_table_name(table)
-
-    # Read current metadata
-    # Security: table name validated above, row_id is parameterized
-    cursor = conn.execute(f"SELECT attributes FROM {table} WHERE id = ?", (row_id,))
-    row = cursor.fetchone()
-    if not row:
-        logger.warning(f"Cannot promote: row {row_id} not found in {table}")
-        return
-
-    attrs = _safe_json_loads(row["attributes"])
-    meta = _get_longform_meta(attrs, doc_id)
-    if not meta:
-        logger.warning(f"Cannot promote: no longform metadata for {table}.{row_id}")
-        return
-
-    current_parent_id = meta.get("parent_id")
-    current_depth = meta.get("depth", 0)
-
-    if current_depth == 0:
-        logger.info(f"Cannot promote: {table}.{row_id} is already at top level")
-        return
-
-    # Find parent's parent
-    new_parent_id = None
-    if current_parent_id:
-        # Security: Iterating over hardcoded table list, IDs are parameterized
-        for parent_table in VALID_TABLES:
-            cursor = conn.execute(
-                f"SELECT attributes FROM {parent_table} WHERE id = ?",
-                (current_parent_id,),
-            )
-            parent_row = cursor.fetchone()
-            if parent_row:
-                parent_attrs = _safe_json_loads(parent_row["attributes"])
-                parent_meta = _get_longform_meta(parent_attrs, doc_id)
-                if parent_meta:
-                    new_parent_id = parent_meta.get("parent_id")
-                break
-
-    # Update metadata
-    new_depth = max(current_depth - 1, 0)
-    insert_or_update_longform_meta(
-        conn,
-        table,
-        row_id,
-        parent_id=new_parent_id,
-        depth=new_depth,
-        doc_id=doc_id,
-    )
-    logger.debug(f"Promoted {table}.{row_id} from depth {current_depth} to {new_depth}")
+    """Lift the selected section one level and synchronize subtree depths."""
+    apply_outline_updates(conn, doc_id, promote_updates(conn, table, row_id, doc_id))
 
 
 def demote_item(
     conn: Connection, table: str, row_id: str, doc_id: str = DOC_ID_DEFAULT
 ) -> None:
-    """Demote an item (increase depth, make it child of previous sibling).
-
-    Equivalent to Tab in an outline editor.
-
-    Args:
-        conn: SQLite connection.
-        table: Table name.
-        row_id: Row ID to demote.
-        doc_id: Document ID.
-
-    """
+    """Nest the selected section beneath the preceding sibling."""
     _validate_table_name(table)
-
-    # Read current metadata
-    # Security: table name validated above, row_id is parameterized
-    cursor = conn.execute(f"SELECT attributes FROM {table} WHERE id = ?", (row_id,))
-    row = cursor.fetchone()
-    if not row:
-        logger.warning(f"Cannot demote: row {row_id} not found in {table}")
-        return
-
-    attrs = _safe_json_loads(row["attributes"])
-    meta = _get_longform_meta(attrs, doc_id)
-    if not meta:
-        logger.warning(f"Cannot demote: no longform metadata for {table}.{row_id}")
-        return
-
-    current_parent_id = meta.get("parent_id")
-    current_position = meta.get("position", 0.0)
-
-    # Find previous sibling (same parent, position < current)
-    items = read_all_longform_items(conn, doc_id)
-    siblings = [
-        item
-        for item in items
-        if item["meta"].get("parent_id") == current_parent_id
-        and item["meta"].get("position", 0.0) < current_position
-    ]
-    siblings.sort(key=lambda x: x["meta"].get("position", 0.0), reverse=True)
-
-    if not siblings:
-        logger.info(f"Cannot demote: no previous sibling for {table}.{row_id}")
-        return
-
-    # Previous sibling becomes new parent
-    prev_sibling = siblings[0]
-    new_parent_id = prev_sibling["id"]
-    new_depth = prev_sibling["meta"].get("depth", 0) + 1
-
-    insert_or_update_longform_meta(
-        conn,
-        table,
-        row_id,
-        parent_id=new_parent_id,
-        depth=new_depth,
-        doc_id=doc_id,
-    )
-    logger.debug(f"Demoted {table}.{row_id} to be child of {new_parent_id}")
+    apply_outline_updates(conn, doc_id, demote_updates(conn, table, row_id, doc_id))
 
 
 def membership_removal_updates(
     conn: Connection, table: str, row_id: str, doc_id: str = DOC_ID_DEFAULT
-) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+) -> list[OutlineUpdate]:
     """Plan lifting a removed section's descendants while keeping reading order.
 
     Commands own the transaction and exact undo snapshots for these updates.
@@ -862,41 +941,37 @@ def membership_removal_updates(
     meta = capture_longform_metadata(conn, table, row_id, doc_id)["metadata"]
     if meta is None:
         return []
-    items = read_all_longform_items(conn, doc_id)
-    children = sorted(
-        (item for item in items if item["meta"].get("parent_id") == row_id),
-        key=lambda item: item["meta"].get("position", 0.0),
-    )
+    items = read_all_longform_items(conn, doc_id, include_content=False)
+    groups = _ordered_children(items)
+    children = groups.get(row_id, [])
+    if not children:
+        return []
+    parent_id = meta.get("parent_id")
+    parents = {item["id"]: item["meta"].get("parent_id") for item in items}
+    depth = _parent_depth(parent_id, parents, row_id)
     position = meta.get("position", 0.0)
-    next_position = min(
+    next_position = next(
         (
-            item["meta"].get("position", 0.0)
-            for item in items
-            if item["meta"].get("parent_id") == meta.get("parent_id")
-            and item["meta"].get("position", 0.0) > position
+            sibling["meta"].get("position", 0.0)
+            for sibling in groups.get(parent_id, [])
+            if sibling["meta"].get("position", 0.0) > position
         ),
-        default=position + DEFAULT_POSITION_GAP,
+        position + DEFAULT_POSITION_GAP,
     )
-    updates = []
-    frontier = [(child, index) for index, child in enumerate(children)]
-    visited = {row_id}
-    while frontier:
-        item, child_index = frontier.pop(0)
-        if item["id"] in visited:
-            continue
-        visited.add(item["id"])
-        new_meta = item["meta"].copy()
-        new_meta["depth"] = max(0, new_meta.get("depth", 0) - 1)
-        if new_meta.get("parent_id") == row_id:
-            new_meta["parent_id"] = meta.get("parent_id")
-            new_meta["position"] = position + (
-                (next_position - position) * child_index / max(1, len(children))
+    updates: list[OutlineUpdate] = []
+    for index, child in enumerate(children):
+        patch = {
+            "parent_id": parent_id,
+            "position": position + (next_position - position) * index / len(children),
+            "depth": depth,
+        }
+        updates.append((child, patch))
+        updates.extend(
+            (item, {"depth": level})
+            for item, level in _walk_outline(
+                groups.get(child["id"], []), groups, depth + 1
             )
-        updates.append((item, new_meta))
-        frontier.extend(
-            (child, child_index)
-            for child in items
-            if child["meta"].get("parent_id") == item["id"]
+            if item["meta"].get("depth") != level
         )
     return updates
 

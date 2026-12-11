@@ -4,8 +4,11 @@ Tests the right-click context menu functionality for the outline widget,
 including Move up, Move down, Promote, Demote, and Delete operations.
 """
 
+from unittest.mock import MagicMock
+
 import pytest
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtWidgets import QAbstractItemView
 
 from src.gui.widgets.longform.outline import LongformOutlineWidget
 
@@ -49,9 +52,7 @@ def sample_sequence():
     ]
 
 
-def test_context_menu_on_item(
-    outline_widget, sample_sequence, monkeypatch
-):
+def test_context_menu_on_item(outline_widget, sample_sequence, monkeypatch):
     """Test that context menu appears when right-clicking on an item."""
     outline_widget.load_sequence(sample_sequence)
 
@@ -84,6 +85,69 @@ def test_context_menu_no_item(outline_widget, sample_sequence, qtbot):
     # so no blocking exec() is called.
     outline_widget._show_context_menu(pos)
     # If we reach here, no blocking occurred (no menu shown)
+
+
+def test_filtered_outline_uses_display_parent(outline_widget, sample_sequence):
+    # Retain saved metadata even when the visible parent is higher in the tree.
+    root, hidden, _, _ = sample_sequence
+    child = {
+        "id": "grandchild",
+        "name": "Grandchild",
+        "table": "entities",
+        "meta": {"parent_id": hidden["id"]},
+        "display_parent_id": root["id"],
+    }
+    outline_widget.load_sequence([root, child])
+    shown_child = outline_widget.topLevelItem(0).child(0)
+    assert shown_child.text(0) == "Grandchild"
+    assert outline_widget._get_item_metadata(shown_child)[2] == child["meta"]
+
+
+@pytest.mark.parametrize(
+    ("indicator", "mode", "target"),
+    [
+        ("AboveItem", "before", "event1"),
+        ("BelowItem", "after", "event1"),
+        ("OnItem", "inside", "event1"),
+        ("OnViewport", "root", None),
+    ],
+)
+def test_drop_submits_intent_without_mutating_the_tree(
+    outline_widget, sample_sequence, qtbot, monkeypatch, indicator, mode, target
+):
+    outline_widget.load_sequence(sample_sequence)
+    root = outline_widget.topLevelItem(0)
+    moved = outline_widget.topLevelItem(1)
+    outline_widget.setCurrentItem(moved)
+    monkeypatch.setattr(
+        outline_widget,
+        "dropIndicatorPosition",
+        lambda: getattr(QAbstractItemView.DropIndicatorPosition, indicator),
+    )
+    event = MagicMock()
+    event.source.return_value = outline_widget
+    event.position.return_value = QPointF(outline_widget.visualItemRect(root).center())
+
+    drag_factory = MagicMock()
+    drag_factory.return_value.exec.side_effect = lambda _: outline_widget.dropEvent(
+        event
+    )
+    monkeypatch.setattr("src.gui.widgets.longform.outline.QDrag", drag_factory)
+    with qtbot.waitSignal(outline_widget.item_moved) as signal:
+        outline_widget.startDrag(Qt.DropAction.MoveAction)
+    assert signal.args[:2] == ["entities", "entity1"]
+    assert signal.args[3]["mode"] == mode
+    assert signal.args[3]["target_id"] == target
+    assert outline_widget.topLevelItem(0) is root
+    assert outline_widget.currentItem() is moved
+    assert outline_widget.topLevelItem(1) is moved
+    event.accept.assert_called_once()
+
+    outline_widget.set_moves_paused(True)
+    with qtbot.assertNotEmitted(outline_widget.item_moved):
+        outline_widget.startDrag(Qt.DropAction.MoveAction)
+        outline_widget.dropEvent(event)
+    event.ignore.assert_called_once()
 
 
 def test_promote_signal_emitted(outline_widget, sample_sequence, qtbot):
@@ -258,9 +322,7 @@ def test_demote_first_child_no_signal(outline_widget, sample_sequence, qtbot):
     assert blocker.args[1] == "event2"
 
 
-def test_context_menu_actions_present(
-    outline_widget, sample_sequence, monkeypatch
-):
+def test_context_menu_actions_present(outline_widget, sample_sequence, monkeypatch):
     """Test that context menu contains all expected actions."""
     outline_widget.load_sequence(sample_sequence)
 

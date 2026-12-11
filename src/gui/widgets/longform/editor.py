@@ -66,7 +66,7 @@ class LongformEditorWidget(QWidget):
     browse_requested = Signal(str, str)
     open_requested = Signal(str, str)
     gesture_started = Signal()
-    item_moved = Signal(str, str, dict, dict)  # table, id, old_meta, new_meta
+    item_moved = Signal(str, str, dict, dict)  # table, id, old_meta, placement
     link_clicked = Signal(str)
     show_filter_dialog_requested = Signal()
     clear_filters_requested = Signal()

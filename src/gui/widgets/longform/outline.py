@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.core.longform_placement import LongformPlacement, PlacementMode
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.theme_connections import connect_theme
 
@@ -42,7 +43,7 @@ class LongformOutlineWidget(QTreeWidget):
     item_selected = Signal(str, str)  # table, id
     browse_requested = Signal(str, str)
     gesture_started = Signal()
-    item_moved = Signal(str, str, dict, dict)  # table, id, old_meta, new_meta
+    item_moved = Signal(str, str, dict, dict)  # table, id, old_meta, placement
     item_promoted = Signal(str, str, dict)  # table, id, old_meta
     item_demoted = Signal(str, str, dict)  # table, id, old_meta
     item_deleted = Signal(str, str)  # table, id - completely delete the item
@@ -62,6 +63,8 @@ class LongformOutlineWidget(QTreeWidget):
         self._item_meta: dict[int, tuple[str, str, dict[str, Any]]] = {}
         self._pointer_pressed = False
         self._dragged = False
+        self._moves_paused = False
+        self._drag_source: tuple[str, str, dict[str, Any]] | None = None
 
         # Connect signals
         self.itemSelectionChanged.connect(self._on_selection_changed)
@@ -69,6 +72,11 @@ class LongformOutlineWidget(QTreeWidget):
 
         connect_theme(self, self._on_theme_changed)
         self._update_colors()
+
+    def set_moves_paused(self, paused: bool) -> None:
+        """Enable outline movement only when the full outline is displayed."""
+        self._moves_paused = paused
+        self.setDragEnabled(not paused)
 
     def _update_colors(self) -> None:
         """Update colors from current theme."""
@@ -111,6 +119,8 @@ class LongformOutlineWidget(QTreeWidget):
         Supports both internal reordering and external drag to map. Uses the same MIME
         type as Project Explorer for DRY compatibility.
         """
+        if self._moves_paused:
+            return
         from src.gui.widgets.unified_list import KRAKEN_ITEM_MIME_TYPE
 
         self._dragged = True
@@ -146,7 +156,11 @@ class LongformOutlineWidget(QTreeWidget):
         drag.setMimeData(mime_data)
 
         # Execute drag - CopyAction for external, MoveAction for internal
-        drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+        self._drag_source = meta_data
+        try:
+            drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+        finally:
+            self._drag_source = None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Select locally while the pointer gesture is unresolved."""
@@ -172,102 +186,55 @@ class LongformOutlineWidget(QTreeWidget):
                 self.browse_requested.emit(meta[0], meta[1])
 
     def dropEvent(self, event: QDropEvent) -> None:
-        """Handle drop event to reorder items.
-
-        Calculates new parent, depth, and position.
-        """
-        # 1. capture selection before drop (the item being moved)
-        # In QTreeWidget with InternalMove, selection is preserved
-        selected = self.selectedItems()
-        if not selected:
-            super().dropEvent(event)
+        """Submit a relative move without rearranging the local tree."""
+        if (
+            self._moves_paused
+            or event.source() is not self
+            or self._drag_source is None
+        ):
+            event.ignore()
             return
+        placement = self._drop_placement(event)
+        if placement is None:
+            event.ignore()
+            return
+        table, row_id, old_meta = self._drag_source
+        if row_id == placement["target_id"]:
+            event.ignore()
+            return
+        event.setDropAction(Qt.DropAction.MoveAction)
+        event.accept()
+        self.item_moved.emit(table, row_id, old_meta.copy(), placement)
 
-        item = selected[0]
-
-        # 2. Perform the move visually
-        super().dropEvent(event)
-
-        # 3. Analyze new state
-        parent = item.parent()
-
-        # Calculate new parent ID and depth
-        new_parent_id = None
-        new_depth = 0
-
-        if parent:
-            # We need to find meta for the parent
-            # But wait, parent is a QTreeWidgetItem, we need its data
-            # We stored _item_meta key as id(tree_item)
-            p_val = self._item_meta.get(id(parent))
-            if p_val:
-                # p_val is (table, row_id, meta)
-                new_parent_id = p_val[1]
-                new_depth = p_val[2].get("depth", 0) + 1
-
-        # Calculate new position based on siblings
-        # item is now at its new location in the tree
-        # We need its index and siblings
-
-        # Re-get siblings properly
-        sibling_count = parent.childCount() if parent else self.topLevelItemCount()
-        idx = parent.indexOfChild(item) if parent else self.indexOfTopLevelItem(item)
-
-        # Get prev and next siblings
-        prev_sibling = None
-        next_sibling = None
-
-        if idx > 0:
-            prev_sibling = (
-                parent.child(idx - 1) if parent else self.topLevelItem(idx - 1)
-            )
-
-        if idx < sibling_count - 1:
-            next_sibling = (
-                parent.child(idx + 1) if parent else self.topLevelItem(idx + 1)
-            )
-
-        # Get positions
-        prev_pos = 0.0
-        next_pos = 0.0
-
-        if prev_sibling and id(prev_sibling) in self._item_meta:
-            prev_pos = self._item_meta[id(prev_sibling)][2].get("position", 0.0)
-
-        if next_sibling and id(next_sibling) in self._item_meta:
-            next_pos = self._item_meta[id(next_sibling)][2].get("position", 0.0)
-
-        # Logic for new position
-        new_pos = 100.0  # default
-
-        if prev_sibling and next_sibling:
-            # Between two items
-            new_pos = (prev_pos + next_pos) / 2.0
-        elif prev_sibling:
-            # End of list (or after only sibling)
-            # Add 100
-            new_pos = prev_pos + 100.0
-        elif next_sibling:
-            # Start of list
-            # Half of next, or next - 100?
-            if next_pos > 0:
-                new_pos = next_pos / 2.0
-            else:
-                # Should not happen typically if gap is 100
-                new_pos = -50.0  # Something smaller
-
-        # 4. Emit signal
-        # Get old meta
-        if id(item) in self._item_meta:
-            table, row_id, old_meta = self._item_meta[id(item)]
-
-            new_meta = old_meta.copy()
-            new_meta["position"] = new_pos
-            new_meta["parent_id"] = new_parent_id
-            new_meta["depth"] = new_depth
-
-            # Emit
-            self.item_moved.emit(table, row_id, old_meta, new_meta)
+    def _drop_placement(self, event: QDropEvent) -> LongformPlacement | None:
+        indicator = self.dropIndicatorPosition()
+        positions = QAbstractItemView.DropIndicatorPosition
+        if indicator == positions.OnViewport:
+            return {
+                "mode": "root",
+                "target_table": None,
+                "target_id": None,
+                "target_parent_id": None,
+                "adjacent": False,
+            }
+        modes: dict[QAbstractItemView.DropIndicatorPosition, PlacementMode] = {
+            positions.AboveItem: "before",
+            positions.BelowItem: "after",
+            positions.OnItem: "inside",
+        }
+        item = self.itemAt(event.position().toPoint())
+        target = self._get_item_metadata(item) if item is not None else None
+        mode = modes.get(indicator)
+        if target is None or mode is None:
+            return None
+        table, row_id, metadata = target
+        return {
+            "mode": mode,
+            "target_table": table,
+            "target_id": row_id,
+            "target_parent_id": metadata.get("parent_id"),
+            "adjacent": False,
+        }
 
     def load_sequence(self, sequence: List[Dict[str, Any]]) -> None:
         """Load a longform sequence into the tree.
@@ -315,7 +282,7 @@ class LongformOutlineWidget(QTreeWidget):
             item_map[item["id"]] = tree_item
 
             # Add to parent or root
-            parent_id = item["meta"].get("parent_id")
+            parent_id = item.get("display_parent_id", item["meta"].get("parent_id"))
             if parent_id and parent_id in item_map:
                 item_map[parent_id].addChild(tree_item)
             else:
@@ -427,7 +394,7 @@ class LongformOutlineWidget(QTreeWidget):
             QAction("Move Up", menu),
             "src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-move-up-action|longform.recovery|help-inspect-src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-move-up-action",
         )
-        move_up_action.setEnabled(can_move_up)
+        self._set_move_availability(move_up_action, can_move_up)
         move_up_action.triggered.connect(lambda: self._move_up_selected())
         menu.addAction(move_up_action)
 
@@ -436,22 +403,21 @@ class LongformOutlineWidget(QTreeWidget):
             QAction("Move Down", menu),
             "src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-move-down-action|longform.recovery|help-inspect-src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-move-down-action",
         )
-        move_down_action.setEnabled(can_move_down)
+        self._set_move_availability(move_down_action, can_move_down)
         move_down_action.triggered.connect(lambda: self._move_down_selected())
         menu.addAction(move_down_action)
 
         menu.addSeparator()
 
         # Promote action
-        # Note: Context menu disables this for depth 0 as UX improvement,
-        # but keyboard shortcut (Ctrl+[) still works and command validates
         promote_action = declare_inspection(
             QAction("Promote", menu),
             "src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-promote-action|longform.recovery|help-inspect-src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-promote-action",
         )
         promote_action.setToolTip("Lift this section one level")
-        current_depth = old_meta.get("depth", 0)
-        promote_action.setEnabled(current_depth > 0)
+        self._set_move_availability(
+            promote_action, old_meta.get("parent_id") is not None
+        )
         promote_action.triggered.connect(lambda: self._promote_selected())
         menu.addAction(promote_action)
 
@@ -466,7 +432,7 @@ class LongformOutlineWidget(QTreeWidget):
             can_demote = parent.indexOfChild(item) > 0
         else:
             can_demote = self.indexOfTopLevelItem(item) > 0
-        demote_action.setEnabled(can_demote)
+        self._set_move_availability(demote_action, can_demote)
         demote_action.triggered.connect(lambda: self._demote_selected())
         menu.addAction(demote_action)
 
@@ -486,6 +452,12 @@ class LongformOutlineWidget(QTreeWidget):
         )
         delete_action.triggered.connect(lambda: self._delete_selected())
         menu.addAction(delete_action)
+        menu.setToolTipsVisible(self._moves_paused)
+
+    def _set_move_availability(self, action: QAction, available: bool) -> None:
+        action.setEnabled(available and not self._moves_paused)
+        if self._moves_paused:
+            action.setToolTip("Clear Filters to move sections.")
 
     @staticmethod
     def _display_context_menu(menu: QMenu, global_pos: QPoint) -> None:
@@ -526,6 +498,8 @@ class LongformOutlineWidget(QTreeWidget):
 
     def _promote_selected(self) -> None:
         """Promote the selected item."""
+        if self._moves_paused:
+            return
         items = self.selectedItems()
         if not items:
             return
@@ -538,6 +512,8 @@ class LongformOutlineWidget(QTreeWidget):
 
     def _demote_selected(self) -> None:
         """Demote the selected item."""
+        if self._moves_paused:
+            return
         items = self.selectedItems()
         if not items:
             return
@@ -550,6 +526,8 @@ class LongformOutlineWidget(QTreeWidget):
 
     def _move_up_selected(self) -> None:
         """Move the selected item up in its sibling list."""
+        if self._moves_paused:
+            return
         items = self.selectedItems()
         if not items:
             return
@@ -575,6 +553,8 @@ class LongformOutlineWidget(QTreeWidget):
 
     def _move_down_selected(self) -> None:
         """Move the selected item down in its sibling list."""
+        if self._moves_paused:
+            return
         items = self.selectedItems()
         if not items:
             return

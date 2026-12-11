@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-11
-**Commit:** 594256fe
+**Commit:** a6659f89
 ---
 
 # Changelog
@@ -107,6 +107,11 @@ All notable changes to this project will be documented in this file.
   share one undo step, and the graph retains node positions during authoring.
 
 ### Fixed
+
+- *(2026-12-11)* **Longform (KRT-197)**. Kept matching sections visible in
+  filtered desktop and published outlines and paused rearranging until filters
+  were cleared. Corrected subtree headings and sibling placement with exact
+  undo and redo. Updated contextual Help and added regression coverage.
 
 - *(2026-12-11)* **Typewriter scrolling (KRT-196)**. Kept the caret centered
   when jumping to headings, moving through the draft, or maximizing and

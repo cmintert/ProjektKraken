@@ -15,6 +15,7 @@ from src.commands.longform_commands import (
     RemoveLongformEntryCommand,
 )
 from src.core.entities import Entity
+from src.core.events import Event
 from src.services import longform_builder as longform
 from src.services.history_service import HistoryService
 
@@ -181,6 +182,67 @@ def test_failed_execution_does_not_freeze_snapshot_for_retry(db_service):
     assert command.execute(db_service).success
     command.undo(db_service)
     assert db_service.get_entity(target.id).attributes == before
+
+
+@pytest.mark.parametrize(
+    ("operation", "parent_id", "expected_depth"),
+    [
+        ("promote", "parent", 1),
+        ("demote", None, 2),
+        ("move", None, 2),
+        ("remove", None, 0),
+    ],
+)
+def test_subtree_depth_and_exact_serialized_undo(
+    db_service, operation, parent_id, expected_depth
+):
+    def attrs(position, parent):
+        return {
+            "user": True,
+            "_longform": {
+                "default": {"position": position, "parent_id": parent, "depth": 42},
+                "other": {"position": 100},
+            },
+        }
+
+    parent = Entity(
+        id="parent", name="Parent", type="test", attributes=attrs(100, None)
+    )
+    target = Entity(
+        id="target", name="Target", type="test", attributes=attrs(200, parent_id)
+    )
+    child = Event(
+        id="child", name="Child", lore_date=1.0, attributes=attrs(100, "target")
+    )
+    grandchild = Entity(
+        id="grandchild", name="Grandchild", type="test", attributes=attrs(100, "child")
+    )
+    for entity in (parent, target, grandchild):
+        db_service.insert_entity(entity)
+    db_service.insert_event(child)
+    if operation == "move":
+        command = MoveLongformEntryCommand(
+            "entities", target.id, {}, {"position": 100, "parent_id": parent.id}
+        )
+    else:
+        command = _command(operation, target.id)
+    assert command.execute(db_service).success
+    conn = db_service.require_connection()
+    assert (
+        longform.get_longform_meta(conn, "events", child.id)["depth"] == expected_depth
+    )
+    assert (
+        longform.get_longform_meta(conn, "entities", grandchild.id)["depth"]
+        == expected_depth + 1
+    )
+    expected = db_service.get_event(child.id).attributes
+    restored = type(command).from_dict(json.loads(json.dumps(command.to_dict())))
+    restored.undo(db_service)
+    assert db_service.get_entity(target.id).attributes == target.attributes
+    assert db_service.get_event(child.id).attributes == child.attributes
+    assert db_service.get_entity(grandchild.id).attributes == grandchild.attributes
+    assert restored.execute(db_service).success
+    assert db_service.get_event(child.id).attributes == expected
 
 
 def test_refresh_preserves_outer_write_rollback(db_service):

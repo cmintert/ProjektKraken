@@ -51,8 +51,11 @@ See {ref}`Backup and restore <help-backup-restore>` and {ref}`World transfer
    **Add to document**. It returns at the end of the outline. Entries already in
    the document keep their current arrangement.
 3. Select an outline item and open **Outline actions**. **Move Up/Move Down**
-   reorder siblings; **Demote** nests the item beneath its preceding sibling;
-   **Promote** lifts it one level. The same actions are available by right-click.
+   reorder siblings. **Demote** nests the item beneath its preceding sibling.
+   **Promote** lifts it one level. You can also right-click for these actions or
+   drag a section between rows or onto another section. Moving a section keeps
+   its descendants with it. If the document is filtered, choose **Clear Filters**
+   before rearranging it.
    At narrow widths, controls remain available through **More actions (…)**.
 4. Select an item, then choose **Open in inspector** to edit its underlying
    content. Clicking an entry keeps Longform visible when the inspector shares
@@ -125,13 +128,14 @@ excluded entries stay excluded; refresh does not recover deleted world entries.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-btn-filter)=
 
-**Filter...** — Choose which items are shown in Longform. Filtering leaves the saved
-world entries and connections unchanged.
+**Filter...** — Show matching sections in reading order. If a parent is
+hidden, its matching descendants appear beneath the nearest visible ancestor,
+or at the top level. Clear filters to move, promote, demote, or drag sections
+in the outline.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-btn-clear-filters)=
 
-**Clear document filters** — Remove the active Longform filters so included sections are
-visible again. Document membership is retained.
+**Clear document filters** — Show the full outline and resume outline movement.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-btn-export)=
 
@@ -239,8 +243,7 @@ entries.
 
 (help-inspect-empty-longformeditorwidget-setup-ui-292)=
 
-Clear the active document filters so its included sections are visible again. This does
-not delete document membership or world entries.
+Clear the active document filters to show the full outline and resume movement.
 
 (help-inspect-view-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-self-outline)=
 
