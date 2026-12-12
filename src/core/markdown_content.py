@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import cached_property
 from html import escape
 from typing import Any, cast
 
@@ -65,6 +66,36 @@ class ParsedMarkdownContent:
     source_reasons: tuple[str, ...]
     environment: dict[str, Any] = field(repr=False)
 
+    @property
+    def occurrences(self) -> tuple[WikiLinkOccurrence, ...]:
+        """Return authored WikiLinks from a position-aware parse."""
+        if "kraken_source_positions" not in self.environment:
+            raise ValueError("Parse with source_positions=True to locate WikiLinks")
+        return tuple(_occurrences(self.tokens))
+
+    @cached_property
+    def _token_ids(self) -> frozenset[int]:
+        return frozenset(map(id, self.tokens))
+
+    def inline_range(self, token: Token, start: int, end: int) -> tuple[int, int]:
+        """Resolve a nonempty raw inline slice only when exact and contiguous."""
+        offsets = token.meta.get("kraken_offsets")
+        if (
+            offsets is None
+            or not 0 <= start < end <= len(offsets)
+            or id(token) not in self._token_ids
+        ):
+            raise ValueError("Missing or invalid inline range")
+        first = offsets[start]
+        if first is None or any(
+            offset != first + delta for delta, offset in enumerate(offsets[start:end])
+        ):
+            raise ValueError("Noncontiguous inline range")
+        stop = first + end - start
+        if self.source[first:stop] != token.content[start:end]:
+            raise ValueError("Inline text differs from source")
+        return first, stop
+
 
 def _parser(*, source_positions: bool = False) -> MarkdownIt:
     parser = _ContentParser(
@@ -113,6 +144,10 @@ def extract_wikilinks(source: str) -> list[WikiLinkOccurrence]:
         return []
     environment = {"kraken_source_positions": original_line_starts(source)}
     tokens = _parser(source_positions=True).parse(source, environment)
+    return _occurrences(tokens)
+
+
+def _occurrences(tokens: Iterable[Token]) -> list[WikiLinkOccurrence]:
     occurrences = [
         child.meta["kraken_occurrence"]
         for token in tokens
@@ -185,10 +220,15 @@ def _table_shape_safe(source: str, ranges: list[list[int]]) -> bool:
     return True
 
 
-def parse_content(source: str) -> ParsedMarkdownContent:
+def parse_content(
+    source: str, *, source_positions: bool = False
+) -> ParsedMarkdownContent:
     """Parse locally and identify content outside the conservative Rich subset."""
     environment: dict[str, Any] = {}
-    tokens = _parser().parse(source, environment)
+    if source_positions:
+        environment["kraken_source_positions"] = original_line_starts(source)
+        environment["kraken_inline_offsets"] = True
+    tokens = _parser(source_positions=source_positions).parse(source, environment)
     supported = {
         "paragraph_open",
         "paragraph_close",

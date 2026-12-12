@@ -1,4 +1,4 @@
-"""Phase 0 experiment only. Run explicitly with pytest and QT_QPA_PLATFORM=offscreen."""
+"""Phase 0 control and Phase 1 document. Run explicitly with offscreen pytest."""
 
 from dataclasses import dataclass
 from time import perf_counter
@@ -14,6 +14,12 @@ from src.core.markdown_content import (
     extract_wikilinks,
     parse_content,
     render_content,
+)
+from src.core.markdown_document import (
+    MarkdownDocument,
+    Replacement,
+    Selection,
+    Utf16Offsets,
 )
 from src.gui.widgets.wiki_text_edit import WikiTextEdit
 
@@ -45,11 +51,13 @@ class Run:
 
 def runs(parsed, plain):
     """Fixture grammar only. Check both gaps, never search past skipped prose."""
-    links = iter(extract_wikilinks(parsed.source))
+    tracked = "kraken_source_positions" in parsed.environment
+    links = iter(parsed.occurrences if tracked else extract_wikilinks(parsed.source))
     src = dst = 0
     for token in parsed.tokens:
         if token.type != "inline":
             continue
+        local = 0
         for child in token.children:
             if child.type in {"strong_open", "strong_close", "em_open", "em_close"}:
                 continue
@@ -63,8 +71,14 @@ def runs(parsed, plain):
                 assert link.span[0] >= src
                 assert not parsed.source[src : link.span[0]].strip(" \n-*")
                 src = link.span[1]
+                local = child.meta["end"]
             elif child.type == "text":
-                start = parsed.source.index(text, src)
+                if tracked:
+                    pos = token.content.index(text, local)
+                    local = pos + len(text)
+                    start, _ = parsed.inline_range(token, pos, local)
+                else:
+                    start = parsed.source.index(text, src)
                 assert not parsed.source[src:start].strip(" \n#*>|-:")
                 src = start + len(text)
             else:
@@ -96,9 +110,16 @@ class Probe:
     def source(self):
         return self.history[self.step]
 
+    def parse(self):
+        return parse_content(self.source)
+
+    @property
+    def can_redo(self):
+        return self.step + 1 < len(self.history)
+
     def project(self):
         if self.rich:
-            parsed = parse_content(self.source)
+            parsed = self.parse()
             parsed_at = perf_counter()
             self.view.setHtml(render_content(parsed, RenderTarget.EDITOR))
             rendered_at = perf_counter()
@@ -190,11 +211,55 @@ class Probe:
             self.select(caret, caret)
 
 
-@pytest.fixture
-def probe(qtbot):
+class DocumentProbe(Probe):
+    """Run the same Qt inputs with source-owned history and parser offsets."""
+
+    def __init__(self, view, source=SAMPLE):
+        self.document = MarkdownDocument(source)
+        super().__init__(view, source)
+
+    @property
+    def source(self):
+        return self.document.current.source
+
+    @property
+    def can_redo(self):
+        return self.document.can_redo
+
+    def parse(self):
+        return self.document.current.parsed
+
+    def travel(self, delta):
+        move = self.document.undo if delta < 0 else self.document.redo
+        selection = move(self.document.current).selection
+        self.project()
+        self.select(selection.anchor, selection.position)
+
+    def replace(self, start, end, text):
+        caret = start + len(text)
+        self.document.apply(
+            self.document.current,
+            (Replacement(start, end, text),),
+            before=Selection(start, end),
+            after=Selection(caret, caret),
+        )
+        self.project()
+
+    def selection(self):
+        cursor = self.view.textCursor()
+        offsets = Utf16Offsets(self.plain)
+        return self.translate(
+            offsets.from_utf16(cursor.anchor()),
+            offsets.from_utf16(cursor.position()),
+            to_source=True,
+        )
+
+
+@pytest.fixture(params=[Probe, DocumentProbe])
+def probe(qtbot, request):
     view = QTextEdit()
     qtbot.addWidget(view)
-    return Probe(view)
+    return request.param(view)
 
 
 def test_current_editor_control(qtbot, record_property):
@@ -238,7 +303,7 @@ def test_native_replacement(probe, word, tmp_path, qtbot):
     path.write_bytes(probe.source.encode())
     view = QTextEdit()
     qtbot.addWidget(view)
-    reopened = Probe(view, path.read_bytes().decode())
+    reopened = type(probe)(view, path.read_bytes().decode())
     assert reopened.rich and probe.rich
     assert reopened.source == expected and reopened.plain == probe.plain
     assert reopened.view.document().find("New").selectedText() == "New"
@@ -320,7 +385,7 @@ def test_shared_history(probe):
         assert probe.selection() == span
     probe.travel(-1)
     probe.replace(i, i + 1, "Z")
-    assert second not in probe.history
+    assert not probe.can_redo
 
 
 def test_structure(probe):
@@ -366,3 +431,44 @@ def test_projection_cost(qtbot, copies, record_property):
     for name, samples in timings.items():
         record_property(name + "_median_ms", round(sorted(samples)[5] * 1000, 2))
     record_property("characters", len(probe.source))
+
+
+@pytest.mark.parametrize("copies", [1, 10, 50])
+def test_known_plain_typing(qtbot, copies, record_property):
+    """Measure a known-safe run separately from its full correctness oracle."""
+    view, oracle = QTextEdit(), QTextEdit()
+    qtbot.addWidget(view)
+    qtbot.addWidget(oracle)
+    probe = DocumentProbe(view, (SAMPLE + "\n") * copies)
+    caret = probe.source.rindex("dusk") + 2
+    probe.select(caret, caret)
+    local, full = [], []
+    for key in "abcdefghijk":
+        start = perf_counter()
+        QTest.keyClicks(view, key)
+        [(pos, removed, added)] = probe.changes
+        probe.changes.clear()
+        assert removed == 0 and added == 1
+        assert view.textCursor().position() == pos + added
+        current = probe.document.apply(
+            probe.document.current,
+            (Replacement(caret, caret, key),),
+            before=Selection(caret, caret),
+            after=Selection(caret + 1, caret + 1),
+        )
+        caret += 1
+        local.append(perf_counter() - start)
+
+        start = perf_counter()
+        oracle.setHtml(render_content(current.parsed, RenderTarget.EDITOR))
+        plain = oracle.toPlainText()
+        mapping = list(runs(current.parsed, plain))
+        full.append(perf_counter() - start)
+        assert view.toHtml() == oracle.toHtml()
+        assert [link.target for link in current.parsed.occurrences] == [TARGET] * copies
+        run = next(r for r in mapping if r.source <= caret < r.source + r.size)
+        assert view.textCursor().position() == units(
+            plain[: run.visual + caret - run.source]
+        )
+    record_property("local_ms", round(sorted(local)[5] * 1000, 3))
+    record_property("oracle_ms", round(sorted(full)[5] * 1000, 3))

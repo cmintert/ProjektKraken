@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-12
-**Commit:** d7f34c6e
+**Commit:** 738c77df
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-12)* **Markdown document foundation (KRT-199)**. Added revision
+  checks, reversible source edits, directional selections, UTF-16 conversion
+  and optional parser offsets. Extended the Qt experiment and recorded timing
+  and correctness checks. The production editor still uses its existing history.
 - *(2026-12-12)* **Markdown editor research (KRT-198)**. Added an isolated
   Phase 0 Qt probe and recorded source fidelity, selection, input, history,
   structural editing and full-document rebuild costs.

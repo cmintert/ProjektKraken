@@ -188,14 +188,22 @@ def locate_wikilinks(state: StateCore) -> None:
     for token in state.tokens:
         if token.type != "inline" or token.map is None or not token.children:
             continue
-        if not any(
+        track_inline = state.env.get("kraken_inline_offsets")
+        if not track_inline and not any(
             child.type == "kraken_wikilink" or "kraken_label_start" in child.meta
             for child in token.children
         ):
             continue
+        offsets = source.inline(token, token.map[0])
+        if track_inline:
+            # One entry per raw inline character. Synthetic whitespace and
+            # normalized breaks have no unique authored character.
+            token.meta["kraken_offsets"] = tuple(
+                None if i < 0 else i for i in offsets[: len(token.content)]
+            )
         _locate_inline(
             token.children,
-            source.inline(token, token.map[0]),
+            offsets,
             footnotes,
             "kraken_table_columns" in token.meta,
         )
