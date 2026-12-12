@@ -1,0 +1,295 @@
+"""Source-owned edits for the bounded Rich prose projection."""
+
+import re
+from collections.abc import Callable
+
+from src.core.markdown_document import (
+    MarkdownDocument,
+    Replacement,
+    Revision,
+    Selection,
+)
+from src.core.markdown_prose import ProseProjection, Run
+
+
+def _shift(span: Selection, delta: int) -> Selection:
+    return Selection(span.anchor + delta, span.position + delta)
+
+
+class ProseSession:
+    """Translate visual gestures into validated edits. Selection units are Python."""
+
+    def __init__(self, source: str) -> None:
+        """Start in Rich when every block has a supported representation."""
+        self.document = MarkdownDocument(source)
+        self.view = ProseProjection.build(self.document.current)
+        self._prefer_rich = self.view.rich
+        self.selection = Selection(0, 0)
+
+    def switch(self, rich: bool) -> None:
+        """Change presentation only when both current endpoints can be represented."""
+        if rich == self.view.rich:
+            self._prefer_rich = rich
+            return
+        span = self.view.to_source(self.selection)
+        view = ProseProjection.build(self.document.current, rich=rich)
+        self.selection = view.to_visual(span)
+        self.view = view
+        self._prefer_rich = rich
+
+    def travel(self, *, redo: bool = False) -> None:
+        """Restore source and selection together, using Source for hidden endpoints."""
+        move = self.document.redo if redo else self.document.undo
+        revision = move(self.view.revision)
+        if revision is self.view.revision:
+            return
+        self.view = ProseProjection.build(revision, rich=self._prefer_rich)
+        self._restore(revision.selection)
+
+    def _restore(self, span: Selection) -> None:
+        try:
+            self.selection = self.view.to_visual(span)
+        except ValueError:
+            if self.view.rich and span.anchor == span.position == len(
+                self.view.revision.source
+            ):
+                last = self.view.runs[-1]
+                suffix = self.view.revision.source[last.end :]
+                if suffix and not suffix.strip("*_]"):
+                    self.selection = Selection(last.stop, last.stop)
+                    return
+            self.view = ProseProjection.build(self.view.revision, rich=False)
+            self.selection = self.view.to_visual(span)
+
+    def _commit(
+        self,
+        edit: Replacement,
+        after: Selection,
+        check: Callable[[ProseProjection], None] | None = None,
+    ) -> None:
+        projected = self.view
+
+        def validate(revision: Revision) -> None:
+            nonlocal projected
+            projected = ProseProjection.build(revision, rich=self.view.rich)
+            if check:
+                check(projected)
+
+        self.document.apply(
+            self.view.revision,
+            (edit,),
+            before=self.view.to_source(self.selection),
+            after=after,
+            validate=validate,
+        )
+        self.view = projected
+        self._restore(after)
+
+    def _range(self) -> tuple[Run, int, int]:
+        a, b = sorted((self.selection.anchor, self.selection.position))
+        run = self.view.run_at(a)
+        if self.view.rich and b > run.stop:
+            raise ValueError("Switch to Source for edits across formatting boundaries")
+        span = self.view.to_source(self.selection)
+        return run, min(span.anchor, span.position), max(span.anchor, span.position)
+
+    def type_text(self, text: str) -> bool:
+        """Return whether a proven local insertion avoided a full projection."""
+        if self._boundary_input(text):
+            return False
+        if self._join_paragraphs(text):
+            return False
+        run, start, end = self._range()
+        pos = self.selection.position
+        if start == end and self.view.local_insertion(pos, text):
+            after = Selection(start + len(text), start + len(text))
+            new = self.document.apply(
+                self.view.revision,
+                (Replacement(start, end, text),),
+                before=Selection(start, start),
+                after=after,
+            )
+            self.view = self.view.inserted(new, pos, text)
+            self.selection = Selection(pos + len(text), pos + len(text))
+            return True
+        if run.link:
+            self._label(run, start, end, text)
+            return False
+        if (
+            not text
+            and (run.bold or run.italic)
+            and (start, end) == (run.start, run.end)
+        ):
+            start, end = self._unwrap(run, start, end)
+        if self.view.rich and text == "\n":
+            text = "\r\n" if "\r\n" in self.view.revision.source else "\n"
+            text *= 2
+        caret = start + len(text)
+        self._commit(Replacement(start, end, text), Selection(caret, caret))
+        return False
+
+    def _unwrap(self, run: Run, a: int, b: int) -> tuple[int, int]:
+        """Remove orphan delimiters only when they enclose exactly this run."""
+        source = self.view.revision.source
+        count = 2 * int(run.bold) + int(run.italic)
+        if count:
+            left = source[max(0, a - count) : a]
+            if (
+                len(left) != count
+                or source[b : b + count] != left[::-1]
+                or left.strip("*_")
+            ):
+                raise ValueError("Delete across emphasis boundaries in Source")
+            return a - count, b + count
+        return a, b
+
+    def _boundary_input(self, text: str) -> bool:
+        """Continue a replaced word inside a mark, then exit its closing syntax."""
+        pos = self.selection.position
+        if not self.view.rich or self.selection.anchor != pos or not text:
+            return False
+        run = self.view.run_at(pos, left=True)
+        if not (run.link or run.bold or run.italic) or run.stop != pos:
+            return False
+        revision = self.view.revision
+        if text.isalnum() and revision.selection == Selection(run.end, run.end):
+            point = run.end
+        elif self.view.run_at(pos) is run:
+            point = run.link.span[1] if run.link else run.end
+            while revision.source[point : point + 1] in ("*", "_"):
+                point += 1
+            if text == "\n":
+                text = "\r\n\r\n" if "\r\n" in revision.source else "\n\n"
+        else:
+            return False
+        caret = point + len(text)
+        self._commit(Replacement(point, point, text), Selection(caret, caret))
+        return True
+
+    def _join_paragraphs(self, text: str) -> bool:
+        a, b = sorted((self.selection.anchor, self.selection.position))
+        if not self.view.rich or text or self.view.text[a:b] != "\n":
+            return False
+        span = self.view.to_source(self.selection)
+        start, end = sorted((span.anchor, span.position))
+        if self.view.revision.source[start:end].strip("\r\n"):
+            return False
+        self._commit(Replacement(start, end, ""), Selection(start, start))
+        return True
+
+    def _label(self, run: Run, start: int, end: int, text: str) -> None:
+        link = run.link
+        assert link is not None
+        source = self.view.revision.source
+        label = source[run.start : start] + text + source[end : run.end]
+        if not label:
+            a, b = self._unwrap(run, *link.span)
+            self._commit(Replacement(a, b, ""), Selection(a, a))
+            return
+        if re.search(r"[\[\]\r\n]", label):
+            raise ValueError("Invalid WikiLink label")
+        prefix = "" if link.explicit_label else source[run.start : run.end] + "|"
+        caret = start + len(prefix) + len(text)
+
+        def verify(view: ProseProjection) -> None:
+            if not any(
+                r.link
+                and r.link.span[0] == link.span[0]
+                and r.link.target == link.target
+                and r.link.label == label
+                for r in view.runs
+            ):
+                raise ValueError("WikiLink identity changed")
+
+        self._commit(
+            Replacement(run.start, run.end, prefix + label),
+            Selection(caret, caret),
+            verify,
+        )
+
+    def link(self, target: str) -> None:
+        """Attach an existing identity to selected plain text."""
+        run, a, b = self._range()
+        if (
+            not self.view.rich
+            or run.link
+            or a == b
+            or re.search(r"[|\[\]\r\n]", target)
+        ):
+            raise ValueError("Select plain prose and a valid target")
+        label = self.view.revision.source[a:b]
+        prefix = "[[" + target + "|"
+
+        def verify(view: ProseProjection) -> None:
+            if view.text != self.view.text or not any(
+                r.link and r.link.span[0] == a and r.link.target == target
+                for r in view.runs
+            ):
+                raise ValueError("Unrepresentable WikiLink")
+
+        self._commit(
+            Replacement(a, b, prefix + label + "]]"),
+            _shift(self.view.to_source(self.selection), len(prefix)),
+            verify,
+        )
+
+    def emphasis(self, *, bold: bool) -> None:
+        """Toggle an exact emphasis span, wrapping complete links outside their syntax."""
+        run, a, b = self._range()
+        if not self.view.rich or a == b:
+            raise ValueError("Select prose to format")
+        if run.link:
+            if (a, b) != (run.start, run.end):
+                raise ValueError("Select the whole link")
+            a, b = run.link.span
+        source = self.view.revision.source
+        active = run.bold if bold else run.italic
+        mark = "**" if bold else "*"
+        delta = len(mark)
+        body = source[a:b]
+        if active:
+            if source[:a].endswith("_"):
+                mark = "_" * delta
+            if not source[:a].endswith(mark) or not source[b:].startswith(mark):
+                raise ValueError("Select the complete emphasis span")
+            edit = Replacement(a - delta, b + delta, body)
+            delta = -delta
+        else:
+            edit = Replacement(a, b, mark + body + mark)
+
+        def verify(view: ProseProjection) -> None:
+            if not view.rich or view.text != self.view.text:
+                raise ValueError("Formatting would change the visible text")
+            updated = view.run_at(min(self.selection.anchor, self.selection.position))
+            if (updated.bold if bold else updated.italic) == active:
+                raise ValueError("Invalid emphasis boundary")
+
+        self._commit(edit, _shift(self.view.to_source(self.selection), delta), verify)
+
+    def heading(self, level: int) -> None:
+        """Set ATX heading level 1–3 or restore body text for one line."""
+        if not self.view.rich or level not in range(4):
+            raise ValueError("Unsupported heading")
+        span = self.view.to_source(self.selection)
+        source = self.view.revision.source
+        a, b = sorted((span.anchor, span.position))
+        start = source.rfind("\n", 0, a) + 1
+        if "\n" in source[a:b]:
+            raise ValueError("Choose one paragraph")
+        match = re.match(r"#{1,3}[ \t]+", source[start:])
+        end = start + (match.end() if match else 0)
+        prefix = "#" * level + " " if level else ""
+
+        def verify(view: ProseProjection) -> None:
+            if (
+                not view.rich
+                or view.text != self.view.text
+                or view.run_at(self.selection.position).level != level
+            ):
+                raise ValueError("Heading would change paragraph boundaries")
+
+        self._commit(
+            Replacement(start, end, prefix),
+            _shift(span, len(prefix) + start - end),
+            verify,
+        )

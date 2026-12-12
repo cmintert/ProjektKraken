@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-12
-**Commit:** 738c77df
+**Commit:** f36dde9e
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-12)* **Markdown prose editing (KRT-200)**. Added an isolated Qt
+  adapter for source-backed paragraphs, headings, emphasis and WikiLinks.
+  Added regression tests and recorded the cost of classified plain typing.
+  The Entity and Event editors remain unchanged.
 - *(2026-12-12)* **Markdown document foundation (KRT-199)**. Added revision
   checks, reversible source edits, directional selections, UTF-16 conversion
   and optional parser offsets. Extended the Qt experiment and recorded timing

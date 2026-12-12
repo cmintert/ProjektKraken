@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -153,6 +154,7 @@ class MarkdownDocument:
         *,
         before: Selection,
         after: Selection,
+        validate: Callable[[Revision], None] | None = None,
     ) -> Revision:
         """Commit a complete gesture atomically. Navigation alone stays view-local."""
         self._require_current(base)
@@ -162,9 +164,13 @@ class MarkdownDocument:
         after.validate(len(source))
         if source == base.source:
             return base
+        candidate = Revision(base.number + 1, source, after)
+        if validate is not None:
+            validate(candidate)
+            self._require_current(base)
         self._undo.append(_Change(forward, inverse, before, after))
         self._redo.clear()
-        self._current = Revision(base.number + 1, source, after)
+        self._current = candidate
         return self.current
 
     def undo(self, base: Revision) -> Revision:
