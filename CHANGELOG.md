@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-12
-**Commit:** f36dde9e
+**Commit:** 322f2bdd
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-12)* **Markdown structural editing (KRT-201)**. Extended the
+  isolated editor with lists, quotations, ordinary links and inline code.
+  Added parser position tracking for link destinations, native Qt formatting,
+  structural regression tests and Phase 3 evidence.
 - *(2026-12-12)* **Markdown prose editing (KRT-200)**. Added an isolated Qt
   adapter for source-backed paragraphs, headings, emphasis and WikiLinks.
   Added regression tests and recorded the cost of classified plain typing.

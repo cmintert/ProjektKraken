@@ -8,22 +8,21 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import (
-    QFont,
     QInputMethodEvent,
     QKeyEvent,
     QKeySequence,
-    QTextBlockFormat,
-    QTextCharFormat,
     QTextCursor,
 )
 from PySide6.QtWidgets import QApplication, QTextEdit
 
 from src.core.markdown_document import Selection
+from src.core.markdown_html import is_safe_url
 from src.core.prose_session import ProseSession
 from src.core.theme_manager import ThemeManager
 from src.gui.editor_typography import EditorTypography
 from src.gui.utils.shortcut_manager import ShortcutManager
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.prose_format import ProseFormatter
 from src.gui.widgets.wiki_link_presentation import (
     LinkPresentation,
     WikiPresentationHighlighter,
@@ -47,10 +46,16 @@ class ProseAdapter(QObject):
         view.setTabChangesFocus(True)
         view.setAcceptDrops(False)
         view.setAcceptRichText(False)
+
+        def presentation(target: str) -> LinkPresentation:
+            if is_safe_url(target):
+                return LinkPresentation("link_neutral", target, True)
+            return resolve(target)
+
         self.highlighter = WikiPresentationHighlighter(
-            view.document(), resolve, ThemeManager().get_theme()
+            view.document(), presentation, ThemeManager().get_theme()
         )
-        self._commands = {
+        self._commands: dict[str, Callable[[], None]] = {
             ShortcutManager.UNDO.sequence: lambda: self.session.travel(),
             ShortcutManager.REDO.sequence: lambda: self.session.travel(redo=True),
             ShortcutManager.FORMAT_BOLD.sequence: lambda: self.session.emphasis(
@@ -63,6 +68,10 @@ class ProseAdapter(QObject):
             ShortcutManager.FORMAT_H1.sequence: lambda: self.session.heading(1),
             ShortcutManager.FORMAT_H2.sequence: lambda: self.session.heading(2),
             ShortcutManager.FORMAT_H3.sequence: lambda: self.session.heading(3),
+            ShortcutManager.OUTLINE_DEMOTE.sequence: self.session.indent,
+            ShortcutManager.OUTLINE_PROMOTE.sequence: lambda: self.session.indent(
+                outdent=True
+            ),
         }
         self._render()
         view.installEventFilter(self)
@@ -99,43 +108,24 @@ class ProseAdapter(QObject):
     def _render(self) -> None:
         projection = self.session.view
         scroll = self.view.verticalScrollBar().value()
-        typography = EditorTypography.from_theme(self.highlighter.theme)
+        formatter = ProseFormatter(
+            EditorTypography.from_theme(self.highlighter.theme),
+            self.highlighter.presentation,
+        )
         with QSignalBlocker(self.view):
             self.highlighter.rich = projection.rich
-            self.highlighter.font_family = typography.primary_font_family
             self.view.setPlainText(projection.text)
             cursor = QTextCursor(self.view.document())
             cursor.beginEditBlock()
             for run in projection.runs:
                 cursor.setPosition(projection.offsets.to_utf16(run.visual))
                 if cursor.atBlockStart():
-                    block = QTextBlockFormat()
-                    block.setHeadingLevel(run.level)
-                    top, bottom = typography.block_margins(run.level)
-                    block.setTopMargin(top)
-                    block.setBottomMargin(bottom)
-                    block.setLineHeight(
-                        typography.line_height_percent,
-                        QTextBlockFormat.LineHeightTypes.ProportionalHeight.value,
-                    )
-                    cursor.setBlockFormat(block)
+                    formatter.block(cursor, run)
                 cursor.setPosition(
                     projection.offsets.to_utf16(run.stop),
                     QTextCursor.MoveMode.KeepAnchor,
                 )
-                fmt = QTextCharFormat()
-                fmt.setFontPointSize(typography.point_size(run.level))
-                fmt.setFontItalic(run.italic)
-                if run.bold or run.level:
-                    fmt.setFontWeight(
-                        QFont.Weight.Bold if run.bold else QFont.Weight.DemiBold
-                    )
-                if run.link:
-                    fmt.setAnchor(True)
-                    fmt.setAnchorHref(run.link.target)
-                    fmt.setToolTip(
-                        self.highlighter.presentation(run.link.target).tooltip
-                    )
+                fmt = formatter.characters(run)
                 if cursor.hasSelection():
                     cursor.setCharFormat(fmt)
                 else:

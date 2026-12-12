@@ -10,6 +10,8 @@ from src.core.markdown_document import (
     Selection,
 )
 from src.core.markdown_prose import ProseProjection, Run
+from src.core.prose_inline import Wrapper
+from src.core.prose_structure import StructureEdit, change_block, nest_item, split_block
 
 
 def _shift(span: Selection, delta: int) -> Selection:
@@ -55,6 +57,11 @@ class ProseSession:
             ):
                 last = self.view.runs[-1]
                 suffix = self.view.revision.source[last.end :]
+                if last.wrapper and suffix.startswith(last.wrapper.suffix):
+                    suffix = suffix[len(last.wrapper.suffix) :]
+                    if not suffix:
+                        self.selection = Selection(last.stop, last.stop)
+                        return
                 if suffix and not suffix.strip("*_]"):
                     self.selection = Selection(last.stop, last.stop)
                     return
@@ -72,6 +79,19 @@ class ProseSession:
         def validate(revision: Revision) -> None:
             nonlocal projected
             projected = ProseProjection.build(revision, rich=self.view.rich)
+            # While a URL is incomplete, linkify can force Source. Only restore
+            # an automatic fallback when the typed closer completes a mapped
+            # link, never when the writer chose Source.
+            if (
+                self._prefer_rich
+                and not self.view.rich
+                and edit.text == ")"
+                and after.position == len(revision.source)
+            ):
+                completed = ProseProjection.build(revision)
+                last = completed.runs[-1]
+                if last.wrapper and last.wrapper.href:
+                    projected = completed
             if check:
                 check(projected)
 
@@ -95,6 +115,13 @@ class ProseSession:
 
     def type_text(self, text: str) -> bool:
         """Return whether a proven local insertion avoided a full projection."""
+        if self.view.rich and text == "\n":
+            block = self.view.run_at(self.selection.position).block
+            if block.depth or block.quote:
+                if self.selection.anchor != self.selection.position:
+                    raise ValueError("Choose a caret to split a block")
+                self._structure(split_block(self.view, self.selection))
+                return False
         if self._boundary_input(text):
             return False
         if self._join_paragraphs(text):
@@ -114,6 +141,9 @@ class ProseSession:
             return True
         if run.link:
             self._label(run, start, end, text)
+            return False
+        if run.wrapper:
+            self._edit_wrapper(run, start, end, text)
             return False
         if (
             not text
@@ -149,13 +179,15 @@ class ProseSession:
         if not self.view.rich or self.selection.anchor != pos or not text:
             return False
         run = self.view.run_at(pos, left=True)
-        if not (run.link or run.bold or run.italic) or run.stop != pos:
+        if not (run.link or run.wrapper or run.bold or run.italic) or run.stop != pos:
             return False
         revision = self.view.revision
         if text.isalnum() and revision.selection == Selection(run.end, run.end):
             point = run.end
         elif self.view.run_at(pos) is run:
             point = run.link.span[1] if run.link else run.end
+            if run.wrapper:
+                point += len(run.wrapper.suffix)
             while revision.source[point : point + 1] in ("*", "_"):
                 point += 1
             if text == "\n":
@@ -213,6 +245,7 @@ class ProseSession:
         if (
             not self.view.rich
             or run.link
+            or run.wrapper
             or a == b
             or re.search(r"[|\[\]\r\n]", target)
         ):
@@ -242,6 +275,11 @@ class ProseSession:
             if (a, b) != (run.start, run.end):
                 raise ValueError("Select the whole link")
             a, b = run.link.span
+        if run.wrapper:
+            if (a, b) != (run.start, run.end):
+                raise ValueError("Select the complete code span or link")
+            a -= len(run.wrapper.prefix)
+            b += len(run.wrapper.suffix)
         source = self.view.revision.source
         active = run.bold if bold else run.italic
         mark = "**" if bold else "*"
@@ -292,4 +330,87 @@ class ProseSession:
             Replacement(start, end, prefix),
             _shift(span, len(prefix) + start - end),
             verify,
+        )
+
+    def _structure(self, plan: StructureEdit) -> None:
+        self._commit(plan.edit, plan.after, plan.validate)
+
+    def set_block(self, marker: str) -> None:
+        """Set a list or quote marker, or use an empty marker for body text."""
+        self._structure(change_block(self.view, self.selection, marker))
+
+    def indent(self, *, outdent: bool = False) -> None:
+        """Indent or promote the current list item and its descendants."""
+        self._structure(nest_item(self.view, self.selection, outdent=outdent))
+
+    def ordinary_link(self, href: str | None) -> None:
+        """Set, update or remove an ordinary link without invoking WikiLink resolution."""
+        self._wrap(Wrapper.ordinary(href) if href is not None else None, code=False)
+
+    def inline_code(self) -> None:
+        """Toggle literal code around a single selection."""
+        run, a, b = self._range()
+        text = self.view.revision.source[a:b]
+        self._wrap(None if run.wrapper else Wrapper.code(text), code=True)
+
+    def _wrap(self, wrapper: Wrapper | None, *, code: bool) -> None:
+        run, a, b = self._range()
+        if not self.view.rich or run.link or a == b:
+            raise ValueError("Select a single prose range")
+        previous = run.wrapper
+        if previous and ((a, b) != (run.start, run.end) or bool(previous.href) == code):
+            raise ValueError("Select the entire matching span")
+        if not previous and not wrapper:
+            raise ValueError("No matching span")
+        if previous and wrapper and wrapper.href:
+            wrapper = previous.retarget(wrapper.href)
+        body = self.view.revision.source[a:b]
+        prefix = wrapper.prefix if wrapper else ""
+        suffix = wrapper.suffix if wrapper else ""
+        if previous:
+            a -= len(previous.prefix)
+            b += len(previous.suffix)
+        delta = len(prefix) - (len(previous.prefix) if previous else 0)
+        after = _shift(self.view.to_source(self.selection), delta)
+
+        def verify(view: ProseProjection) -> None:
+            if not view.rich or view.text != self.view.text:
+                raise ValueError("Operation would change the visible text")
+            updated = view.run_at(min(self.selection.position, self.selection.anchor))
+            if updated.wrapper != wrapper:
+                raise ValueError("Unrepresentable inline formatting")
+
+        self._commit(Replacement(a, b, prefix + body + suffix), after, verify)
+
+    def _edit_wrapper(self, run: Run, a: int, b: int, text: str) -> None:
+        wrapper = run.wrapper
+        assert wrapper
+        source = self.view.revision.source
+        body = source[run.start : a] + text + source[b : run.end]
+        start = run.start - len(wrapper.prefix)
+        end = run.end + len(wrapper.suffix)
+        if not body:
+            start, end = self._unwrap(run, start, end)
+            self._commit(Replacement(start, end, ""), Selection(start, start))
+            return
+        if not wrapper.href:
+            required = Wrapper.code(body)
+            if len(required.prefix.rstrip()) > len(
+                wrapper.prefix.rstrip()
+            ) or required.prefix.endswith(" ") != wrapper.prefix.endswith(" "):
+                wrapper = required
+        caret = start + len(wrapper.prefix) + a - run.start + len(text)
+        replacement = wrapper.prefix + body + wrapper.suffix
+
+        def verify(view: ProseProjection) -> None:
+            if not any(
+                r.wrapper == wrapper
+                and r.start == start + len(wrapper.prefix)
+                and view.text[r.visual : r.stop] == body
+                for r in view.runs
+            ):
+                raise ValueError("Edit would break the link or code span")
+
+        self._commit(
+            Replacement(start, end, replacement), Selection(caret, caret), verify
         )

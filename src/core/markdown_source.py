@@ -12,6 +12,7 @@ from markdown_it.rules_block import StateBlock
 from markdown_it.rules_block.table import getLine, table
 from markdown_it.rules_core import StateCore
 from markdown_it.rules_inline import StateInline
+from markdown_it.rules_inline.link import link
 from markdown_it.token import Token
 
 
@@ -84,6 +85,14 @@ def table_with_source(state: StateBlock, start: int, end: int, silent: bool) -> 
                 cells[next_cell] if next_cell < len(cells) else []
             )
             next_cell += 1
+    return matched
+
+
+def link_with_source(state: StateInline, silent: bool) -> bool:
+    """Retain the destination boundary computed by markdown-it, including titles."""
+    matched = link(state, silent)
+    if matched and not silent:
+        state.tokens[-1].meta["kraken_link_end"] = state.pos
     return matched
 
 

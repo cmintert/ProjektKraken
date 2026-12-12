@@ -12,12 +12,12 @@ pytestmark = pytest.mark.ci_fast
 @pytest.mark.parametrize(
     "source",
     [
-        "- item",
-        "> quote",
+        "- - multiple markers",
+        "> ~~~\n> code\n> ~~~",
         "#### deep",
-        "`code`",
+        "`multiline\ncode`",
         "| X |\n| --- |\n| cell |",
-        "[a](https://example.com)",
+        "[**a**](https://example.com)",
         "A &amp; B",
         "<b>tag</b>",
         "![alt](image.png)",

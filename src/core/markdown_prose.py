@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, replace
 from functools import cached_property
 
@@ -10,6 +11,8 @@ from markdown_it.token import Token
 
 from src.core.markdown_document import Revision, Selection, Utf16Offsets
 from src.core.markdown_source import WikiLinkOccurrence, original_line_starts
+from src.core.prose_blocks import CONTAINERS, Block, block_lines
+from src.core.prose_inline import Wrapper, existing_code, existing_link
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,8 @@ class Run:
     bold: bool = False
     italic: bool = False
     link: WikiLinkOccurrence | None = None
+    block: Block = Block()
+    wrapper: Wrapper | None = None
 
     @property
     def stop(self) -> int:
@@ -48,10 +53,40 @@ def _literal(
     return replace(style, start=start, end=end, link=link), stop + (2 if link else 0)
 
 
+def _wrapped(
+    revision: Revision, token: Token, style: Run, index: int, local: int
+) -> tuple[Run, int]:
+    children = token.children or []
+    child = children[index]
+    if child.type == "link_open":
+        text, wrapper = existing_link(token.content, children, index, local)
+    else:
+        text, wrapper = existing_code(token.content, child, local)
+    stop = local + len(wrapper.prefix) + len(text) + len(wrapper.suffix)
+    start, end = revision.parsed.inline_range(token, local, stop)
+    if not text or revision.source[start:end] != wrapper.prefix + text + wrapper.suffix:
+        raise ValueError("Unmapped wrapper")
+    return replace(
+        style,
+        start=start + len(wrapper.prefix),
+        end=end - len(wrapper.suffix),
+        wrapper=wrapper,
+    ), stop
+
+
 def _inline(revision: Revision, token: Token, style: Run) -> list[Run]:
     result = []
     local = 0
-    for child in token.children or ():
+    skip = 0
+    for index, child in enumerate(token.children or ()):
+        if index < skip:
+            continue
+        if child.type in {"link_open", "code_inline"}:
+            run, local = _wrapped(revision, token, style, index, local)
+            result.append(run)
+            style = replace(style, visual=run.stop)
+            skip = index + 3 if child.type == "link_open" else index + 1
+            continue
         if child.type in {"strong_open", "strong_close", "em_open", "em_close"}:
             if not token.content.startswith(child.markup, local):
                 raise ValueError("Unmapped emphasis")
@@ -79,11 +114,47 @@ def _inline(revision: Revision, token: Token, style: Run) -> list[Run]:
     return result
 
 
+def _containers(revision: Revision, runs: list[Run]) -> list[Run]:
+    blocks = block_lines(revision)
+    if not blocks:
+        return runs
+    source = revision.source
+    starts = original_line_starts(source)
+    by_line: dict[int, list[Run]] = {}
+    for run in runs:
+        line = bisect_right(starts, run.start) - 1
+        by_line.setdefault(line, []).append(
+            replace(run, block=blocks.get(line, Block()))
+        )
+    for line, block in blocks.items():
+        if line in by_line or (block.continuation and not block.quote):
+            continue
+        stop = starts[line + 1] if line + 1 < len(starts) else len(source)
+        raw = source[starts[line] : stop].rstrip("\r\n")
+        if not raw.strip():
+            continue
+        if raw.strip(" >") != block.marker:
+            raise ValueError("Unmapped container content")
+        end = starts[line] + len(raw)
+        by_line[line] = [Run(end, end, 0, block=block)]
+    result: list[Run] = []
+    for line in sorted(by_line):
+        visual = result[-1].stop + 1 if result else 0
+        for run in by_line[line]:
+            result.append(replace(run, visual=visual))
+            visual = result[-1].stop
+    return result
+
+
 def _rich_runs(revision: Revision) -> list[Run]:
     if not revision.source.strip(" "):
         return [Run(0, len(revision.source), 0)]
     parsed = revision.parsed
-    if set(parsed.source_reasons) - {"cursor_mapping"}:
+    if (
+        set(parsed.source_reasons)
+        - CONTAINERS
+        - {"cursor_mapping", "link_open", "link_close", "code_inline"}
+    ):
         raise ValueError("Unsupported Markdown")
     runs: list[Run] = []
     level = 0
@@ -95,15 +166,18 @@ def _rich_runs(revision: Revision) -> list[Run]:
         elif token.type == "inline":
             visual = runs[-1].stop + 1 if runs else 0
             runs.extend(_inline(revision, token, Run(0, 0, visual, level)))
-        elif token.type not in {"paragraph_close", "heading_close"}:
+        elif token.type not in CONTAINERS | {"paragraph_close", "heading_close"}:
             raise ValueError("Unsupported block")
+    runs = _containers(revision, runs)
     if not runs:
         raise ValueError("No visible prose")
     if revision.source.endswith(("\n\n", "\r\n\r\n")):
         runs.append(Run(len(revision.source), len(revision.source), runs[-1].stop + 1))
     end = len(revision.source.rstrip(" "))
-    if end < len(revision.source):
-        runs.append(Run(end, len(revision.source), runs[-1].stop, level))
+    if runs[-1].end <= end < len(revision.source):
+        runs.append(
+            Run(end, len(revision.source), runs[-1].stop, level, block=runs[-1].block)
+        )
     return runs
 
 
@@ -187,6 +261,9 @@ class ProseProjection:
             and self.text[pos - 1].isalpha()
             and (pos == run.stop or self.text[pos].isalpha())
             and not run.link
+            and not run.wrapper
+            and not run.block.depth
+            and not run.block.quote
             and not run.bold
             and not run.italic
             and (run.start == 0 or source[run.start - 1] == "\n")

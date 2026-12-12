@@ -27,6 +27,7 @@ from src.core.markdown_extensions import (
 from src.core.markdown_html import authored_html, clean_html, is_safe_url
 from src.core.markdown_source import (
     WikiLinkOccurrence,
+    link_with_source,
     locate_wikilinks,
     original_line_starts,
     table_with_source,
@@ -108,6 +109,7 @@ def _parser(*, source_positions: bool = False) -> MarkdownIt:
     parser.core.ruler.before("block", "kraken_compatibility", prepare_compatibility)
     parser.core.ruler.after("inline", "kraken_abbreviations", expand_abbreviations)
     if source_positions:
+        parser.inline.ruler.at("link", link_with_source)
         parser.block.ruler.at(
             "table", table_with_source, {"alt": ["paragraph", "reference"]}
         )
