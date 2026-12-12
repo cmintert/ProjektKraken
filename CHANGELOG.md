@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-12
-**Commit:** b3a2283d
+**Commit:** d7f34c6e
 ---
 
 # Changelog
@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-12)* **Markdown editor research (KRT-198)**. Added an isolated
+  Phase 0 Qt probe and recorded source fidelity, selection, input, history,
+  structural editing and full-document rebuild costs.
 - *(2026-12-12)* **World Context and AI generation (KRT-97, KRT-160, KRT-161)**.
   Event context distinguishes definite and possible overlap from uncertain
   order. Dated retrieval omits unqualified relationship lists. Eligible Entity
