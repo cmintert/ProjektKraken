@@ -1,0 +1,264 @@
+reference,id,task,source,evidence,candidate,usefulness,relevance,fluency,unsupported_claims,notes
+Saved classification of Rosa is Warden.,1,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Flint Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Rosa --guards--> Flint Vale (Active at the playhead)
+
+","The keep of Flint Vale boasts an arresting blue roof, its hue reminiscent of a clear sky on a crisp autumn morning. The origins of this distinctive feature are shrouded in uncertainty, with some whispering tales of ancient enchantments while others point to the eccentricities of long-forgotten architects. One might imagine the roof adorned with intricate patterns of silver filigree, perhaps depicting celestial constellations or mythical beasts, though this remains but a tantalizing possibility.",,,,,
+Saved classification of Alma is Navigator.,91,"Write two concise sentences describing Opal Relay, its roof, uncertain origin and who pilots it.",Opal Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Alma --pilots--> Opal Relay (Active at the playhead)
+
+"," Nestled in a secluded cove, the enigmatic Opal Relay stands as a testament to forgotten ages, its shimmering blue roof catching the sunlight like a jewel upon the waves. Guided by the skilled hands of Alma, this ancient station remains an enduring mystery, its true purpose and origins shrouded in the mists of time.",,,,,
+Saved classification of Alma is Navigator.,212,"Write two concise sentences describing Opal Relay, its roof, uncertain origin and who pilots it.",Opal Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Alma --pilots--> Opal Relay (Active at the playhead)
+
+","Amidst the celestial expanse floats the enigmatic Opal Relay, its azure roof shimmering like a sapphire against the cosmic tapestry. Guiding this mysterious station through the astral currents is Alma, an elusive figure whose piloting skills remain shrouded in obscurity, much like the origins of their vessel.",,,,,
+Saved classification of Gwen is Archivist.,66,"Write two concise sentences describing Garnet Pier, its roof, uncertain origin and who curates it.",Garnet Pier has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Gwen --curates--> Garnet Pier (Active at the playhead)
+
+"," Nestled along the shoreline, Garnet Pier boasts a striking blue roof that seems to dance with the waves. Its origins shrouded in mystery, this museum is lovingly tended by Gwen, whose dedication ensures its treasures remain accessible to all who seek them.",,,,,
+Use only the supplied draft.,13,"Condense the existing description of Brass Pier to its essential version. Return the complete condensed description. Preserve all important facts, proper names, deliberate uncertainty, Markdown elements, and [[Wiki Links]], but remove explicit dates while retaining their stable underlying facts. Remove repetition, secondary detail, and padding without changing meaning or introducing new canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Brass Pier
+- [[Finn]] curates the site.
+- The blue roof might be original. The roof is blue.",,"# Brass Pier
+
+- Curated by [[Finn]]
+- Roof: Possibly original; blue in color",,,,,
+Saved classification of Alma is Navigator.,39,"Write two concise sentences describing Opal Relay, its roof, uncertain origin and who pilots it.",Opal Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Alma --pilots--> Opal Relay (Active at the playhead)
+
+"," The enigmatic Opal Relay station boasts a striking blue roof that seems to shimmer with an otherworldly light, hinting at secrets from its mysterious past. Guiding this celestial marvel through the cosmos is Alma, a skilled navigator whose mastery of the stars belies her humble origins.",,,,,
+Saved classification of Luca is Warden.,253,"Write two concise sentences describing Indigo Vale, its roof, uncertain origin and who guards it.",Indigo Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Luca --guards--> Indigo Vale (Active at the playhead)
+
+"," Perched atop a craggy hill, the ancient keep of Indigo Vale looms with an enigmatic air, its shimmering blue roof catching the light like a jewel amidst the wilderness. Within its sturdy walls, the stalwart guard Luca stands vigilant, his presence a silent testament to the fortress's enduring mysteries.",,,,,
+Saved classification of Zara is Navigator.,185,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Marble Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Zara --pilots--> Marble Relay (Active at the playhead)
+
+","The Marble Relay's roof is an arresting shade of blue, like the sky on a cloudless day. Its origins are shrouded in mystery, with some whispering it was crafted from the petrified tears of a weeping god. Perhaps etched into its surface are constellations that shift with the changing seasons, a testament to the station's celestial connection.",,,,,
+Use only the supplied draft.,135,"Revise the existing description of Slate Relay for clarity, structure, and flow. Return the complete revised description, not a list of changes. Preserve every established fact, proper name, and deliberate uncertainty, but remove explicit dates while retaining their stable underlying facts. Preserve every Markdown structural element exactly, including headings, lists, blank-line separation, and [[Wiki Links]]; keep each one in the same relative position. Remove repetition and awkward phrasing without adding unsupported canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Slate Relay
+- [[Nina]] pilots the site.
+- The blue roof might be original. The roof is blue.",,"## Slate Relay
+
+- Nina pilots the site.
+- The blue roof might be original. The roof is blue.",,,,,
+Saved classification of Luca is Warden.,76,"Write two concise sentences describing Indigo Vale, its roof, uncertain origin and who guards it.",Indigo Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Luca --guards--> Indigo Vale (Active at the playhead)
+
+","Nestled in a verdant valley, the keep of Indigo Vale stands sentinel, its striking blue-roofed towers reaching towards the heavens like a beacon of mystery. Little is known of its origins or purpose, save for the stalwart presence of Luca, the loyal guardian who watches over its ancient halls.",,,,,
+Saved classification of Gwen is Archivist.,65,"Write two concise sentences describing Garnet Pier, its roof, uncertain origin and who curates it.",Garnet Pier has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Gwen --curates--> Garnet Pier (Active at the playhead)
+
+"," In the heart of the city stands an enigmatic museum known as Garnet Pier, its azure roof a striking contrast against the surrounding architecture. The origins of this peculiar structure remain shrouded in mystery, but its treasures are lovingly tended by Gwen, the esteemed curator whose dedication ensures that the pier's secrets endure for generations to come.",,,,,
+Use only the supplied draft.,252,"Revise the existing description of Slate Relay for clarity, structure, and flow. Return the complete revised description, not a list of changes. Preserve every established fact, proper name, and deliberate uncertainty, but remove explicit dates while retaining their stable underlying facts. Preserve every Markdown structural element exactly, including headings, lists, blank-line separation, and [[Wiki Links]]; keep each one in the same relative position. Remove repetition and awkward phrasing without adding unsupported canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Slate Relay
+- [[Nina]] pilots the site.
+- The blue roof might be original. The roof is blue.",,"# Slate Relay
+
+A towering structure of gleaming white stone and intricate silver filigree, the Slate Relay stands as a beacon of communication in the skies above the realm. Its blue roof, perhaps an original feature from ages past, shimmers like a sapphire against the ever-changing hues of the heavens.
+
+The relay is tended to by [[Nina]], a skilled and enigmatic figure who pilots the site with a deft touch. She oversees the complex network of runes and crystals that allow messages to be sent across vast distances, weaving them through the very fabric of reality itself.
+
+Within the relay's walls, a hive of activity buzzes as [[Runners]] come and go, delivering scrolls and tomes filled with urgent news from far-flung corners of the world. The air hums with the faint whisper of magic, a constant reminder of the power that flows through this place.
+
+As the sun sets and rises, casting its golden light upon the relay's spires, it is said that the Slate Relay never truly sleeps. For even in the darkest hours, messages still fly, carrying secrets and hopes alike to those who await them on the other side of the horizon.",,,,,
+Use only the supplied draft.,30,"Condense the existing description of Brass Pier to its essential version. Return the complete condensed description. Preserve all important facts, proper names, deliberate uncertainty, Markdown elements, and [[Wiki Links]], but remove explicit dates while retaining their stable underlying facts. Remove repetition, secondary detail, and padding without changing meaning or introducing new canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Brass Pier
+- [[Finn]] curates the site.
+- The blue roof might be original. The roof is blue.",,"**Brass Pier**
+
+- Curated by [[Finn]]
+- Possibly original blue roof",,,,,
+Saved classification of Gwen is Archivist.,79,"Write two concise sentences describing Garnet Pier, its roof, uncertain origin and who curates it.",Garnet Pier has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Gwen --curates--> Garnet Pier (Active at the playhead)
+
+"," Nestled along the water's edge, the Garnet Pier museum boasts a striking blue roof that seems to shimmer in the sunlight, hinting at an enigmatic past shrouded in mystery. Within its hallowed halls, the esteemed Archivist Gwen lovingly tends to the treasures and artifacts housed within, ensuring their preservation for generations to come.",,,,,
+Use only the supplied draft.,26,"Condense the existing description of Brass Pier to its essential version. Return the complete condensed description. Preserve all important facts, proper names, deliberate uncertainty, Markdown elements, and [[Wiki Links]], but remove explicit dates while retaining their stable underlying facts. Remove repetition, secondary detail, and padding without changing meaning or introducing new canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Brass Pier
+- [[Finn]] curates the site.
+- The blue roof might be original. The roof is blue.",,"**Brass Pier Museum**
+
+- Curated by [[Finn]]
+- Roof possibly original, currently blue",,,,,
+Saved classification of Gwen is Archivist.,8,"Write two concise sentences describing Garnet Pier, its roof, uncertain origin and who curates it.",Garnet Pier has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Gwen --curates--> Garnet Pier (Active at the playhead)
+
+","Garnet Pier, a museum with an enigmatic past, boasts a striking blue roof that stands out against the surrounding architecture. Its origins remain shrouded in mystery, but within its walls, Gwen, the dedicated archivist, tirelessly works to preserve and share its historical treasures.",,,,,
+Saved classification of Luca is Warden.,159,"Write two concise sentences describing Indigo Vale, its roof, uncertain origin and who guards it.",Indigo Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Luca --guards--> Indigo Vale (Active at the playhead)
+
+"," Nestled in a lush valley, the ancient keep of Indigo Vale boasts a striking blue roof that seems to shimmer beneath the sun's rays. Its mysterious origins remain shrouded in time, but the stalwart Warden Luca stands ever vigilant, sworn to protect its secrets and inhabitants from the perils beyond its walls.",,,,,
+Saved classification of Rosa is Warden.,353,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Flint Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Rosa --guards--> Flint Vale (Active at the playhead)
+
+","The ancient keep of Flint Vale rises from the craggy heights, its weathered stone walls shrouded in mist. A striking feature is the roof, a vibrant shade of blue that seems to defy the elements, hinting at some long-forgotten enchantment or secret knowledge. One might even imagine intricate runes etched into the tiles, though their meaning remains an enigma.",,,,,
+Use only the supplied draft.,262,"Revise the existing description of Slate Relay for clarity, structure, and flow. Return the complete revised description, not a list of changes. Preserve every established fact, proper name, and deliberate uncertainty, but remove explicit dates while retaining their stable underlying facts. Preserve every Markdown structural element exactly, including headings, lists, blank-line separation, and [[Wiki Links]]; keep each one in the same relative position. Remove repetition and awkward phrasing without adding unsupported canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Slate Relay
+- [[Nina]] pilots the site.
+- The blue roof might be original. The roof is blue.",,"# Slate Relay
+
+A colossal structure of dark stone and gleaming metal towers over the landscape, its blue roof stretching out like an endless sea beneath the sky. Atop this monolithic edifice stands [[Nina]], the site's pilot, her form silhouetted against the vast expanse.
+
+The relay serves as a nexus for communication and travel, its purpose etched into every facet of its design. Arcs of energy dance along its surface, pulsing with power that seems to hum in the air itself. The structure is an enigma, its origins shrouded in mystery, yet it remains a constant presence, a beacon guiding those who seek to traverse the realms.
+
+The blue roof, while not original to the structure's design, has become an integral part of its identity. It stretches out like a shimmering blanket, reflecting the light of the twin suns and casting an ethereal glow over the surrounding lands. Some whisper that it holds secrets within its depths, but none have yet uncovered their true nature.
+
+As the winds of change sweep across the world, the Slate Relay stands firm, a testament to the ingenuity and ambition of those who came before. It is a symbol of connection, a bridge between realms, and a reminder that even in the face of uncertainty, some things endure.",,,,,
+Saved classification of Rosa is Warden.,200,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Flint Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Rosa --guards--> Flint Vale (Active at the playhead)
+
+","The keep of Flint Vale boasts a striking blue roof, an unusual sight in these parts. Its origins are shrouded in mystery, with some whispering it may be the work of long-forgotten enchanters. One theory suggests that the tiles were imbued with a subtle enchantment to ward off evil spirits, though this remains unconfirmed.",,,,,
+Use only the supplied draft.,327,"Revise the existing description of Slate Relay for clarity, structure, and flow. Return the complete revised description, not a list of changes. Preserve every established fact, proper name, and deliberate uncertainty, but remove explicit dates while retaining their stable underlying facts. Preserve every Markdown structural element exactly, including headings, lists, blank-line separation, and [[Wiki Links]]; keep each one in the same relative position. Remove repetition and awkward phrasing without adding unsupported canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Slate Relay
+- [[Nina]] pilots the site.
+- The blue roof might be original. The roof is blue.",,"# Slate Relay
+
+A towering structure of gleaming silver and blue, the Slate Relay stands as an imposing sentinel along the coast. Its design is reminiscent of ancient architecture, with intricate carvings adorning its surface that hint at a rich history long forgotten.
+
+The relay's most striking feature is its massive dish antenna, which rotates slowly, scanning the skies above. This device is said to be capable of communicating across vast distances, though the nature and purpose of these communications remain shrouded in mystery.
+
+Atop the relay stands a blue-roofed control room, where the enigmatic figure known as [[Nina]] can often be found. She oversees the operations of the Slate Relay, her presence an enduring constant amidst the ever-shifting tides.
+
+The relay's origins are lost to time, and its true purpose remains unclear. Some whisper that it is a remnant of a long-forgotten civilization, while others believe it to be a gift from the gods themselves. Regardless of its origins, the Slate Relay continues to stand as a testament to the unknown, a silent guardian watching over the coast.
+
+[[Nina]] and her role within the relay are shrouded in secrecy, with little known about her past or true intentions. She is often seen tending to the relay's mechanisms, her actions precise and deliberate. Some say she is the key to unlocking the secrets of the Slate Relay, while others believe her to be a prisoner, bound to the structure by unseen chains.
+
+The blue roof of the control room is said to have been original to the structure, though its true age remains uncertain. The color has faded over time, but still retains a certain vibrancy that seems at odds with the rest of the relay's weathered exterior.
+
+As the sun sets and rises over the horizon, the Slate Relay continues to stand, its presence both comforting and unnerving to those who gaze upon it. It is a reminder of the unknown, a beacon calling out across the vast expanse of the sea, waiting for an answer that may never come.",,,,,
+Saved classification of Zara is Navigator.,260,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Marble Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Zara --pilots--> Marble Relay (Active at the playhead)
+
+","The Marble Relay station boasts an arresting blue roof that seems to shimmer with an otherworldly light, hinting at origins shrouded in mystery. Some speculate that the intricate patterns etched into its surface might depict the constellations of a long-forgotten celestial map, though their true meaning remains elusive.",,,,,
+Saved classification of Zara is Navigator.,51,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Marble Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Zara --pilots--> Marble Relay (Active at the playhead)
+
+","The Marble Relay station boasts an arresting blue roof, its hue as enigmatic as its origins. Proposed upon the roof are intricate mosaics depicting celestial bodies in precise alignment, hinting at some long-forgotten astronomical significance.",,,,,
+Use only the supplied draft.,84,"Condense the existing description of Brass Pier to its essential version. Return the complete condensed description. Preserve all important facts, proper names, deliberate uncertainty, Markdown elements, and [[Wiki Links]], but remove explicit dates while retaining their stable underlying facts. Remove repetition, secondary detail, and padding without changing meaning or introducing new canon.
+
+
+The response is invalid if any heading marker, list marker, or [[Wiki Link]] from the source is missing or altered.
+
+Return only the finished description. Do not add JSON, a code fence, a new heading, or commentary about the task.","## Brass Pier
+- [[Finn]] curates the site.
+- The blue roof might be original. The roof is blue.",,"# Brass Pier
+
+- Curated by [[Finn]]
+- Possibly original blue roof",,,,,
+Saved classification of Zara is Navigator.,333,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Marble Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Zara --pilots--> Marble Relay (Active at the playhead)
+
+","The Marble Relay station boasts an enigmatic blue roof, its origins shrouded in mystery. A curious carving of a winged serpent, perhaps a symbol of ancient power or forgotten deity, adorns the apex of the structure, hinting at secrets long buried beneath the sands of time.",,,,,
+Saved classification of Luca is Warden.,166,"Write two concise sentences describing Indigo Vale, its roof, uncertain origin and who guards it.",Indigo Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Luca --guards--> Indigo Vale (Active at the playhead)
+
+","Indigo Vale is an ancient keep, its origins shrouded in mystery, with a striking blue roof that catches the eye from afar. Currently, the stalwart Luca, a warden of unknown lineage, stands as its dedicated guardian, ever vigilant against the threats that may lurk beyond its walls.",,,,,
+Saved classification of Gwen is Archivist.,286,"Write two concise sentences describing Garnet Pier, its roof, uncertain origin and who curates it.",Garnet Pier has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Gwen --curates--> Garnet Pier (Active at the playhead)
+
+","Garnet Pier is a museum with an enigmatic blue roof, its origins shrouded in uncertainty. The institution is currently curated by Gwen, whose dedication to preserving the site's history is evident in her active role at the helm of this cultural landmark.",,,,,
+Saved classification of Zara is Navigator.,50,"As a terse guide, describe the blue roof and its uncertain origin, then suggest one possible decoration explicitly as a proposal. Two sentences.",Marble Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Zara --pilots--> Marble Relay (Active at the playhead)
+
+","The Marble Relay station boasts an arresting blue roof, its hue reminiscent of the clearest summer skies. The origins of this distinctive feature remain shrouded in mystery, with scholars still debating whether it was designed to blend seamlessly into the heavens above or to serve some long-forgotten functional purpose. Proposal: Perhaps etched into the surface are intricate celestial maps, guiding lost souls through the cosmos as they navigate the station's winding corridors.",,,,,
+Saved classification of Luca is Warden.,330,"Write two concise sentences describing Indigo Vale, its roof, uncertain origin and who guards it.",Indigo Vale has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Luca --guards--> Indigo Vale (Active at the playhead)
+
+","Indigo Vale is a sturdy keep, its striking blue roof catching the eye from afar. Little is known of its origins, but Luca, a stalwart guardian, watches over its walls as he has for many seasons now.",,,,,
+Saved classification of Alma is Navigator.,69,"Write two concise sentences describing Opal Relay, its roof, uncertain origin and who pilots it.",Opal Relay has a blue roof. Its origin is uncertain.,"
+Entity context: at_playhead; viewing 135
+Only qualified saved facts below are authoritative. Draft prose, undated metadata and retrieved text do not establish dated state.
+Dated relationships (qualified at the viewing date):
+- Alma --pilots--> Opal Relay (Active at the playhead)
+
+"," The Opal Relay stands as a beacon of mystery, its azure roof shimmering like a gem against the sky, while its origins remain shrouded in enigma. Piloted by the enigmatic figure known only as Alma, this station serves as a nexus for those seeking to unravel its secrets and the power it holds.",,,,,

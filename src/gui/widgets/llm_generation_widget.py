@@ -74,6 +74,7 @@ from src.services.authoring_context_builder import (
     lookup_entity_authoring_context,
     lookup_event_authoring_context,
 )
+from src.services.generation_evidence import desktop_request
 from src.services.generation_worker import GenerationWorker
 from src.services.llm_provider import Provider, create_provider
 from src.services.local_settings import read_ai_preferences
@@ -1267,45 +1268,48 @@ class LLMGenerationWidget(QWidget):
         )
 
         # Create worker
-        return GenerationRequest(
-            prompt=dict(prompt),
-            prompt_sections=prompt_sections,
-            max_tokens=(
-                output_allowance(
-                    str(current_context.get("existing_description", "")),
-                    str(self.operation_combo.currentData()),
-                )
-                if self.auto_budget_cb.isChecked()
-                else self.max_tokens_spin.value()
+        return desktop_request(
+            GenerationRequest(
+                prompt=dict(prompt),
+                prompt_sections=prompt_sections,
+                max_tokens=(
+                    output_allowance(
+                        str(current_context.get("existing_description", "")),
+                        str(self.operation_combo.currentData()),
+                    )
+                    if self.auto_budget_cb.isChecked()
+                    else self.max_tokens_spin.value()
+                ),
+                temperature=temperature,
+                db_path=db_path,
+                rag_limit=self._get_rag_limit(),
+                retrieval_query=retrieval_query,
+                exclude_names=tuple(exclude_names),
+                target_id=object_id,
+                source_hash=self._hash_source_description(current_context),
+                include_undated=self.undated_cb.isChecked(),
+                operation=str(self.operation_combo.currentData()),
+                budget_mode="auto" if self.auto_budget_cb.isChecked() else "manual",
+                object_type=object_type,
+                active_map_id=active_map_id,
+                playhead_date=playhead_date,
+                spatial_enabled=spatial_enabled,
+                rag_enabled=self.rag_cb.isChecked(),
+                authoring_context_enabled=authoring_enabled,
+                entity_context_mode=(
+                    self.entity_context_mode.mode
+                    if current_object_type == "entity"
+                    else "all_history"
+                ),
+                authoring_date=(
+                    playhead_date
+                    if current_object_type == "entity"
+                    else float(current_context["authoring_date"])
+                    if current_context.get("authoring_date") is not None
+                    else None
+                ),
             ),
-            temperature=temperature,
-            db_path=db_path,
-            rag_limit=self._get_rag_limit(),
-            retrieval_query=retrieval_query,
-            exclude_names=tuple(exclude_names),
-            target_id=object_id,
-            source_hash=self._hash_source_description(current_context),
-            include_undated=self.undated_cb.isChecked(),
-            operation=str(self.operation_combo.currentData()),
-            budget_mode="auto" if self.auto_budget_cb.isChecked() else "manual",
-            object_type=object_type,
-            active_map_id=active_map_id,
-            playhead_date=playhead_date,
-            spatial_enabled=spatial_enabled,
-            rag_enabled=self.rag_cb.isChecked(),
-            authoring_context_enabled=authoring_enabled,
-            entity_context_mode=(
-                self.entity_context_mode.mode
-                if current_object_type == "entity"
-                else "all_history"
-            ),
-            authoring_date=(
-                playhead_date
-                if current_object_type == "entity"
-                else float(current_context["authoring_date"])
-                if current_context.get("authoring_date") is not None
-                else None
-            ),
+            self._get_provider_id(),
         )
 
     def _preview_spatial_context(self, db_path: str, context: dict) -> Optional[str]:
@@ -2014,7 +2018,12 @@ class LLMGenerationWidget(QWidget):
         except (KeyError, TypeError, ValueError):
             self._preview_error(epoch, "Prepared context is invalid. Choose Refresh.")
             return
-        self._prepared_request = replace(request, prepared=prepared)
+        request = replace(
+            request,
+            prepared=prepared,
+            max_tokens=prepared.diagnostics.get("output_allowance", request.max_tokens),
+        )
+        self._prepared_request = request
         self._preview_dialog.present_context(prepared)
         self._preview_dialog.present(
             prepared.prompt,

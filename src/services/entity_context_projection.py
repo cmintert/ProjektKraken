@@ -27,6 +27,7 @@ from src.core.temporal_relation_policy import (
 )
 from src.core.temporal_state import ResolvedEntityState
 from src.services.db_service import DatabaseService
+from src.services.generation_evidence import GenerationEvidenceSelector
 
 
 def public_value(value: Any) -> Any:
@@ -59,7 +60,9 @@ MAX_TIMING_NOTICES = 12
 MAX_DESCRIPTION_CHANGE_CHARS = 400
 
 
-def bound_projection(context: EntityAuthoringContext) -> EntityAuthoringContext:
+def bound_projection(
+    context: EntityAuthoringContext, selector: GenerationEvidenceSelector | None = None
+) -> EntityAuthoringContext:
     """Budget whole facts with their sources, never separating truth and evidence."""
     omitted = dict(context.omitted_counts)
     sections = (
@@ -79,6 +82,27 @@ def bound_projection(context: EntityAuthoringContext) -> EntityAuthoringContext:
         "temporal_notices",
     )
     while len(json.dumps(context.to_dict(), ensure_ascii=False)) > MAX_PROJECTION_CHARS:
+        if selector:
+            choice = selector.eviction(
+                tuple(
+                    (
+                        key,
+                        getattr(context, key),
+                        key in ("event_appearances", "mentions"),
+                    )
+                    for key in (*sections, "direct_relations")
+                )
+            )
+            if choice:
+                name, index = choice
+                items = getattr(context, name)
+                omitted[name] = omitted.get(name, 0) + 1
+                context = replace(
+                    context,
+                    **{name: items[:index] + items[index + 1 :]},
+                    omitted_counts=tuple(sorted(omitted.items())),
+                )
+                continue
         for name in sections:
             items = getattr(context, name)
             if items:
@@ -138,12 +162,19 @@ class EntityContextProjectionService:
         )
         self._state: ResolvedEntityState | None = None
 
-    def resolve_entity(self, entity: Entity) -> Entity:
+    def resolve_entity(self, entity: Entity, *, only_sourced: bool = False) -> Entity:
         """Reuse fresh full-context Entity resolution rather than merging changes."""
         self._state = TemporalManager(
             self._db, events=list(self._events.values()), cancel=self._cancel
         ).get_entity_state_at(entity.id, self.date)
         attributes = public_value(self._state.attributes)
+        if only_sourced:
+            sources = self._state.attribute_sources or {}
+            attributes = {
+                name: value
+                for name, value in attributes.items()
+                if fact_source(sources.get(name)).get("event_id")
+            }
         # Tags are public classification metadata despite their legacy storage key.
         # Keep baseline classification; dated state never invents tag history.
         attributes["_tags"] = list(entity.tags)
@@ -239,7 +270,12 @@ class EntityContextProjectionService:
         )
 
     def finish(
-        self, context: EntityAuthoringContext, *, bounded: bool = True
+        self,
+        context: EntityAuthoringContext,
+        *,
+        bounded: bool = True,
+        only_sourced: bool = False,
+        selector: GenerationEvidenceSelector | None = None,
     ) -> EntityAuthoringContext:
         """Attach bounded effective state and source identity after fact selection."""
         assert self._state is not None
@@ -264,7 +300,14 @@ class EntityContextProjectionService:
             "possible" if "description" in state.ambiguous_attributes else "definite",
         )
         omitted = dict(context.omitted_counts)
-        if bounded and len(state.description) > MAX_DESCRIPTION_CHARS:
+        keep_description = not only_sourced or bool(
+            (description.source or {}).get("event_id")
+        )
+        if (
+            keep_description
+            and bounded
+            and len(state.description) > MAX_DESCRIPTION_CHARS
+        ):
             omitted["description_details"] = 1
         if bounded and len(possible) > MAX_POSSIBLE_CHANGES:
             omitted["possible_changes"] = len(possible) - MAX_POSSIBLE_CHANGES
@@ -294,7 +337,7 @@ class EntityContextProjectionService:
                 )
                 for item in context.co_appearances
             ),
-            effective_description=description,
+            effective_description=description if keep_description else None,
             possible_changes=tuple(
                 possible[:MAX_POSSIBLE_CHANGES] if bounded else possible
             ),
@@ -305,7 +348,10 @@ class EntityContextProjectionService:
             ),
             omitted_counts=tuple(sorted(omitted.items())),
         )
-        return bound_projection(result) if bounded else result
+        # Expanded generation budgets the rendered facts after vocabulary resolution.
+        if selector and selector.policy.expanded:
+            return result
+        return bound_projection(result, selector) if bounded else result
 
     def description_changes_for_display(self) -> dict[str, Any]:
         """Project description payloads before budgeting, without attribute facts."""

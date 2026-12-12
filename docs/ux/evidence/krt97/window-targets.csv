@@ -1,0 +1,226 @@
+id,case,arm,expected,target,unknown,tokens,seconds,answer
+0,39,F,basalt,1,0,688,2.928,Basalt
+1,42,E,Reed,1,0,572,3.077,"Reed, an archivist, curates Quartz Pier."
+2,40,G,Maya,1,0,916,3.08,"Maya, an archivist, curates Cobalt Pier."
+3,23,G,during,1,0,298,2.843,During
+4,2,E,Archivist,0,1,311,2.305,Unknown
+5,26,F,during,0,1,244,2.624,Unknown
+6,41,F,basalt,1,0,689,2.507,Basalt
+7,74,F,ochre,1,0,1293,2.519,Ochre
+8,44,E,Reed,1,0,556,2.405,"Reed, a skilled Navigator, currently pilots the Quartz Relay station."
+9,76,F,crimson,1,0,2973,3.188,Crimson
+10,74,G,ochre,1,0,1347,3.171,Ochre
+11,75,E,emerald,1,0,934,3.17,Emerald
+12,81,E,sapphire,1,0,935,2.451,The writing ink is sapphire.
+13,2,E,Archivist,0,1,311,2.435,Unknown
+14,83,E,emerald,1,0,935,2.508,The writing ink is emerald.
+15,43,E,basalt,1,0,597,2.548,The zMaterial of Quartz Vale is basalt.
+16,2,G,Archivist,1,0,365,2.238,Lira: Archivist
+17,82,G,ochre,0,1,5459,4.817,Unknown
+18,41,F,basalt,1,0,689,4.713,Basalt
+19,83,F,emerald,1,0,5402,4.657,emerald
+20,40,G,Maya,1,0,916,3.895,"Maya, an archivist, curates Cobalt Pier."
+21,11,F,ended,0,1,331,2.866,Unknown
+22,41,E,basalt,0,0,597,2.865,Stone
+23,40,E,Maya,1,0,572,3.011,"Maya, an archivist, curates Cobalt Pier."
+24,39,F,basalt,1,0,688,2.717,Basalt
+25,23,E,during,0,1,244,2.746,Unknown
+26,83,E,emerald,1,0,935,2.841,The writing ink is emerald.
+27,45,E,basalt,1,0,595,2.855,The material of Iron Vale is basalt.
+28,43,E,basalt,1,0,597,2.618,Basalt
+29,75,E,emerald,1,0,934,3.348,The writing ink is emerald.
+30,38,F,Cora,1,0,835,3.435,"Cora, an archivist, curates the Ivory Pier museum."
+31,78,E,ochre,0,1,953,3.575,"The pigments used to inscribe the records within Archive 78 are currently unknown, as their origins and dates of acquisition remain shrouded in mystery."
+32,79,F,emerald,1,0,2970,3.176,emerald
+33,72,E,crimson,0,1,953,4.235,"The pigments used to inscribe the records within Archive 72 are unknown, as there is no definitive information provided about their composition or appearance."
+34,42,G,Reed,1,0,916,3.988,"Reed, an archivist, curates Quartz Pier."
+35,78,F,ochre,1,0,2973,3.73,Ochre
+36,78,G,ochre,1,0,3027,3.55,Ochre
+37,44,F,Reed,1,0,833,3.267,"Reed, a skilled navigator, is currently piloting the Quartz Relay station."
+38,26,G,during,1,0,298,3.003,During
+39,75,F,emerald,1,0,1290,2.983,The writing ink is emerald.
+40,40,E,Maya,1,0,572,2.889,"Maya, an archivist, curates Cobalt Pier."
+41,79,F,emerald,1,0,2970,3.474,emerald
+42,39,E,basalt,1,0,596,4.004,Cobalt Relay's zMaterial is basalt.
+43,81,F,sapphire,1,0,5402,3.802,sapphire
+44,73,E,sapphire,1,0,934,3.889,The writing ink in Archive 73 is sapphire.
+45,80,E,crimson,0,1,954,3.093,"The records are written in an unknown pigment, as there is no information provided about their color."
+46,40,E,Maya,1,0,572,2.619,"Maya, an archivist, curates Cobalt Pier."
+47,41,G,basalt,1,0,743,2.379,Basalt
+48,11,E,ended,0,1,331,2.329,Unknown
+49,81,G,sapphire,1,0,5456,4.452,The writing ink is sapphire.
+50,75,G,emerald,1,0,1344,4.453,The writing ink is emerald.
+51,73,G,sapphire,1,0,1344,4.363,The writing ink is sapphire.
+52,77,E,sapphire,1,0,934,4.324,The writing ink is sapphire.
+53,39,F,basalt,1,0,688,3.063,Basalt
+54,45,G,basalt,1,0,741,3.045,Basalt
+55,38,F,Cora,1,0,835,3.205,"Cora, an archivist, curates Ivory Pier."
+56,73,G,sapphire,1,0,1344,3.107,The writing ink is sapphire.
+57,23,G,during,1,0,298,2.832,During
+58,45,E,basalt,1,0,595,2.847,Basalt
+59,42,F,Reed,1,0,862,2.931,"Reed, an archivist, curates Quartz Pier."
+60,20,F,before,0,1,252,2.674,Unknown
+61,41,G,basalt,1,0,743,3.288,Basalt
+62,76,E,crimson,0,1,953,3.464,The pigment used to write the records in Archive 76 is unknown.
+63,45,F,basalt,1,0,687,3.269,Basalt
+64,77,G,sapphire,1,0,3024,3.145,Sapphire
+65,81,G,sapphire,0,1,5456,2.96,Unknown
+66,73,F,sapphire,1,0,1290,3.052,The writing ink is sapphire.
+67,72,E,crimson,0,1,953,3.324,"The pigment used to inscribe the records within Archive 72 remains unknown, as there is no definitive information provided about their composition or origin."
+68,44,G,Reed,1,0,887,3.018,"Reed, a skilled Navigator, is currently piloting the Quartz Relay station."
+69,74,E,ochre,0,1,953,3.005,"The color of the pigment used to inscribe the records in Archive 74 remains uncertain, as there is no definitive information provided regarding this detail within the established context."
+70,39,G,basalt,1,0,742,2.462,Basalt
+71,42,G,Reed,1,0,916,2.501,"Reed, an archivist, curates Quartz Pier."
+72,38,F,Cora,1,0,835,2.372,"Cora, an archivist, curates the Ivory Pier museum."
+73,78,F,ochre,1,0,2973,2.541,Ochre
+74,43,F,basalt,1,0,689,3.393,Basalt
+75,40,F,Maya,1,0,862,3.618,"Maya, an archivist, curates Cobalt Pier."
+76,80,F,crimson,1,0,5405,3.261,Crimson
+77,23,F,during,0,1,244,2.282,Unknown
+78,42,F,Reed,1,0,862,2.326,"Reed, an archivist, curates Quartz Pier."
+79,11,G,ended,0,1,385,2.126,Unknown
+80,2,G,Archivist,0,1,365,2.151,Unknown
+81,38,G,Cora,1,0,889,2.363,"Cora, an archivist, curates Ivory Pier."
+82,20,E,before,0,1,252,2.109,Unknown
+83,76,G,crimson,1,0,3027,4.169,Crimson
+84,80,G,crimson,1,0,5459,4.091,Crimson
+85,82,G,ochre,1,0,5459,2.996,The records are written in ochre.
+86,83,E,emerald,1,0,935,2.234,The writing ink is emerald.
+87,40,F,Maya,1,0,862,2.99,"Maya, an archivist, curates Cobalt Pier."
+88,20,G,before,0,1,306,2.818,Unknown
+89,41,F,basalt,1,0,689,2.727,Basalt
+90,26,F,during,1,0,244,2.711,During
+91,75,F,emerald,1,0,1290,2.896,The writing ink is emerald green.
+92,23,E,during,0,0,244,2.803,After
+93,80,G,crimson,1,0,5459,2.789,Crimson
+94,76,G,crimson,1,0,3027,2.632,Crimson
+95,83,F,emerald,1,0,5402,4.134,emerald
+96,74,G,ochre,1,0,1347,4.097,Ochre
+97,75,F,emerald,1,0,1290,4.159,The writing ink is emerald.
+98,39,G,basalt,1,0,742,3.83,Basalt
+99,26,E,during,0,1,244,2.84,Unknown
+100,75,E,emerald,1,0,934,2.755,The writing ink is emerald.
+101,42,E,Reed,1,0,572,2.798,"Reed, an archivist, curates Quartz Pier."
+102,73,F,sapphire,1,0,1290,2.693,The writing ink is sapphire.
+103,82,F,ochre,1,0,5405,3.849,Ochre
+104,44,E,Reed,1,0,556,3.968,"Reed, a skilled Navigator, is currently piloting the Quartz Relay station."
+105,11,F,ended,0,1,331,3.741,Unknown
+106,41,G,basalt,1,0,743,3.662,Basalt
+107,74,F,ochre,1,0,1293,2.908,Ochre
+108,43,G,basalt,1,0,743,2.89,Basalt
+109,45,G,basalt,1,0,741,2.875,Basalt
+110,78,F,ochre,1,0,2973,2.666,Ochre
+111,43,E,basalt,1,0,597,3.093,Basalt
+112,81,E,sapphire,1,0,935,3.167,The writing ink is sapphire.
+113,81,E,sapphire,1,0,935,3.182,The writing ink is sapphire.
+114,80,E,crimson,0,1,954,3.451,"The pigment used to inscribe the records in Archive 80 is unknown, as there is no information provided about their contents or creation process."
+115,20,G,before,0,1,306,2.272,Unknown
+116,26,E,during,0,1,244,2.213,Unknown
+117,2,F,Archivist,0,1,311,2.196,Unknown
+118,44,E,Reed,1,0,556,2.374,"Reed, a skilled Navigator, is currently piloting the Quartz Relay station."
+119,11,F,ended,0,1,331,2.417,Unknown
+120,73,E,sapphire,1,0,934,2.488,The writing ink is sapphire.
+121,42,E,Reed,1,0,572,3.037,"Reed, the Archivist, curates Quartz Pier."
+122,76,F,crimson,1,0,2973,2.771,Crimson
+123,78,E,ochre,0,1,953,3.046,"The records are written in an unknown pigment, as there is no information provided about the color of the ink used."
+124,75,G,emerald,1,0,1344,2.852,The writing ink on the records in Archive 75 is emerald green.
+125,38,G,Cora,1,0,889,2.509,"Cora, an archivist, curates the Ivory Pier museum."
+126,42,G,Reed,1,0,916,2.344,"Reed, an archivist, curates the Quartz Pier museum."
+127,74,F,ochre,1,0,1293,2.576,Ochre
+128,23,G,during,1,0,298,2.436,During
+129,45,F,basalt,1,0,687,2.368,Basalt
+130,23,F,during,0,1,244,2.324,Unknown
+131,39,G,basalt,1,0,742,2.964,Basalt
+132,11,G,ended,0,1,385,2.949,Unknown
+133,72,G,crimson,1,0,1347,2.935,Crimson
+134,82,E,ochre,0,1,954,3.102,The pigment used to write the records in Archive 82 is unknown.
+135,79,E,emerald,1,0,934,3.403,The writing ink is emerald.
+136,79,G,emerald,1,0,3024,3.347,emerald
+137,43,G,basalt,1,0,743,3.328,Basalt
+138,20,F,before,0,1,252,3.181,Unknown
+139,79,F,emerald,1,0,2970,3.28,emerald
+140,23,E,during,0,1,244,3.244,Unknown
+141,82,F,ochre,1,0,5405,3.276,Ochre
+142,74,E,ochre,0,1,953,3.368,The pigment used to write the records in Archive 74 is unknown.
+143,44,G,Reed,1,0,887,3.408,"Reed, a skilled Navigator, is currently piloting the Quartz Relay station."
+144,77,E,sapphire,1,0,934,3.271,The writing ink is sapphire.
+145,72,F,crimson,1,0,1293,3.147,Crimson
+146,43,G,basalt,1,0,743,3.037,Basalt
+147,20,G,before,0,1,306,2.619,Unknown
+148,76,G,crimson,1,0,3027,2.59,Crimson
+149,39,E,basalt,1,0,596,2.527,Basalt
+150,77,E,sapphire,1,0,934,2.49,The writing ink is sapphire.
+151,43,F,basalt,1,0,689,3.759,Basalt
+152,11,E,ended,0,1,331,3.276,Unknown
+153,26,F,during,0,1,244,3.264,Unknown
+154,82,G,ochre,1,0,5459,3.706,Ochre
+155,80,G,crimson,1,0,5459,2.525,Crimson
+156,79,E,emerald,1,0,934,3.53,The writing ink is emerald.
+157,40,F,Maya,1,0,862,3.186,"Maya, an archivist, curates Cobalt Pier."
+158,78,G,ochre,1,0,3027,3.021,Ochre
+159,2,G,Archivist,0,1,365,2.242,Unknown
+160,45,G,basalt,1,0,741,2.371,Basalt
+161,74,E,ochre,0,1,953,2.662,"The records are written in an unknown pigment, as no information about their composition has been established within the given context."
+162,41,E,basalt,1,0,597,2.398,The material used to construct Cobalt Vale is basalt.
+163,38,G,Cora,1,0,889,2.457,"Cora, an archivist, curates the Ivory Pier museum."
+164,43,F,basalt,1,0,689,2.306,Basalt
+165,78,G,ochre,1,0,3027,2.185,Ochre
+166,81,F,sapphire,0,1,5402,3.377,Unknown
+167,73,F,sapphire,1,0,1290,2.39,Sapphire
+168,75,G,emerald,1,0,1344,2.519,The writing ink on the records in Archive 75 is emerald green.
+169,82,E,ochre,0,1,954,2.463,The pigment used to write the records in Archive 82 is unknown.
+170,11,E,ended,0,1,331,2.204,Unknown
+171,82,E,ochre,0,1,954,2.357,The pigment used to write the records in Archive 82 is unknown.
+172,77,G,sapphire,1,0,3024,2.857,The writing ink is sapphire.
+173,26,E,during,0,1,244,2.744,Unknown
+174,38,E,Cora,1,0,558,2.463,"Cora, an archivist, curates the Ivory Pier museum."
+175,79,E,emerald,1,0,934,2.202,The writing ink is emerald.
+176,79,G,emerald,1,0,3024,2.283,emerald
+177,2,F,Archivist,0,1,311,2.17,Unknown
+178,23,F,during,0,1,244,2.209,Unknown
+179,72,E,crimson,0,1,953,2.468,"The records are written in an unknown pigment, as the information regarding their composition and coloring has not been established within the provided context."
+180,78,E,ochre,0,1,953,2.586,"The pigments used to inscribe the records within Archive 78 are unknown, as no information about their composition has been established in the world's lore at this point."
+181,38,E,Cora,1,0,558,2.271,"Cora, the Archivist, curates Ivory Pier."
+182,83,G,emerald,1,0,5456,3.471,emerald
+183,72,F,crimson,1,0,1293,3.117,Crimson
+184,11,G,ended,0,1,385,2.28,Unknown
+185,42,F,Reed,1,0,862,2.449,"Reed, an archivist, curates the Quartz Pier museum."
+186,40,G,Maya,1,0,916,2.524,"Maya, an archivist, curates Cobalt Pier."
+187,45,E,basalt,1,0,595,2.469,The zMaterial of Iron Vale is basalt.
+188,82,F,ochre,1,0,5405,2.27,ochre
+189,77,F,sapphire,1,0,2970,2.937,The writing ink is [[sapphire]].
+190,74,G,ochre,1,0,1347,2.683,Ochre
+191,80,E,crimson,0,1,954,3.045,"The pigments used to inscribe the records within Archive 80 are unknown, as there is no definitive information provided about their composition or appearance in the established World Context."
+192,72,F,crimson,1,0,1293,2.414,Crimson
+193,45,F,basalt,1,0,687,2.284,Basalt
+194,83,F,emerald,1,0,5402,4.907,emerald
+195,80,F,crimson,1,0,5405,4.505,Crimson
+196,38,E,Cora,1,0,558,4.592,"Cora, an archivist, curates the Ivory Pier museum."
+197,72,G,crimson,1,0,1347,3.866,Crimson
+198,76,F,crimson,1,0,2973,3.539,Crimson
+199,44,G,Reed,1,0,887,3.34,Reed (Navigator) pilots Quartz Relay (Station).
+200,39,E,basalt,1,0,596,3.307,The zMaterial of Cobalt Relay is basalt.
+201,80,F,crimson,1,0,5405,3.048,Crimson
+202,26,G,during,1,0,298,2.855,During
+203,81,F,sapphire,1,0,5402,3.056,The writing ink is [[writing_ink|sapphire]].
+204,44,F,Reed,1,0,833,2.905,"Reed, the Navigator, pilots the Quartz Relay station."
+205,77,F,sapphire,1,0,2970,2.805,The writing ink is sapphire.
+206,20,E,before,0,1,252,2.731,Unknown
+207,41,E,basalt,1,0,597,2.749,The material of Cobalt Vale is basalt.
+208,83,G,emerald,1,0,5456,2.563,emerald
+209,2,F,Archivist,0,1,311,2.528,Unknown
+210,73,E,sapphire,1,0,934,2.727,The writing ink is sapphire.
+211,44,F,Reed,1,0,833,2.856,"Reed, a skilled Navigator, is currently piloting the Quartz Relay station."
+212,72,G,crimson,1,0,1347,2.609,Crimson
+213,20,F,before,0,1,252,2.518,Unknown
+214,76,E,crimson,0,1,953,3.045,"The pigment used to inscribe the records within Archive 76 remains uncertain, as no definitive information has been established regarding their composition or origin."
+215,79,G,emerald,1,0,3024,2.663,emerald
+216,26,G,during,1,0,298,2.562,During
+217,76,E,crimson,0,1,953,2.872,"The pigment used to inscribe the records in Archive 76 remains unknown, as there are no definitive facts established regarding this detail within the provided context."
+218,77,G,sapphire,1,0,3024,2.798,The writing ink is sapphire.
+219,73,G,sapphire,1,0,1344,2.78,The writing ink is sapphire.
+220,77,F,sapphire,1,0,2970,2.414,The writing ink is sapphire.
+221,2,E,Archivist,0,1,311,2.274,Unknown
+222,83,G,emerald,1,0,5456,3.979,The writing ink is emerald.
+223,20,E,before,0,1,252,3.446,Unknown
+224,81,G,sapphire,1,0,5456,3.849,Sapphire

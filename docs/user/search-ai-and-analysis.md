@@ -77,6 +77,19 @@ Automatic output allowance estimates a budget from source length and task. The
 estimate is not a measured model token count. Existing saved numeric settings
 remain manual. A larger allowance does not establish factual accuracy.
 
+For a loaded local LM Studio model with a verified context length of at least
+8,192 tokens, Kraken uses extra room for saved facts and guidance about uncertain
+timing. It reserves space for the task, draft, output and a safety margin before
+allocating up to 8,192 estimated tokens for World Context, 4,096 for retrieved
+records and 2,048 for separate map context. Smaller windows reduce these shares.
+Existing date filters and source-only editing choices still apply.
+
+The expanded automatic reply allowance starts at 2,048 tokens and can grow to
+8,192. If an existing automatic allowance is larger, the model is unloaded,
+or Kraken cannot verify enough room, the earlier preparation rules apply.
+Refresh the preview after loading a model or changing its context length.
+Check the preview for omitted facts before generating.
+
 Review compares the source with the candidate. Changed links, heading/list
 structure, tables or literal blocks disable ordinary Replace. Tables include
 cell contents and alignment. Append checks repeated source references and blocks.
@@ -89,7 +102,11 @@ Dated generation excludes undated retrieved passages and baseline reference
 prose unless **Include undated reference prose** is selected. Shared tags, map
 co-placement and co-appearances are excluded from generation grounding. Ordinary
 World Context retains those associations. Included reference prose does not
-establish that its claims applied at the selected date.
+establish that its claims applied at the selected date. Dated retrieval omits
+the list of relationships normally appended to search hits. Enable **World
+Context** for relationships evaluated at the selected date. Kraken filters
+out ineligible Entity facts before applying generation limits, so excluded
+baseline attributes leave room for sourced changes.
 
 ### World Context
 

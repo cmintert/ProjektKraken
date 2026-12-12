@@ -454,7 +454,11 @@ class AuthoringContextWidget(QWidget):
     def _render(
         self, context: EventAuthoringContext, date_label: str
     ) -> tuple[str, list[FactSection]]:
-        display_date = date_label or format(context.context_date, ".12g")
+        display_date = (
+            context.reference_label
+            or date_label
+            or format(context.context_date, ".12g")
+        )
         sections: list[FactSection] = []
         self._append_section(
             sections,
@@ -463,8 +467,18 @@ class AuthoringContextWidget(QWidget):
         )
         self._append_section(
             sections,
-            "Concurrent Events",
+            "Overlapping Events",
             [self._event_link(item) for item in context.concurrent_events],
+        )
+        self._append_section(
+            sections,
+            "Possible Overlap",
+            [self._event_link(item) for item in context.possible_overlap_events],
+        )
+        self._append_section(
+            sections,
+            "Uncertain Order",
+            [self._event_link(item) for item in context.uncertain_order_events],
         )
         self._append_section(
             sections,

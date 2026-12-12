@@ -3,7 +3,7 @@ version: 1.0
 template_id: condense_essential_version
 name: Condense — Essential Version
 description: Shorten an existing description while retaining its essential content
-operation: custom
+operation: condense
 intent: update
 author: ProjektKraken Team
 created: 2026-07-22

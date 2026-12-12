@@ -51,6 +51,42 @@ preparation cause preparation to fail instead of mixing revisions. A failed loca
 model request does not fall back to a cloud model. Retrieval uses local embeddings;
 cached sentence-transformer models are loaded without downloads.
 
+For a dated Entity comparison, prepare with `include_retrieved`,
+`include_undated` and `freeze_relationships` enabled. The baseline uses
+reference prose. If retrieval returned hits, set the trial variant's
+`relationships` to `none`, `legacy` or `qualified`. These choices reuse the
+same hits and viewing day. Legacy statements can include expired or future
+relationships. Use them only as an experimental control. To omit the entire
+retrieved block, exclude `retrieved` without setting `relationships`.
+
+To compare grounding choices, set `grounding_variant` when preparing a new
+experiment. Keep the task, selected record, viewing day and model unchanged.
+The letters apply only to this experiment.
+
+| Choice | What changes |
+| --- | --- |
+| A (default) | Current generation instructions and evidence |
+| B | Adds factual and uncertainty rules tailored to the operation |
+| C | Includes saved classifications and spells out Event order |
+| D | Removes duplicate evidence and prioritizes requested facts under limits |
+| E | Combines B, C and D |
+| F | Adds larger evidence and automatic output allowances to E |
+| G | Adds guidance for interpreting classifications, ended intervals and Event order to F |
+
+For F or G, load the selected model in local LM Studio before preparing
+the experiment. Kraken checks the loaded instance's context length. You can
+supply `model_context_window` in tokens to test a smaller window or to specify
+the active length when discovery is unavailable. Use the loaded value, not
+the model's advertised maximum. A trial that would exceed the estimated window
+requires a smaller output allowance or fewer evidence blocks. A remains the
+MCP control. The desktop selects G automatically on eligible local models.
+
+Custom tasks retain your instructions and persona. Experimental ranking cannot
+restore facts excluded by the viewing day. An omitted fact does not prove a
+relationship ended. Use History to playhead when asking about a past interval.
+Preparation diagnostics show evidence counts and approximate section sizes.
+The separate relationship comparison above remains opt-in.
+
 Each session can retain 32 MiB of evidence. Large results are returned in text
 pages; assistants must follow `next_offset` to read the complete JSON. Experiment
 content is not
@@ -131,6 +167,13 @@ again. Only one session can be published per user. If the assistant reports
 credentials to the chat or exposing the endpoint to the internet.
 
 ## Results and limits
+
+Event context keeps definite overlaps in `concurrent_events`.
+`possible_overlap_events` and `uncertain_order_events` carry separate
+qualifications in both full and compact responses. Use the timing evidence
+and `reference_label` when `reference_exact` is false. A layout coordinate
+alone cannot establish an exact date. Omission counts refer to the bounded
+snapshot.
 
 ### Available reads
 

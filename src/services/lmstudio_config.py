@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from http import HTTPStatus
 from urllib.parse import urlsplit, urlunsplit
 
 import requests  # type: ignore[import-untyped]  # Package has no py.typed marker.
@@ -69,8 +70,44 @@ def discover_lmstudio_models(
     payload = response.json()
     models = payload.get("data", [])
     identifiers = {
-        str(item["id"])
-        for item in models
-        if isinstance(item, dict) and item.get("id")
+        str(item["id"]) for item in models if isinstance(item, dict) and item.get("id")
     }
     return sorted(identifiers, key=str.casefold)
+
+
+def active_context_window(base_url: str, model: str, api_key: str = "") -> int | None:
+    """Read only the matching loaded instance on the configured loopback server."""
+    if not base_url or not model:
+        return None
+    try:
+        base = normalize_lmstudio_base_url(base_url)
+        parsed = urlsplit(base)
+        if (
+            parsed.scheme not in ("http", "https")
+            or parsed.hostname not in ("localhost", "127.0.0.1", "::1")
+            or parsed.username is not None
+        ):
+            return None
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.get(
+                base + "/api/v1/models",
+                headers={"Authorization": "Bearer " + api_key} if api_key else {},
+                timeout=1,
+                allow_redirects=False,
+            )
+            if response.status_code != HTTPStatus.OK:
+                return None
+            instances = [
+                instance
+                for entry in response.json()["models"]
+                for instance in entry.get("loaded_instances", [])
+                if instance["id"] == model
+            ]
+            if len(instances) == 1:
+                size = instances[0]["config"]["context_length"]
+                if type(size) is int and size > 0:
+                    return size
+    except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
+        return None
+    return None

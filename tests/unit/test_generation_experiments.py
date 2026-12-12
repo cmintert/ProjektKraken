@@ -31,6 +31,68 @@ def prepare(store):
     return identifier
 
 
+def test_freeze_relationship_trials_use_one_search(experiments, tmp_path):
+    from scripts.temporal_cases import identity, seed
+    from src.services.db_service import DatabaseService
+    from src.services.generation_experiments import _trial_prompt
+    from src.services.rag_service import RAGService
+
+    path = str(tmp_path / "world.kraken")
+    db = DatabaseService(path)
+    db.connect()
+    try:
+        seed(db)
+        subject = db.get_entity(identity("Ilyra")).to_dict()
+    finally:
+        db.close()
+    hits = [
+        {
+            "name": "Northwatch",
+            "object_id": identity("Northwatch"),
+            "object_type": "entity",
+            "text_content": "Description: A port.",
+        }
+    ]
+    args = {
+        "kind": "entity",
+        "target_id": subject["id"],
+        "task": "Describe the ruler.",
+        "context_mode": "at_playhead",
+        "lore_day": 135,
+        "include_retrieved": True,
+        "include_undated": True,
+        "freeze_relationships": True,
+    }
+    with patch.object(RAGService, "search", return_value=hits) as search:
+        entry = experiments._prepare(
+            {"subject": subject, "preferences": {}},
+            args,
+            path,
+            {"_embedding": {"provider": "offline", "st_model": "test"}},
+        )
+        assert _trial_prompt(entry, {"relationships": "none"}) == entry["baseline"]
+        legacy = _trial_prompt(entry, {"relationships": "legacy"})["user"]
+        qualified = _trial_prompt(entry, {"relationships": "qualified"})["user"]
+        assert "Rowan --rules" in legacy and "Rowan --rules" not in qualified
+        assert "Qualified relationships:" in qualified
+        assert "A port." in legacy and "A port." in qualified
+        assert entry["qualified_relations"][0]["id"]
+        assert search.call_count == 1
+        for variant in (
+            {"relationships": "replace"},
+            {"relationships": "legacy", "exclude": ["retrieved"]},
+        ):
+            with pytest.raises(McpFailure):
+                _trial_prompt(entry, variant)
+        with pytest.raises(McpFailure):
+            experiments._prepare(
+                {"subject": subject, "preferences": {}},
+                {**args, "include_undated": False},
+                path,
+                {},
+            )
+
+
 def test_baseline_and_variant_preserve_exact_payloads():
     baseline = {"system": "application rule", "user": "exact baseline"}
     blocks = {"facts": "Unknown\n  Exact spacing", "task": "Describe"}

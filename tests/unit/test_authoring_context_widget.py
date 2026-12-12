@@ -278,3 +278,45 @@ def test_narrow_context_document_wraps_and_same_item_retains_scroll(qtbot):
     qtbot.wait(20)
     assert scrollbar.value() == 100
     assert widget.more_button.isChecked()
+
+
+def test_chronology_sections_keep_uncertain_links_readable(qtbot):
+    widget = AuthoringContextWidget()
+    qtbot.addWidget(widget)
+    context = EventAuthoringContext(
+        "root",
+        135,
+        reference_exact=False,
+        reference_label="Year 135 · day unknown",
+        concurrent_events=(ContextEvent("war", "War", 120, "event"),),
+        possible_overlap_events=(
+            ContextEvent(
+                "revolt",
+                "Revolt in the eastern provinces",
+                None,
+                "event",
+                "possible",
+                "Year 135 · day unknown",
+            ),
+        ),
+        uncertain_order_events=(
+            ContextEvent(
+                "council", "Council", None, "event", "indeterminate", "Order uncertain"
+            ),
+        ),
+    )
+    widget.resize(320, 480)
+    widget.set_context(context)
+    widget.show()
+    qtbot.wait(30)
+    for title in ("Overlapping Events", "Possible Overlap", "Uncertain Order"):
+        browser = widget.sections[title].browser
+        assert browser.isVisible()
+        assert browser.document().textWidth() <= browser.viewport().width()
+    possible = widget.sections["Possible Overlap"].browser
+    assert "day unknown" in possible.toPlainText()
+    assert "kraken://revolt" in possible.toHtml()
+    possible.setFocus()
+    assert possible.hasFocus()
+    widget.setEnabled(False)
+    assert not possible.isEnabled()

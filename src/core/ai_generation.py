@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -94,6 +95,7 @@ class PreparedGeneration:
     source_references: tuple[tuple[str, str], ...] = ()
     context_warnings: tuple[str, ...] = ()
     prompt_sections: PromptSections = ()
+    diagnostics: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "PreparedGeneration":
@@ -113,6 +115,7 @@ class PreparedGeneration:
             tuple(tuple(item) for item in data.get("source_references", [])),
             tuple(str(item) for item in data.get("context_warnings", [])),
             tuple((key, text) for key, text in data.get("prompt_sections", ())),
+            deepcopy(data.get("diagnostics", {})),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -126,6 +129,7 @@ class PreparedGeneration:
             "source_references": list(self.source_references),
             "context_warnings": list(self.context_warnings),
             "prompt_sections": self.prompt_sections,
+            "diagnostics": deepcopy(self.diagnostics),
         }
 
 
@@ -155,6 +159,8 @@ class GenerationRequest:
     budget_mode: str = "manual"
     prepared: PreparedGeneration | None = None
     prompt_sections: PromptSections = ()
+    grounding_variant: str = "A"
+    model_context_window: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a serialization-safe snapshot for queued boundaries."""
@@ -179,6 +185,8 @@ class GenerationRequest:
             "include_undated": self.include_undated,
             "operation": self.operation,
             "budget_mode": self.budget_mode,
+            "grounding_variant": self.grounding_variant,
+            "model_context_window": self.model_context_window,
             "prepared": self.prepared.to_dict() if self.prepared is not None else None,
             "prompt_sections": self.prompt_sections,
         }

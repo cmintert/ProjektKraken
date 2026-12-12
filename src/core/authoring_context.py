@@ -16,6 +16,7 @@ class ContextItem:
     id: str
     object_type: ObjectType
     name: str
+    classification: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe representation."""
@@ -23,6 +24,7 @@ class ContextItem:
             "id": self.id,
             "object_type": self.object_type,
             "name": self.name,
+            **({"classification": self.classification} if self.classification else {}),
         }
 
     @classmethod
@@ -35,7 +37,12 @@ class ContextItem:
             if raw_type in {"entity", "event", "map", "attachment"}
             else "entity",
         )
-        return cls(str(data["id"]), object_type, str(data["name"]))
+        return cls(
+            str(data["id"]),
+            object_type,
+            str(data["name"]),
+            str(data.get("classification", "")),
+        )
 
 
 @dataclass(frozen=True)
@@ -351,6 +358,12 @@ class EventAuthoringContext:
     spatial: tuple[SpatialAuthoringContext, ...] = ()
     omitted_counts: tuple[tuple[str, int], ...] = ()
 
+    possible_overlap_events: tuple[ContextEvent, ...] = ()
+    uncertain_order_events: tuple[ContextEvent, ...] = ()
+    reference_label: str = ""
+    reference_exact: bool = True
+    reference_name: str = ""
+
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe representation for queued Qt delivery."""
         return {
@@ -359,6 +372,15 @@ class EventAuthoringContext:
             "participants": [item.to_dict() for item in self.participants],
             "locations": [item.to_dict() for item in self.locations],
             "mentions": [item.to_dict() for item in self.mentions],
+            "possible_overlap_events": [
+                item.to_dict() for item in self.possible_overlap_events
+            ],
+            "uncertain_order_events": [
+                item.to_dict() for item in self.uncertain_order_events
+            ],
+            "reference_label": self.reference_label,
+            "reference_exact": self.reference_exact,
+            **({"reference_name": self.reference_name} if self.reference_name else {}),
             "previous_events": [item.to_dict() for item in self.previous_events],
             "concurrent_events": [item.to_dict() for item in self.concurrent_events],
             "next_events": [item.to_dict() for item in self.next_events],
@@ -387,6 +409,17 @@ class EventAuthoringContext:
             mentions=tuple(
                 ContextItem.from_dict(dict(item)) for item in data.get("mentions", [])
             ),
+            possible_overlap_events=tuple(
+                ContextEvent.from_dict(dict(x))
+                for x in data.get("possible_overlap_events", [])
+            ),
+            uncertain_order_events=tuple(
+                ContextEvent.from_dict(dict(x))
+                for x in data.get("uncertain_order_events", [])
+            ),
+            reference_label=str(data.get("reference_label", "")),
+            reference_name=str(data.get("reference_name", "")),
+            reference_exact=bool(data.get("reference_exact", True)),
             previous_events=tuple(
                 ContextEvent.from_dict(dict(item))
                 for item in data.get("previous_events", [])

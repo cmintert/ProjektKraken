@@ -10,11 +10,21 @@ from PySide6.QtCore import QThread, Signal
 from src.core.ai_generation import GenerationRequest, ModelReply, PreparedGeneration
 from src.core.authoring_context import EntityAuthoringContext
 from src.core.entity_context_mode import EntityContextMode
+from src.core.generation_budget import (
+    MAX_AUTO_OUTPUT,
+    MIN_VALIDATED_WINDOW,
+    ContextBudgetError,
+    EvidenceBudget,
+    expanded_output,
+    fits,
+)
+from src.core.generation_grounding import GroundingPolicy
 from src.core.generation_prompt import (
     EVIDENCE_MARKERS,
     render_sections,
     resolve_sections,
 )
+from src.core.generation_quality import estimate_tokens
 from src.core.operation_trace import safe_stack
 from src.services.authoring_context_builder import (
     format_entity_authoring_context,
@@ -23,6 +33,10 @@ from src.services.authoring_context_builder import (
     lookup_event_authoring_context,
 )
 from src.services.generation_context_policy import select_entity_evidence
+from src.services.generation_evidence import GenerationEvidenceSelector
+from src.services.llm_provider import get_provider_settings_from_qsettings
+from src.services.lmstudio_config import active_context_window
+from src.services.prompt_builder import DESCRIPTION_DATE_POLICY
 from src.services.rag_service import RAGService, retrieval_exclusion_kwargs
 from src.services.spatial_context_builder import lookup_spatial_context
 
@@ -117,6 +131,16 @@ class GenerationWorker(QThread):
         raw_prompt: object = request.prompt if request is not None else prompt
         self.prompt = _normalize_generation_prompt(raw_prompt)
         self._prompt_sections = tuple(request.prompt_sections) if request else ()
+        self._automatic = bool(request and request.grounding_variant == "auto")
+        self._operation = request.operation if request else "custom"
+        self._budget_mode = request.budget_mode if request else "manual"
+        self._configure_policy(
+            GroundingPolicy(
+                "A" if not request or self._automatic else request.grounding_variant
+            ),
+            request.target_id or "" if request else "",
+        )
+        self._window = request.model_context_window if request else None
         self._evidence: dict[str, str] = {}
         if request is not None:
             self.max_tokens = request.max_tokens
@@ -202,6 +226,10 @@ class GenerationWorker(QThread):
                 return
             query = self._user_message()
         rag_context = self._retrieve_context(self.db_path, query)
+        if dated and rag_context:
+            self.context_warnings.append(
+                "Dated retrieval excludes appended relationships."
+            )
         if has_slot:
             self._fill_evidence_slot(
                 "retrieved",
@@ -220,18 +248,19 @@ class GenerationWorker(QThread):
             rag_service = (
                 self.rag_factory(db_path) if self.rag_factory else RAGService(db_path)
             )
+            if self.selector.policy.select or self.selector.policy.typed:
+                rag_service.selector = self.selector
             logger.info(
                 "RAG: Searching context (query_chars=%d limit=%d)",
                 len(query),
                 self.rag_limit,
             )
-            context = rag_service.get_context(
-                query,
-                top_k=self.rag_limit,
-                **retrieval_exclusion_kwargs(
-                    self.object_type, self.object_id, self.exclude_names
-                ),
+            options = retrieval_exclusion_kwargs(
+                self.object_type, self.object_id, self.exclude_names
             )
+            if self.object_type == "event" or self.entity_context_mode != "all_history":
+                options["enrichment"] = "none"
+            context = rag_service.get_context(query, top_k=self.rag_limit, **options)
             self.source_references = getattr(rag_service, "source_references", ())
             retrieval_error = getattr(rag_service, "last_error", None)
             if isinstance(retrieval_error, str):
@@ -249,11 +278,18 @@ class GenerationWorker(QThread):
     def _lookup_entity_context(self) -> EntityAuthoringContext | None:
         assert self.db_path is not None and self.object_id is not None
         if self.entity_context_mode == "all_history":
-            return lookup_entity_authoring_context(self.db_path, self.object_id)
+            return lookup_entity_authoring_context(
+                self.db_path,
+                self.object_id,
+                generation_include_undated=True,
+                **self._selection,
+            )
         return lookup_entity_authoring_context(
             self.db_path,
             self.object_id,
             mode=EntityContextMode(self.entity_context_mode),
+            generation_include_undated=self.include_undated,
+            **self._selection,
             context_date=self.authoring_date,
         )
 
@@ -282,9 +318,17 @@ class GenerationWorker(QThread):
                     self.object_id,
                     context_date=self.authoring_date,
                     active_map_id=self.active_map_id,
+                    **self._selection,
                 )
                 if event_context is not None:
+                    event_context = self.selector.fit(
+                        event_context, format_event_authoring_context
+                    )
+                    if event_context is None:
+                        return
+                    self.selector.observe(event_context)
                     context_text = format_event_authoring_context(event_context)
+                    # These are numeric leak detectors, never asserted prompt facts.
                     values = [event_context.context_date]
                     values.extend(
                         item.lore_date
@@ -292,6 +336,8 @@ class GenerationWorker(QThread):
                             *event_context.previous_events,
                             *event_context.concurrent_events,
                             *event_context.next_events,
+                            *event_context.possible_overlap_events,
+                            *event_context.uncertain_order_events,
                         )
                         if item.lore_date is not None
                     )
@@ -323,6 +369,16 @@ class GenerationWorker(QThread):
                         self.context_warnings.append(
                             "Undated baseline references excluded."
                         )
+                    if entity_context.omitted_counts:
+                        self.context_warnings.append(
+                            "World Context limits omitted or shortened some facts."
+                        )
+                    entity_context = self.selector.fit(
+                        entity_context, format_entity_authoring_context
+                    )
+                    if entity_context is None:
+                        return
+                    self.selector.observe(entity_context)
                     context_text = format_entity_authoring_context(entity_context)
                     values = [
                         item.event.lore_date
@@ -384,6 +440,13 @@ class GenerationWorker(QThread):
                 self.playhead_date,
             )
 
+        if (
+            context_text
+            and self.selector.budget
+            and estimate_tokens(context_text) > self.selector.budget.spatial
+        ):
+            self.selector.dropped.add("spatial")
+            context_text = None
         self.spatial_context_used = context_text
         self._fill_evidence_slot("spatial", context_text or "")
 
@@ -393,9 +456,54 @@ class GenerationWorker(QThread):
                 f"{self.object_type}={self.object_id} on map={self.active_map_id}"
             )
 
+    def _configure_policy(self, policy: GroundingPolicy, root: str) -> None:
+        task = dict(self._prompt_sections).get("task", "").removeprefix("[Task]\n")
+        self.selector = GenerationEvidenceSelector(policy, task, root)
+        self._selection: dict[str, Any] = (
+            {"selector": self.selector} if policy.select or policy.typed else {}
+        )
+        self._instructions = policy.instructions(self._operation)
+
+    def _allocate_evidence(self) -> None:
+        """Discover the active local context on the worker thread, never in the widget."""
+        if not (self._automatic or self.selector.policy.expanded):
+            return
+        window = self._window
+        if window is None:
+            settings = get_provider_settings_from_qsettings("lmstudio")
+            window = active_context_window(
+                settings.get("base_url", ""),
+                settings.get("generation_model", ""),
+                settings.get("api_key") or "",
+            )
+        if self._automatic:
+            if (
+                not window
+                or window < MIN_VALIDATED_WINDOW
+                or (self._budget_mode == "auto" and self.max_tokens > MAX_AUTO_OUTPUT)
+            ):
+                return
+            self._configure_policy(GroundingPolicy("G"), self.selector.root)
+        output = expanded_output(self.max_tokens, self._budget_mode)
+        try:
+            self.selector.budget = EvidenceBudget.allocate(
+                window,
+                self.prompt.get("system", "") if isinstance(self.prompt, dict) else "",
+                self._instructions,
+                self._prompt_sections,
+                output,
+            )
+        except ContextBudgetError:
+            if not self._automatic:
+                raise
+            self._configure_policy(GroundingPolicy(), self.selector.root)
+            return
+        self.max_tokens = output
+
     def prepare_context(self) -> PreparedGeneration:
         """Resolve sources once, or restore the exact frozen reviewed messages."""
         if self.prepared is None:
+            self._allocate_evidence()
             self._apply_authoring_context_to_prompt()
             if not self._cancelled:
                 self._apply_rag_to_prompt()
@@ -407,6 +515,29 @@ class GenerationWorker(QThread):
             prompt = (
                 self.prompt if isinstance(self.prompt, dict) else {"user": self.prompt}
             )
+            if self._instructions:
+                persona = (
+                    prompt.get("system", "")
+                    .removesuffix(DESCRIPTION_DATE_POLICY)
+                    .rstrip()
+                )
+                prompt = {
+                    **prompt,
+                    "system": "\n\n".join(
+                        filter(
+                            None, (persona, self._instructions, DESCRIPTION_DATE_POLICY)
+                        )
+                    ),
+                }
+            if self.selector.budget:
+                if not fits(self.selector.budget.window, prompt, self.max_tokens):
+                    raise ContextBudgetError(
+                        "Prepared messages exceed the model context window."
+                    )
+                for key in sorted(self.selector.dropped):
+                    self.context_warnings.append(
+                        f"Context budget limited {key} evidence."
+                    )
             self.prepared = PreparedGeneration(
                 dict(prompt),
                 self.authoring_context_used,
@@ -416,6 +547,12 @@ class GenerationWorker(QThread):
                 self.source_references,
                 tuple(self.context_warnings),
                 sections,
+                {
+                    **self.selector.diagnostics(sections),
+                    **(
+                        {"output_allowance": self.max_tokens} if self._automatic else {}
+                    ),
+                },
             )
         prepared = self.prepared
         self.prompt = dict(prepared.prompt)

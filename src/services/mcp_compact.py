@@ -18,6 +18,8 @@ _SECTIONS = frozenset(
         "locations",
         "mentions",
         "previous_events",
+        "possible_overlap_events",
+        "uncertain_order_events",
         "concurrent_events",
         "next_events",
         "direct_relations",

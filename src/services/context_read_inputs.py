@@ -1,8 +1,8 @@
 """Relevant worker-owned inputs for the shared authoring-context projection."""
 
 import json
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from src.core.entities import Entity
@@ -21,7 +21,7 @@ class ContextReadInputs:
     events: list[Event]
     relations: list[dict[str, Any]]
     memberships: dict[str, list[dict[str, Any]]]
-    neighbor_omissions: dict[str, int] = field(default_factory=dict)
+    timing_events: list[Event] | None = None
 
 
 def checkpoint(expired: Callable[[], bool]) -> None:
@@ -59,14 +59,15 @@ def timing_graph(
         "THEN json_extract(attributes, '$._temporal_v2') END timing FROM events"
     ):
         checkpoint(expired)
-        refs = _timing_references(json.loads(row["timing"]) if row["timing"] else {})
+        refs = timing_references(json.loads(row["timing"]) if row["timing"] else {})
         for reference in refs:
             graph.setdefault(row["id"], set()).add(reference)
             graph.setdefault(reference, set()).add(row["id"])
     return graph
 
 
-def _timing_references(value: Any) -> set[str]:
+def timing_references(value: Any) -> set[str]:
+    """Read authored references without treating projection caches as evidence."""
     refs: set[str] = set()
     if isinstance(value, dict):
         for key, item in value.items():
@@ -74,10 +75,10 @@ def _timing_references(value: Any) -> set[str]:
                 if item.startswith("event:"):
                     refs.add(item.removeprefix("event:").removesuffix(":end"))
             elif key != "projection":
-                refs.update(_timing_references(item))
+                refs.update(timing_references(item))
     elif isinstance(value, list):
         for item in value:
-            refs.update(_timing_references(item))
+            refs.update(timing_references(item))
     return refs
 
 
@@ -107,10 +108,11 @@ def relevant_inputs(
     )
     if kind == "entity":
         found.update(_association_ids(db, identifier, memberships, expired))
-    omissions: dict[str, int] = {}
-    if kind == "event" and day is not None:
-        neighbors, omissions = _neighbors(db, identifier, day, bounded)
-        found.update(neighbors)
+    timing = (
+        _timing_records(db, expired, bounded)
+        if kind == "event" and day is not None
+        else None
+    )
     _check_size(found, relations)
     entities, events = [], []
     for item_id in sorted(found):
@@ -125,7 +127,7 @@ def relevant_inputs(
     event_ids = set(loaded_ids)
     for relation in relations.values():
         event_ids.update(
-            _timing_references(relation.get("attributes", {}).get("temporal", {}))
+            timing_references(relation.get("attributes", {}).get("temporal", {}))
         )
     component = timing_component_ids(db, event_ids, expired)
     events.extend(
@@ -134,7 +136,7 @@ def relevant_inputs(
         if (event := db.get_event(item_id)) is not None
     )
     return ContextReadInputs(
-        entities, events, list(relations.values()), memberships, omissions
+        entities, events, list(relations.values()), memberships, timing
     )
 
 
@@ -199,36 +201,60 @@ def _shared_memberships(
     return memberships
 
 
-def _neighbors(
-    db: DatabaseService, identifier: str, day: float, bounded: bool
-) -> tuple[set[str], dict[str, int]]:
-    found: set[str] = set()
-    omitted: dict[str, int] = {}
-    for section, operator, order, maximum in (
-        ("previous_events", "<", "DESC", 2),
-        ("concurrent_events", "=", "ASC", 12),
-        ("next_events", ">", "ASC", 2),
+def _timing_records(
+    db: DatabaseService, expired: Callable[[], bool], bounded: bool
+) -> list[Event]:
+    """Keep only joint solver inputs. Independent legacy rows stream separately."""
+    records: list[Event] = []
+    anchors: set[str] = set()
+    for row in db.require_connection().execute(
+        "SELECT id,name,type,lore_date,lore_duration,"
+        "json_extract(attributes,'$._temporal_v2') timing FROM events "
+        "WHERE json_type(attributes,'$._temporal_v2')='object'"
     ):
-        rows = (
-            db.require_connection()
-            .execute(
-                f"SELECT id FROM events WHERE id != ? AND lore_date {operator} ? "
-                f"ORDER BY lore_date {order}, id {order} LIMIT ?",
-                (identifier, day, maximum if bounded else MAX_RELEVANT + 1),
+        checkpoint(expired)
+        timing = json.loads(row["timing"])
+        anchors.update(timing_references(timing))
+        records.append(
+            Event(
+                row["name"],
+                row["lore_date"],
+                id=row["id"],
+                type=row["type"],
+                lore_duration=row["lore_duration"],
+                attributes={"_temporal_v2": timing},
             )
-            .fetchall()
         )
-        if len(rows) > MAX_RELEVANT:
+        if len(records) > MAX_RELEVANT:
             raise McpFailure("CONTEXT_LIMIT")
-        found.update(row["id"] for row in rows)
-        count = (
-            db.require_connection()
-            .execute(
-                f"SELECT count(*) FROM events WHERE id != ? AND lore_date {operator} ?",
-                (identifier, day),
+    for key in sorted(anchors - {event.id for event in records}):
+        checkpoint(expired)
+        if (event := db.get_event(key)) is not None:
+            records.append(event)
+    if len(records) > MAX_RELEVANT or (
+        not bounded
+        and db.require_connection().execute("SELECT count(*) FROM events").fetchone()[0]
+        > MAX_RELEVANT
+    ):
+        raise McpFailure("CONTEXT_LIMIT")
+    return records
+
+
+def independent_events(
+    db: DatabaseService, joint: list[Event], cancel: Callable[[], bool] | None
+) -> Iterator[Event]:
+    """Stream numeric neighbors without loading unrelated descriptions or assets."""
+    known = {e.id for e in joint}
+    for row in db.require_connection().execute(
+        "SELECT id,name,type,lore_date,lore_duration FROM events"
+    ):
+        if cancel is not None:
+            checkpoint(cancel)
+        if row["id"] not in known:
+            yield Event(
+                row["name"],
+                row["lore_date"],
+                id=row["id"],
+                type=row["type"],
+                lore_duration=row["lore_duration"],
             )
-            .fetchone()[0]
-        )
-        if count > len(rows):
-            omitted[section] = count - len(rows)
-    return found, omitted

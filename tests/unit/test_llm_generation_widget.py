@@ -113,7 +113,9 @@ def test_generation_worker_injects_entity_context_independently_of_spatial(
 
     assert isinstance(worker.prompt, dict)
     assert "[Authoritative Context]\nDurable fact" in worker.prompt["user"]
-    lookup_context.assert_called_once_with("world.kraken", "entity-id")
+    lookup_context.assert_called_once_with(
+        "world.kraken", "entity-id", generation_include_undated=True
+    )
 
 
 @pytest.fixture
@@ -504,6 +506,19 @@ def _task_template() -> TaskTemplate:
         content="Template content for {name}",
         source=TaskTemplateSource.BUILT_IN,
     )
+
+
+def test_bundled_condense_requires_explicit_use(widget):
+    from src.services.task_template_catalog import TaskTemplateCatalog
+
+    widget.custom_prompt_edit.setPlainText("Preserve my task")
+    widget.set_task_templates(TaskTemplateCatalog().built_in_templates())
+    widget.template_combo.setCurrentIndex(
+        widget.template_combo.findData("condense_essential_version")
+    )
+    assert widget.custom_prompt_edit.toPlainText() == "Preserve my task"
+    widget.use_template_btn.click()
+    assert widget.operation_combo.currentData() == "condense"
 
 
 def test_template_combo_uses_injected_snapshot(widget):

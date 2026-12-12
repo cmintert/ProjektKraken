@@ -42,8 +42,15 @@ def register_generation_tools(
         include_world_context: bool | None = None,
         include_retrieved: bool | None = None,
         include_spatial: bool | None = None,
+        freeze_relationships: bool = False,
+        grounding_variant: Literal["A", "B", "C", "D", "E", "F", "G"] = "A",
+        model_context_window: int | None = None,
     ) -> dict[str, Any]:
-        """Freeze saved inputs for local trials. Poll the returned experiment ID."""
+        """Freeze saved inputs for local trials. Poll the returned experiment ID.
+
+        F and G detect the active window or accept a smaller model_context_window.
+        F expands E's evidence budgets. G adds evidence interpretation guidance.
+        """
         return await call(
             "prepare_generation_experiment",
             {
@@ -60,6 +67,9 @@ def register_generation_tools(
                 "include_world_context": include_world_context,
                 "include_retrieved": include_retrieved,
                 "include_spatial": include_spatial,
+                "freeze_relationships": freeze_relationships,
+                "grounding_variant": grounding_variant,
+                "model_context_window": model_context_window,
             },
         )
 
@@ -89,7 +99,9 @@ def register_generation_tools(
 
         Retained block IDs must appear once. Optional authoring/retrieved/spatial
         blocks may be excluded with exclude; max_tokens overrides output allowance. Facts and
-        application policy cannot be replaced. No run or experiment-count quotas apply.
+        application policy cannot be replaced. For dated Entity experiments prepared
+        with freeze_relationships, select relationships none, legacy or qualified.
+        No run or experiment-count quotas apply.
         """
         return await call(
             "start_generation_trial",

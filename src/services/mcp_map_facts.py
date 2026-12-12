@@ -17,9 +17,9 @@ from src.core.trajectory import (
     mfjson_to_keyframes,
 )
 from src.services.context_read_inputs import (
-    _timing_references,
     checkpoint,
     timing_component_ids,
+    timing_references,
 )
 from src.services.db_service import DatabaseService
 from src.services.mcp_image_variants import image_variants
@@ -93,7 +93,7 @@ def read_map_facts(
     anchors: dict[str, Any] = {}
     if day is not None and item.layers is not None:
         ids = timing_component_ids(
-            db, _timing_references(item.layers.to_dict()), expired
+            db, timing_references(item.layers.to_dict()), expired
         )
         events = [
             event for identifier in sorted(ids) if (event := db.get_event(identifier))

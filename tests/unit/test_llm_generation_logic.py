@@ -142,7 +142,7 @@ def test_preview_fetches_rag(qtbot, widget, monkeypatch, kind):
     rag.assert_called_once_with("test.db")
     subject = "event Test Item" if kind else "Test Item"
     exclusion = (
-        {"exclude_object": ("event", "event-id")}
+        {"exclude_object": ("event", "event-id"), "enrichment": "none"}
         if kind
         else {"exclude_names": ["Test Item"]}
     )

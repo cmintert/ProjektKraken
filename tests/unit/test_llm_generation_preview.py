@@ -107,6 +107,7 @@ def _assert_preview_rag_success(mock_rag_cls, widget, qtbot, world_context_enabl
         )
         assert call_args.kwargs == {
             "top_k": 2,
+            "enrichment": "none",
             "exclude_object": ("entity", "northwatch-id"),
         }
 

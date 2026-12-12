@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-12
-**Commit:** 034c7d38
+**Commit:** b3a2283d
 ---
 
 # Changelog
@@ -12,6 +12,17 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-12)* **World Context and AI generation (KRT-97, KRT-160, KRT-161)**.
+  Event context distinguishes definite and possible overlap from uncertain
+  order. Dated retrieval omits unqualified relationship lists. Eligible Entity
+  facts receive space before generation limits apply. The bundled Condense
+  template now selects Condense when applied. Local generation experiments
+  can compare task instructions, explicit timing and types, and fact selection
+  separately or together. Desktop generation now uses expanded grounding
+  for verified local LM Studio windows of at least 8,192 tokens. Manual
+  output limits remain unchanged. Updated Help and MCP fact browsing, added
+  regression tests, and recorded synthetic benchmarks and review materials.
 
 - *(2026-12-12)* **Historical attribute editing**. Fields and Sheet now ask
   whether to correct a source Event or record a change when its date differs

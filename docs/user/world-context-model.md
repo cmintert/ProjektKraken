@@ -18,6 +18,16 @@ draft Event date. **Retrieved Context** separately uses similarity search
 against the AI index. Relevant-looking text is not independent verification of
 a historical claim. These options can be enabled independently.
 
+**Earlier Events** finish before the selected Event starts. **Later Events**
+begin after it finishes. A war that starts before a coronation and continues
+through it appears under **Overlapping Events**. Two point Events at the same
+time also appear there.
+
+**Possible Overlap** means the dates allow an overlap but do not prove it.
+**Uncertain Order** means Kraken cannot establish the sequence. A year-only
+date does not establish a day within that year. When the draft date differs
+from the saved timing, the heading identifies the separate reference day.
+
 ## Entity history and viewed location
 
 Entity Context defaults to **At playhead**, using saved state changes and the same

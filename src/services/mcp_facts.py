@@ -226,7 +226,13 @@ def enrich_context(
         if event is not None:
             data["temporal"] = event_timing(event, converter, reader)
     events = []
-    for section in ("previous_events", "concurrent_events", "next_events"):
+    for section in (
+        "previous_events",
+        "possible_overlap_events",
+        "uncertain_order_events",
+        "concurrent_events",
+        "next_events",
+    ):
         events.extend(data.get(section, []))
     if kind == "entity":
         events.extend(data.get("mentions", []))

@@ -38,12 +38,14 @@ from src.core.temporal_window import (
     TemporalWindowKind,
     resolve_temporal_window,
 )
-from src.services.context_read_inputs import ContextReadInputs
+from src.services.context_read_inputs import ContextReadInputs, independent_events
 from src.services.db_service import DatabaseService
 from src.services.entity_context_projection import (
     EntityContextProjectionService,
     public_value,
 )
+from src.services.event_chronology import Chronology, chronology
+from src.services.generation_evidence import GenerationEvidenceSelector, qualify_ended
 from src.services.map_nesting_service import MapNestingService
 from src.services.relation_vocabulary_reader import read_vocabulary, with_display_text
 from src.services.spatial_context_builder import SpatialContextBuilder
@@ -54,8 +56,6 @@ PARTICIPANT_REL_TYPES = frozenset({"involved", "participated_in"})
 MAX_PARTICIPANTS = 12
 MAX_LOCATIONS = 6
 MAX_MENTIONS = 12
-MAX_CONCURRENT_EVENTS = 12
-MAX_SIDE_EVENTS = 2
 MAX_DIRECT_RELATIONS = 12
 MAX_NEIGHBORHOOD_RELATIONS = 24
 MAX_RELATION_HOPS = 2
@@ -86,12 +86,18 @@ class AuthoringContextBuilder:
         bounded: bool = True,
         cancel: Cancel | None = None,
         complete_anchors: bool = False,
+        selector: GenerationEvidenceSelector | None = None,
     ) -> None:
         """Initialize the builder with one connected database service."""
         self._db = db
+        self._typed = bool(selector and selector.policy.typed)
+        self._selector = selector if selector and selector.policy.select else None
+        if self._selector:
+            self._selector.labels = read_vocabulary(db.require_connection())
         self._world_root = world_root
         self._inputs = inputs
         self._bounded = bounded
+        self._expanded = bool(selector and selector.policy.expanded)
         self._cancel = cancel
         self._complete_anchors = complete_anchors
         self._anchor_snapshot: dict[str, ResolvedTemporalBounds] | None = None
@@ -129,12 +135,19 @@ class AuthoringContextBuilder:
             entity = self._db.get_entity(item_id)
             result: ContextItem | None
             if entity is not None:
-                result = ContextItem(entity.id, "entity", entity.name)
+                result = ContextItem(
+                    entity.id, "entity", entity.name, entity.type if self._typed else ""
+                )
             else:
                 related_event = self._db.get_event(item_id)
                 event_cache[item_id] = related_event
                 result = (
-                    ContextItem(related_event.id, "event", related_event.name)
+                    ContextItem(
+                        related_event.id,
+                        "event",
+                        related_event.name,
+                        related_event.type if self._typed else "",
+                    )
                     if related_event is not None
                     else None
                 )
@@ -146,6 +159,9 @@ class AuthoringContextBuilder:
         relations = sorted(
             self._db.get_relations_for_item(event_id), key=self._relation_key
         )
+        timeline = self._event_neighbors(event, effective_date, relations)
+        if timeline.day is not None:
+            effective_date = timeline.day
         participants: list[ContextItem] = []
         locations: list[ContextItem] = []
         mentions: list[ContextItem] = []
@@ -192,9 +208,7 @@ class AuthoringContextBuilder:
         mentions = self._limit("mentions", mentions, MAX_MENTIONS, omitted)
         direct = self._limit("direct_relations", direct, MAX_DIRECT_RELATIONS, omitted)
 
-        previous, concurrent, following = self._event_neighbors(
-            event_id, effective_date, omitted
-        )
+        omitted.update(timeline.omitted)
         neighborhood = self._traverse_relations(
             seeds=participants + locations,
             root_event=event,
@@ -222,9 +236,16 @@ class AuthoringContextBuilder:
             participants=tuple(participants),
             locations=tuple(locations),
             mentions=tuple(mentions),
-            previous_events=tuple(previous),
-            concurrent_events=tuple(concurrent),
-            next_events=tuple(following),
+            reference_label=timeline.reference,
+            reference_name=(
+                "the reference day"
+                if timeline.reference.startswith("Reference day")
+                else event.name
+            )
+            if self._typed
+            else "",
+            reference_exact=timeline.exact,
+            **timeline.groups,
             direct_relations=tuple(direct),
             neighborhood_relations=tuple(neighborhood),
             spatial=tuple(spatial),
@@ -270,6 +291,7 @@ class AuthoringContextBuilder:
         *,
         mode: EntityContextMode = EntityContextMode.ALL_HISTORY,
         context_date: float | None = None,
+        generation_include_undated: bool | None = None,
     ) -> EntityAuthoringContext | None:
         """Return deterministic durable persisted context around an Entity."""
         entity = self._db.get_entity(entity_id)
@@ -277,6 +299,7 @@ class AuthoringContextBuilder:
             return None
 
         mode = EntityContextMode(mode)
+        events_by_id = {item.id: item for item in self._events()}
         self._entity_projection: EntityContextProjectionService | None = None
         if mode != EntityContextMode.ALL_HISTORY:
             if context_date is None:
@@ -285,14 +308,20 @@ class AuthoringContextBuilder:
                 self._db,
                 mode,
                 context_date,
-                {item.id: item for item in self._events()},
+                events_by_id,
                 self._cancel,
             )
-            entity = self._entity_projection.resolve_entity(entity)
+            entity = self._entity_projection.resolve_entity(
+                entity, only_sourced=generation_include_undated is False
+            )
+        generation = generation_include_undated is not None
+        baseline = (
+            mode == EntityContextMode.ALL_HISTORY
+            or generation_include_undated is not False
+        )
 
         entities_by_id = {item.id: item for item in self._entities()}
         entities_by_id[entity.id] = entity
-        events_by_id = {item.id: item for item in self._events()}
         item_cache: dict[str, ContextItem | None] = {}
         event_cache: dict[str, Event | None] = dict(events_by_id)
 
@@ -302,12 +331,22 @@ class AuthoringContextBuilder:
             related_entity = entities_by_id.get(item_id)
             result: ContextItem | None
             if related_entity is not None:
-                result = ContextItem(related_entity.id, "entity", related_entity.name)
+                result = ContextItem(
+                    related_entity.id,
+                    "entity",
+                    related_entity.name,
+                    related_entity.type if self._typed else "",
+                )
             else:
                 related_event = events_by_id.get(item_id)
                 event_cache[item_id] = related_event
                 result = (
-                    ContextItem(related_event.id, "event", related_event.name)
+                    ContextItem(
+                        related_event.id,
+                        "event",
+                        related_event.name,
+                        related_event.type if self._typed else "",
+                    )
                     if related_event is not None
                     else None
                 )
@@ -320,13 +359,15 @@ class AuthoringContextBuilder:
         attributes = self._bounded_entity_attributes(
             public_value(entity.attributes), omitted
         )
-        tag_memberships = (
-            self._inputs.memberships
-            if self._inputs
-            else self._db.get_entity_tag_memberships()
-        )
-        tags = self._entity_tags(entity, tag_memberships.get(entity.id, []), omitted)
-
+        memberships: dict[str, list[dict[str, Any]]] = {}
+        tags: list[ContextTag] = []
+        if baseline:
+            memberships = (
+                self._inputs.memberships
+                if self._inputs
+                else self._db.get_entity_tag_memberships()
+            )
+            tags = self._entity_tags(entity, memberships.get(entity.id, []), omitted)
         appearance_roles: dict[str, set[str]] = {}
         mentions: list[ContextEvent] = []
         linked_references: list[ContextRelation] = []
@@ -336,11 +377,16 @@ class AuthoringContextBuilder:
         relations_by_item: dict[str, list[dict[str, Any]]] = {}
         all_relations = sorted(self._relations(), key=self._relation_key)
         if self._entity_projection is not None:
+            total = _incident_count(all_relations, entity_id) if self._selector else 0
             all_relations = [
                 rel
                 for rel in all_relations
                 if self._entity_projection.evaluate(rel) is not None
             ]
+            if self._selector:
+                self._selector.excluded += total - _incident_count(
+                    all_relations, entity_id
+                )
         for relation in all_relations:
             source_id = str(relation.get("source_id", ""))
             target_id = str(relation.get("target_id", ""))
@@ -385,7 +431,7 @@ class AuthoringContextBuilder:
         linked_references.sort(key=self._context_relation_key)
         direct.sort(key=self._context_relation_key)
         temporal.sort(key=self._context_relation_key)
-        appearances = self._limit_recent_appearances(
+        appearances = self._limit_recent_events(
             "event_appearances", appearances, omitted
         )
         mentions = self._limit_recent_events("mentions", mentions, omitted)
@@ -412,30 +458,46 @@ class AuthoringContextBuilder:
             MAX_NEIGHBORHOOD_RELATIONS,
             omitted,
         )
-        all_map_appearances = self._entity_map_appearances(entity_id)
+        all_map_appearances = (
+            self._entity_map_appearances(entity_id) if baseline else []
+        )
         map_appearances = list(all_map_appearances)
         map_appearances = self._limit(
             "map_appearances", map_appearances, MAX_ENTITY_MAPS, omitted
         )
-        co_appearances = self._entity_co_appearances(
-            entity_id,
-            appearance_roles,
-            all_relations,
-            entities_by_id,
-            events_by_id,
-            omitted,
+        co_appearances = (
+            self._entity_co_appearances(
+                entity_id,
+                appearance_roles,
+                all_relations,
+                entities_by_id,
+                events_by_id,
+                omitted,
+            )
+            if not generation
+            else []
         )
-        shared_tags = self._entity_shared_tags(
-            entity_id,
-            tags,
-            entities_by_id,
-            tag_memberships,
-            omitted,
+        shared_tags = (
+            self._entity_shared_tags(
+                entity_id,
+                tags,
+                entities_by_id,
+                memberships,
+                omitted,
+            )
+            if not generation
+            else []
         )
-        shared_maps = self._entity_shared_maps(
-            entity_id, all_map_appearances, entities_by_id, omitted
+        shared_maps = (
+            self._entity_shared_maps(
+                entity_id, all_map_appearances, entities_by_id, omitted
+            )
+            if not generation
+            else []
         )
-        attachments = self._entity_attachment_captions(entity_id, omitted)
+        attachments = (
+            self._entity_attachment_captions(entity_id, omitted) if baseline else []
+        )
         self._trim_entity_context(
             attributes=attributes,
             tags=tags,
@@ -471,8 +533,30 @@ class AuthoringContextBuilder:
         )
 
         if self._entity_projection is not None:
-            context = self._entity_projection.finish(context, bounded=self._bounded)
+            context = self._entity_projection.finish(
+                context,
+                bounded=self._bounded,
+                only_sourced=not baseline,
+                selector=self._selector,
+            )
+        context = self._qualify_history(context, context_date)
         return self._with_relation_wording(context, entity.id)
+
+    def _qualify_history(
+        self, context: EntityAuthoringContext, context_date: float | None
+    ) -> EntityAuthoringContext:
+        if (
+            self._typed
+            and context.mode == "history_to_playhead"
+            and context_date is not None
+        ):
+            context = replace(
+                context,
+                temporal_history=tuple(
+                    qualify_ended(r, context_date) for r in context.temporal_history
+                ),
+            )
+        return context
 
     def description_changes_for_display(self) -> dict[str, Any]:
         """Return a human-only sidecar without changing the bounded AI context."""
@@ -890,14 +974,23 @@ class AuthoringContextBuilder:
             ),
             key=lambda item: (item[0].casefold(), item[0]),
         )
+        count_limit = MAX_ENTITY_ATTRIBUTES * (8 if self._expanded else 1)
+        char_limit = MAX_ATTRIBUTE_TOTAL_CHARS * (10 if self._expanded else 1)
+        if self._selector and (
+            len(values) > count_limit
+            or sum(len(json.dumps(v, ensure_ascii=False)) for _, v in values)
+            > char_limit
+        ):
+            matches = self._selector.matches
+            values.sort(key=lambda pair: not matches(pair[0]))
         if not self._bounded:
             return [ContextAttribute(name, value) for name, value in values]
-        if len(values) > MAX_ENTITY_ATTRIBUTES:
-            omitted["attributes"] = len(values) - MAX_ENTITY_ATTRIBUTES
+        if len(values) > count_limit:
+            omitted["attributes"] = len(values) - count_limit
         results: list[ContextAttribute] = []
-        remaining = MAX_ATTRIBUTE_TOTAL_CHARS
+        remaining = char_limit
         truncated = 0
-        for name, value in values[:MAX_ENTITY_ATTRIBUTES]:
+        for name, value in values[:count_limit]:
             rendered = json.dumps(
                 value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
@@ -934,7 +1027,7 @@ class AuthoringContextBuilder:
         omitted: dict[str, int],
     ) -> None:
         """Enforce one total prompt-size budget by dropping lowest-priority facts."""
-        if not self._bounded:
+        if not self._bounded or self._expanded:
             return
 
         def size() -> int:
@@ -995,6 +1088,11 @@ class AuthoringContextBuilder:
             ("attributes", attributes, False),
         )
         while size() > MAX_ENTITY_CONTEXT_CHARS:
+            if self._selector and (drop := self._selector.eviction(sections)):
+                section, index = drop
+                next(items for key, items, _ in sections if key == section).pop(index)
+                omitted[section] = omitted.get(section, 0) + 1
+                continue
             for section, items, remove_oldest in sections:
                 if items:
                     items.pop(0 if remove_oldest else -1)
@@ -1092,50 +1190,32 @@ class AuthoringContextBuilder:
         )
 
     def _event_neighbors(
-        self,
-        event_id: str,
-        context_date: float,
-        omitted: dict[str, int],
-    ) -> tuple[list[ContextEvent], list[ContextEvent], list[ContextEvent]]:
-        events = sorted(
-            (
-                event
-                for event in self._events()
-                if event.id != event_id and event.lore_date is not None
-            ),
-            key=lambda item: (item.require_date(), item.id),
+        self, subject: Event, day: float, relations: list[dict[str, Any]]
+    ) -> Chronology:
+        config = self._db.get_active_calendar_config()
+        converter = (
+            CalendarConverter(config) if isinstance(config, CalendarConfig) else None
         )
-        previous_all = [
-            event for event in events if event.require_date() < context_date
-        ]
-        concurrent_all = [event for event in events if event.lore_date == context_date]
-        next_all = [event for event in events if event.require_date() > context_date]
-        if not self._bounded:
-            return (
-                [self._context_event(item) for item in previous_all],
-                [self._context_event(item) for item in concurrent_all],
-                [self._context_event(item) for item in next_all],
-            )
-        if self._inputs:
-            omitted.update(self._inputs.neighbor_omissions)
-        if len(previous_all) > MAX_SIDE_EVENTS:
-            omitted["previous_events"] = max(
-                omitted.get("previous_events", 0), len(previous_all) - MAX_SIDE_EVENTS
-            )
-        if len(next_all) > MAX_SIDE_EVENTS:
-            omitted["next_events"] = max(
-                omitted.get("next_events", 0), len(next_all) - MAX_SIDE_EVENTS
-            )
-        concurrent = self._limit(
-            "concurrent_events",
-            concurrent_all,
-            MAX_CONCURRENT_EVENTS,
-            omitted,
+        events = (
+            self._inputs.timing_events
+            if self._inputs and self._inputs.timing_events is not None
+            else self._events()
         )
-        return (
-            [self._context_event(item) for item in previous_all[-MAX_SIDE_EVENTS:]],
-            [self._context_event(item) for item in concurrent],
-            [self._context_event(item) for item in next_all[:MAX_SIDE_EVENTS]],
+        linked = {
+            str(rel[key]) for rel in relations for key in ("source_id", "target_id")
+        }
+        return chronology(
+            events,
+            subject,
+            day,
+            converter,
+            self._bounded,
+            self._cancel,
+            linked,
+            independent_events(self._db, events, self._cancel)
+            if self._inputs and self._inputs.timing_events is not None
+            else (),
+            prefer=self._selector.matches if self._selector else None,
         )
 
     def _traverse_relations(
@@ -1281,50 +1361,81 @@ class AuthoringContextBuilder:
     ) -> list[Any]:
         if not self._bounded:
             return items
+        if self._selector:
+            if self._expanded:
+                limit *= 12
+            items = self._selector.unique(items)
+            if len(items) > limit:
+                items.sort(key=self._selector.rank)
         if len(items) > limit:
             omitted[section] = max(omitted.get(section, 0), len(items) - limit)
         return items[:limit]
 
-    def _limit_recent_events(
-        self,
-        section: str,
-        items: list[ContextEvent],
-        omitted: dict[str, int],
-    ) -> list[ContextEvent]:
-        if not self._bounded:
+    def _limit_recent_events[T](
+        self, section: str, items: list[T], omitted: dict[str, int]
+    ) -> list[T]:
+        limit = MAX_ENTITY_EVENTS * (8 if self._expanded else 1)
+        if not self._bounded or len(items) <= limit:
             return items
-        if len(items) > MAX_ENTITY_EVENTS:
-            omitted[section] = len(items) - MAX_ENTITY_EVENTS
-        return items[-MAX_ENTITY_EVENTS:]
+        omitted[section] = len(items) - limit
+        if not self._selector:
+            return items[-limit:]
+        rank = self._selector.rank
+        indices = sorted(reversed(range(len(items))), key=lambda i: rank(items[i]))
+        return [items[i] for i in sorted(indices[:limit])]
 
-    def _limit_recent_appearances(
-        self,
-        section: str,
-        items: list[ContextEventAppearance],
-        omitted: dict[str, int],
-    ) -> list[ContextEventAppearance]:
-        if not self._bounded:
-            return items
-        if len(items) > MAX_ENTITY_EVENTS:
-            omitted[section] = len(items) - MAX_ENTITY_EVENTS
-        return items[-MAX_ENTITY_EVENTS:]
+
+def _incident_count(rows: list[dict[str, Any]], root: str) -> int:
+    return sum(root in (row.get("source_id"), row.get("target_id")) for row in rows)
+
+
+def _sequence(label: str, item: ContextEvent, subject: str) -> str:
+    if item.temporal_label.startswith("At the same time"):
+        return f"{item.name} and {subject} happened at the same time."
+    return {
+        "Before": f"{item.name} ended before {subject} began.",
+        "After": f"{subject} ended before {item.name} began.",
+        "Overlaps": f"{item.name} overlaps {subject}.",
+        "Possible overlap": f"{item.name} may overlap {subject}. Their exact sequence is unknown.",
+        "Order uncertain": f"The order of {item.name} and {subject} is unknown.",
+    }[label]
+
+
+def _typed_name(item: ContextItem) -> str:
+    return f"{item.name} ({item.classification})" if item.classification else item.name
 
 
 def format_event_authoring_context(context: EventAuthoringContext) -> str:
     """Format the complete bounded context for an LLM or preview."""
     lines = ["[Authoritative Context]"]
 
-    if context.previous_events or context.concurrent_events or context.next_events:
+    if context.reference_label:
+        lines.append("Timing: " + context.reference_label)
+    sections = (
+        ("Before", context.previous_events),
+        ("Overlaps", context.concurrent_events),
+        ("Possible overlap", context.possible_overlap_events),
+        ("Order uncertain", context.uncertain_order_events),
+        ("After", context.next_events),
+    )
+    if any(items for _, items in sections):
         lines.append("Timeline:")
-        lines.extend(f"- Before: {item.name}" for item in context.previous_events)
-        lines.extend(
-            f"- At the same time: {item.name}" for item in context.concurrent_events
-        )
-        lines.extend(f"- After: {item.name}" for item in context.next_events)
+        for label, items in sections:
+            for item in items:
+                detail = f" ({item.temporal_label})" if item.temporal_label else ""
+                if context.reference_name:
+                    label_text = _sequence(label, item, context.reference_name)
+                    lines.append(f"- {label_text}{detail}")
+                else:
+                    lines.append(f"- {label}: {item.name}{detail}")
     if context.participants:
-        lines.append("Participants: " + ", ".join(x.name for x in context.participants))
+        lines.append(
+            "Participants: " + ", ".join(_typed_name(x) for x in context.participants)
+        )
     if context.locations:
-        lines.append("Locations: " + ", ".join(x.name for x in context.locations))
+        lines.append(
+            "Locations: " + ", ".join(_typed_name(x) for x in context.locations)
+        )
     if context.direct_relations:
         lines.append("Direct relations:")
         lines.extend(_format_relation(item) for item in context.direct_relations)
@@ -1332,7 +1443,9 @@ def format_event_authoring_context(context: EventAuthoringContext) -> str:
         lines.append("Relations at this date:")
         lines.extend(_format_relation(item) for item in context.neighborhood_relations)
     if context.mentions:
-        lines.append("Mentioned: " + ", ".join(x.name for x in context.mentions))
+        lines.append(
+            "Mentioned: " + ", ".join(_typed_name(x) for x in context.mentions)
+        )
     for spatial in context.spatial:
         spatial_lines = spatial.text.splitlines()
         if spatial_lines and spatial_lines[0].strip() == "[Spatial Context]":
@@ -1391,7 +1504,7 @@ def format_entity_authoring_context(context: EntityAuthoringContext) -> str:
             else "Dated relationships (qualified at the viewing date):"
         )
         lines.extend(
-            _format_relation_with_window(item) for item in context.temporal_history
+            format_qualified_relation(item) for item in context.temporal_history
         )
     if context.linked_references:
         lines.append("Explicit linked references:")
@@ -1399,8 +1512,7 @@ def format_entity_authoring_context(context: EntityAuthoringContext) -> str:
     if context.neighborhood_relations:
         lines.append("Surrounding relations:")
         lines.extend(
-            _format_relation_with_window(item)
-            for item in context.neighborhood_relations
+            format_qualified_relation(item) for item in context.neighborhood_relations
         )
     if context.mentions:
         lines.append("Mentioned in Events:")
@@ -1475,13 +1587,19 @@ def _format_context_attribute(attribute: ContextAttribute) -> str:
     return text
 
 
+def _assertion(relation: ContextRelation) -> str:
+    a, b = relation.source, relation.target
+    if not (a.classification or b.classification):
+        return relation.display_text or f"{a.name} --{relation.rel_type}--> {b.name}"
+    if relation.display_text:
+        return f"{relation.display_text} [{_typed_name(a)} → {_typed_name(b)}]"
+    return f"{_typed_name(a)} {relation.rel_type} {_typed_name(b)}."
+
+
 def _format_relation(relation: ContextRelation) -> str:
     return (
         "- "
-        + (
-            relation.display_text
-            or f"{relation.source.name} --{relation.rel_type}--> {relation.target.name}"
-        )
+        + _assertion(relation)
         + (
             " (timing uncertain; do not treat as an established fact)"
             if relation.temporal_status in {"possible", "indeterminate"}
@@ -1499,7 +1617,8 @@ def _format_relation(relation: ContextRelation) -> str:
     )
 
 
-def _format_relation_with_window(relation: ContextRelation) -> str:
+def format_qualified_relation(relation: ContextRelation) -> str:
+    """Keep authored direction, validity and evidence together in prompts."""
     line = _format_relation(relation)
     if relation.temporal_kind == "persistent" or relation.temporal_summary:
         return line
@@ -1524,6 +1643,7 @@ def lookup_event_authoring_context(
     *,
     context_date: float | None = None,
     active_map_id: str | None = None,
+    selector: GenerationEvidenceSelector | None = None,
 ) -> EventAuthoringContext | None:
     """Build Event context using one short-lived read-only connection."""
     db: DatabaseService | None = None
@@ -1532,7 +1652,7 @@ def lookup_event_authoring_context(
         db.connect()
         with db.transaction():
             return AuthoringContextBuilder(
-                db, world_root=Path(db_path).parent
+                db, world_root=Path(db_path).parent, selector=selector
             ).build_event_context(
                 event_id,
                 context_date=context_date,
@@ -1552,6 +1672,8 @@ def lookup_entity_authoring_context(
     *,
     mode: EntityContextMode = EntityContextMode.ALL_HISTORY,
     context_date: float | None = None,
+    generation_include_undated: bool | None = None,
+    selector: GenerationEvidenceSelector | None = None,
 ) -> EntityAuthoringContext | None:
     """Build Entity context using one short-lived read-only connection."""
     db: DatabaseService | None = None
@@ -1560,8 +1682,13 @@ def lookup_entity_authoring_context(
         db.connect()
         with db.transaction():
             return AuthoringContextBuilder(
-                db, world_root=Path(db_path).parent
-            ).build_entity_context(entity_id, mode=mode, context_date=context_date)
+                db, world_root=Path(db_path).parent, selector=selector
+            ).build_entity_context(
+                entity_id,
+                mode=mode,
+                context_date=context_date,
+                generation_include_undated=generation_include_undated,
+            )
     except Exception:
         logger.error("Entity authoring-context lookup failed", exc_info=True)
         return None

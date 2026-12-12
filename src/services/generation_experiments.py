@@ -20,7 +20,15 @@ from src.core.ai_generation import (
     PreparedGeneration,
 )
 from src.core.description_date_policy import find_description_dates
+from src.core.entity_context_mode import EntityContextMode
+from src.core.generation_budget import (
+    ContextBudgetError,
+    expanded_output,
+    fits,
+)
 from src.core.generation_experiment import fingerprint, render_variant
+from src.core.generation_grounding import GroundingPolicy
+from src.core.generation_prompt import render_sections
 from src.core.generation_quality import (
     assessment_dict,
     estimate_tokens,
@@ -36,6 +44,7 @@ from src.services.generation_worker import GenerationWorker
 from src.services.llm_provider import (
     get_provider_settings_from_qsettings,
 )
+from src.services.lmstudio_config import active_context_window
 from src.services.prompt_builder import PromptBuilder, build_retrieval_query
 from src.services.rag_service import RAGService
 from src.services.reasoning_filter import filter_reasoning_tags
@@ -47,6 +56,66 @@ from src.services.task_template_catalog import TaskTemplateCatalog
 
 MAX_KEY_CHARS = 128
 MAX_STORAGE_BYTES = 32 * 1024 * 1024
+
+
+def _freeze_relationships(
+    rag: RAGService, hits: list[dict[str, Any]], request: GenerationRequest
+) -> dict[str, Any]:
+    """Keep only public rendered alternatives and qualified source identities."""
+    legacy = rag.format_hits(hits, "legacy")
+    qualified = rag.format_hits(
+        hits,
+        "qualified",
+        request.authoring_date,
+        EntityContextMode(request.entity_context_mode),
+    )
+    if rag.last_error:
+        raise McpFailure("UNAVAILABLE", "RELATION_QUALIFICATION_UNAVAILABLE")
+    return {
+        "retrieval_variants": {"legacy": legacy, "qualified": qualified},
+        "qualified_relations": [
+            fact.to_dict() for rows in rag.relationships.values() for fact in rows
+        ],
+    }
+
+
+def _trial_blocks(entry: dict[str, Any], variant: dict[str, Any]) -> dict[str, str]:
+    """Select only server-frozen alternatives. Never accept caller-supplied facts."""
+    blocks: dict[str, str] = entry.get("blocks", {})
+    if "relationships" not in variant:
+        return blocks
+    mode = variant["relationships"]
+    options = entry.get("retrieval_variants", {})
+    excluded = variant.get("exclude", [])
+    if (
+        not isinstance(mode, str)
+        or not options
+        or "retrieved" not in blocks
+        or not isinstance(excluded, list)
+        or "retrieved" in excluded
+        or (mode != "none" and mode not in options)
+    ):
+        raise McpFailure("INVALID_INPUT", "MISSING_FROZEN_BLOCK")
+    return blocks if mode == "none" else {**blocks, "retrieved": options[mode]}
+
+
+def _trial_prompt(entry: dict[str, Any], variant: dict[str, Any]) -> dict[str, str]:
+    blocks = _trial_blocks(entry, variant)
+    baseline = entry["baseline"]
+    sections = entry.get("prepared", {}).get("prompt_sections", ())
+    if "relationships" in variant:
+        sections = tuple(
+            (
+                key,
+                "[Retrieved Context]\n" + blocks[key] if key == "retrieved" else value,
+            )
+            for key, value in sections
+        )
+        if not any(key == "retrieved" for key, _ in sections):
+            raise McpFailure("INVALID_INPUT", "MISSING_FROZEN_BLOCK")
+        baseline = {**baseline, "user": render_sections(sections)}
+        variant = {k: v for k, v in variant.items() if k != "relationships"}
+    return render_variant(baseline, blocks, variant, sections=sections)
 
 
 class GenerationExperiments(QObject):
@@ -195,13 +264,29 @@ class GenerationExperiments(QObject):
             object_type=args["kind"],
         )
         prompt = builder.render_prompt(prompt_sections)
+        policy = GroundingPolicy(args.get("grounding_variant", "A"))
+        output = (
+            output_allowance(str(subject.get("description", "")), operation)
+            if prefs.budget_mode == "auto"
+            else prefs.max_tokens
+        )
+        window = None
+        if policy.expanded:
+            output = expanded_output(output, prefs.budget_mode)
+            active = active_context_window(
+                settings.get("base_url") or settings.get("generate_url", ""),
+                settings.get("generation_model", ""),
+                settings.get("api_key") or "",
+            )
+            requested = args.get("model_context_window")
+            window = active if requested is None else requested
+            if type(window) is not int or window <= 0 or (active and window > active):
+                raise McpFailure("INVALID_INPUT", "CHECK_LOADED_CONTEXT_WINDOW")
         request = GenerationRequest(
             prompt,
-            max_tokens=(
-                output_allowance(str(subject.get("description", "")), operation)
-                if prefs.budget_mode == "auto"
-                else prefs.max_tokens
-            ),
+            model_context_window=window,
+            grounding_variant=policy.variant,
+            max_tokens=output,
             temperature=prefs.temperature_percent / 100,
             db_path=database,
             target_id=args["target_id"],
@@ -220,40 +305,9 @@ class GenerationExperiments(QObject):
             spatial_enabled=bool(args.get("active_map_id")) and prefs.spatial_enabled,
             playhead_date=args.get("lore_day"),
         )
-        embedding: EmbeddingProvider | None = None
-        config = settings.pop("_embedding")
-        dated = (
-            request.object_type == "event"
-            or request.entity_context_mode != "all_history"
+        prepared, comparison = self._prepare_evidence(
+            request, settings, args.get("freeze_relationships", False), database
         )
-        if prefs.rag_enabled and (request.include_undated or not dated):
-            if config["provider"] == "lmstudio":
-                url = config["lm_url"] or "http://localhost:1234/v1/embeddings"
-                if urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
-                    raise McpFailure("UNAVAILABLE", "LOCAL_PROVIDER_REQUIRED")
-                embedding = LocalGenerationEmbeddings(config)
-            else:
-                embedding = OfflineGenerationEmbeddings(
-                    config["st_model"] or "all-MiniLM-L6-v2", self._cancel.is_set
-                )
-        worker = GenerationWorker(
-            None,
-            prompt,
-            512,
-            0.7,
-            request=request,
-            rag_factory=lambda path: RAGService(path, embedding_provider=embedding),
-        )
-        self._worker = worker
-        if self._cancel.is_set():
-            worker.cancel()
-        try:
-            prepared = worker.prepare_context()
-        finally:
-            if isinstance(embedding, OfflineGenerationEmbeddings):
-                embedding.helper.close()
-            if isinstance(embedding, LocalGenerationEmbeddings):
-                embedding.transport.close()
         blocks = {"subject": details, "task": task}
         if prepared.authoring_context:
             blocks["authoring"] = prepared.authoring_context
@@ -265,9 +319,11 @@ class GenerationExperiments(QObject):
             "prepared": prepared.to_dict(),
             "request": request.to_dict(),
             "blocks": blocks,
+            **comparison,
             "settings": settings,
             "filter_reasoning": prefs.filter_reasoning,
             "baseline": prepared.prompt,
+            "diagnostics": prepared.diagnostics,
             "parameters": {
                 "operation": operation,
                 "model": settings.get("generation_model", ""),
@@ -280,7 +336,7 @@ class GenerationExperiments(QObject):
             },
             "baseline_hash": fingerprint(prepared.prompt),
             "source_references": prepared.source_references,
-            "context_warnings": list(worker.context_warnings),
+            "context_warnings": list(prepared.context_warnings),
             "month_names": snapshot.get("month_names", []),
             "source": {
                 "kind": args["kind"],
@@ -288,6 +344,74 @@ class GenerationExperiments(QObject):
                 "description": subject.get("description", ""),
             },
         }
+
+    def _prepare_evidence(
+        self,
+        request: GenerationRequest,
+        settings: dict[str, Any],
+        compare: bool,
+        database: str,
+    ) -> tuple[PreparedGeneration, dict[str, Any]]:
+        """Resolve retrieval once and capture optional alternatives before publication."""
+        if compare and not (
+            request.object_type == "entity"
+            and request.entity_context_mode != "all_history"
+            and request.authoring_date is not None
+            and request.include_undated
+            and request.rag_enabled
+        ):
+            raise McpFailure("INVALID_INPUT", "DATED_ENTITY_RETRIEVAL_REQUIRED")
+        embedding: EmbeddingProvider | None = None
+        config = settings.pop("_embedding")
+        dated = (
+            request.object_type == "event"
+            or request.entity_context_mode != "all_history"
+        )
+        if request.rag_enabled and (request.include_undated or not dated):
+            if config["provider"] == "lmstudio":
+                url = config["lm_url"] or "http://localhost:1234/v1/embeddings"
+                if urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
+                    raise McpFailure("UNAVAILABLE", "LOCAL_PROVIDER_REQUIRED")
+                embedding = LocalGenerationEmbeddings(config)
+            else:
+                embedding = OfflineGenerationEmbeddings(
+                    config["st_model"] or "all-MiniLM-L6-v2", self._cancel.is_set
+                )
+        hits: list[dict[str, Any]] = []
+
+        def retrieval(path: str) -> RAGService:
+            service = RAGService(path, embedding_provider=embedding)
+            if compare:
+                service.capture_hits = hits.extend
+            return service
+
+        try:
+            worker = GenerationWorker(
+                None,
+                request.prompt,
+                512,
+                0.7,
+                request=request,
+                rag_factory=retrieval,
+            )
+            self._worker = worker
+            if self._cancel.is_set():
+                worker.cancel()
+            prepared = worker.prepare_context()
+        except ContextBudgetError as exc:
+            raise McpFailure("INVALID_INPUT", "CONTEXT_WINDOW_EXCEEDED") from exc
+        finally:
+            if isinstance(embedding, OfflineGenerationEmbeddings):
+                embedding.helper.close()
+            if isinstance(embedding, LocalGenerationEmbeddings):
+                embedding.transport.close()
+        comparison = {}
+        if compare and hits:
+            rag = RAGService(database)
+            if worker.selector.policy.select or worker.selector.policy.typed:
+                rag.selector = worker.selector
+            comparison = _freeze_relationships(rag, hits, request)
+        return prepared, comparison
 
     def _launch(self, identifier: str, trial: str | None, fn: Any, *args: Any) -> None:
         self._busy.set()
@@ -389,12 +513,23 @@ class GenerationExperiments(QObject):
             return {"trial_id": trial}
         if entry["state"] != "ready" or self._busy.is_set():
             raise McpFailure("BUSY")
-        prompt = render_variant(
-            entry["baseline"],
-            entry["blocks"],
-            args.get("variant") or {},
-            sections=entry.get("prepared", {}).get("prompt_sections", ()),
-        )
+        prompt = _trial_prompt(entry, args.get("variant") or {})
+        request = entry.get("request", {})
+        window = request.get("model_context_window")
+        variant = args.get("variant") or {}
+        if window and "relationships" in variant:
+            retrieved = _trial_blocks(entry, variant)["retrieved"]
+            if (
+                estimate_tokens("[Retrieved Context]\n" + retrieved)
+                > entry["diagnostics"]["budget"]["retrieved"]
+            ):
+                raise McpFailure("INVALID_INPUT", "RETRIEVAL_BUDGET_EXCEEDED")
+        if window and not fits(
+            window,
+            prompt,
+            variant.get("max_tokens") or request["max_tokens"],
+        ):
+            raise McpFailure("INVALID_INPUT", "CONTEXT_WINDOW_EXCEEDED")
         trial = str(uuid.uuid4())
         entry["trials"][trial] = {
             "trial_id": trial,
@@ -421,7 +556,7 @@ class GenerationExperiments(QObject):
             prompt_sections=(),
         )
         request_data = {**entry["request"], "prepared": prepared}
-        if variant and "max_tokens" in variant:
+        if variant and variant.get("max_tokens") is not None:
             request_data["max_tokens"] = variant["max_tokens"]
         request = GenerationRequest(**request_data)
         from src.services.providers.lmstudio_provider import LMStudioProvider
@@ -474,10 +609,10 @@ class GenerationExperiments(QObject):
             "excluded_block_ids": (variant or {}).get("exclude", []),
             "block_token_estimates": {
                 key: estimate_tokens(value)
-                for key, value in entry.get("blocks", {}).items()
+                for key, value in _trial_blocks(entry, variant or {}).items()
                 if key not in (variant or {}).get("exclude", [])
             },
-            "model_context_window": None,
+            "model_context_window": request.model_context_window,
             "prompt_tokens_estimate": {
                 key: estimate_tokens(value) for key, value in prompt.items()
             },

@@ -9,10 +9,15 @@ Handles retrieval augmented generation logic, including:
 import logging
 import re
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
-from typing import Any, Dict, List, Optional, TypedDict
+from typing import Any, Dict, List, Literal, Optional, TypedDict
 
+from src.core.authoring_context import ContextRelation
 from src.core.authoring_scope import AuthoringScope
+from src.core.entity_context_mode import EntityContextMode
+from src.core.generation_quality import estimate_tokens
+from src.services.generation_evidence import GenerationEvidenceSelector
 from src.services.search_service import (
     EmbeddingProvider,
     SearchService,
@@ -63,7 +68,10 @@ class RAGService:
                 Defaults to DEFAULT_MIN_SCORE.
 
         """
+        self.relationships: dict[str, tuple[ContextRelation, ...]] = {}
         self.db_path = db_path
+        self.selector: GenerationEvidenceSelector | None = None
+        self.capture_hits: Callable[[list[dict[str, Any]]], None] | None = None
         self.embedding_provider = embedding_provider
         self.source_references: tuple[tuple[str, str], ...] = ()
         self.last_error: str | None = None
@@ -165,6 +173,10 @@ class RAGService:
         top_k: int = 3,
         exclude_names: Optional[List[str]] = None,
         exclude_object: Optional[tuple[str, str]] = None,
+        *,
+        enrichment: Literal["legacy", "none", "qualified"] = "legacy",
+        context_date: float | None = None,
+        mode: EntityContextMode = EntityContextMode.AT_PLAYHEAD,
     ) -> str:
         """Retrieve and format context based on the user prompt.
 
@@ -179,11 +191,15 @@ class RAGService:
             top_k: Maximum additional semantic results after direct mentions.
             exclude_names: Optional list of names to exclude from results (e.g., current entity).
             exclude_object: Exact world object type and ID to exclude.
+            enrichment: Legacy triples, prose alone, or experimental qualified facts.
+            context_date: Required viewing day when qualifying retrieved facts.
+            mode: Current or history-through-date membership for qualification.
 
         Returns:
             str: Formatted context block for the LLM.
 
         """
+        self.relationships = {}
         results = self.search(prompt, top_k=top_k)
 
         if exclude_object:
@@ -204,9 +220,13 @@ class RAGService:
         if not results:
             return ""
 
-        # Enrich each result with directed relation lines fetched from the DB.
-        relation_map = self._fetch_relations_for_results(results)
-        context = self._format_results(results, relation_map=relation_map)
+        context = self.format_hits(results, enrichment, context_date, mode)
+        if self.selector and self.selector.budget:
+            results, context = self._fit_hits(
+                results, context, enrichment, context_date, mode, self.selector
+            )
+        if self.capture_hits is not None:
+            self.capture_hits(results)
         self.source_references = tuple(
             (
                 str(row.get("object_type", "")),
@@ -216,6 +236,98 @@ class RAGService:
         )
 
         return context
+
+    def _fit_hits(
+        self,
+        results: list[dict[str, Any]],
+        context: str,
+        enrichment: Literal["legacy", "none", "qualified"],
+        day: float | None,
+        mode: EntityContextMode,
+        selector: GenerationEvidenceSelector,
+    ) -> tuple[list[dict[str, Any]], str]:
+        """Retain a complete prefix, including all its captured source references."""
+        assert selector.budget
+        limit = selector.budget.retrieved
+
+        def size(text: str) -> int:
+            return estimate_tokens("[Retrieved Context]\n" + text)
+
+        if size(context) <= limit:
+            return results, context
+        low, high = 0, len(results)
+        while high - low > 1:
+            mid = (low + high) // 2
+            if size(self.format_hits(results[:mid], enrichment, day, mode)) <= limit:
+                low = mid
+            else:
+                high = mid
+        selector.dropped.add("retrieved")
+        selector.omitted += len(results) - low
+        selector.retained = max(0, selector.retained - (len(results) - low))
+        if not low:
+            self.relationships = {}
+            return [], ""
+        kept = results[:low]
+        return kept, self.format_hits(kept, enrichment, day, mode)
+
+    def format_hits(
+        self,
+        results: list[dict[str, Any]],
+        enrichment: Literal["legacy", "none", "qualified"],
+        context_date: float | None = None,
+        mode: EntityContextMode = EntityContextMode.AT_PLAYHEAD,
+    ) -> str:
+        """Render frozen records without repeating retrieval."""
+        self.last_error = None
+        self.relationships = {}
+        if enrichment == "none":
+            return self._format_results(results)
+        if enrichment == "legacy":
+            return self._format_results(
+                results, relation_map=self._fetch_relations_for_results(results)
+            )
+        if enrichment != "qualified":
+            raise ValueError("Unknown enrichment policy")
+        try:
+            if context_date is None:
+                raise ValueError("Missing context date")
+            return self._qualified_hits(results, context_date, mode)
+        except Exception:
+            self.last_error = "RELATION_QUALIFICATION_UNAVAILABLE"
+            self.relationships = {}
+            return self._format_results(results)
+
+    def _qualified_hits(
+        self, results: list[dict[str, Any]], day: float, mode: EntityContextMode
+    ) -> str:
+        from src.services.authoring_context_builder import format_qualified_relation
+        from src.services.db_service import DatabaseService
+        from src.services.retrieved_relations import qualified_relations
+
+        db = DatabaseService(self.db_path, read_only=True)
+        try:
+            db.connect()
+            with db.transaction():
+                ids = [
+                    r["object_id"]
+                    for r in results
+                    if r.get("object_type") == "entity" and r.get("object_id")
+                ]
+                self.relationships = qualified_relations(
+                    db, ids, day, mode, self._MAX_RELATIONS_PER_ENTITY, self.selector
+                )
+        finally:
+            db.close()
+        lines = [
+            format_qualified_relation(f)
+            for facts in self.relationships.values()
+            for f in facts
+        ]
+        prose = self._format_results(results)
+        return prose + (
+            "\n\nQualified relationships:\n" + "\n".join(lines) if lines else ""
+        )
 
     def _fetch_relations_for_results(
         self, results: List[Dict[str, Any]]
@@ -338,6 +450,8 @@ class RAGService:
         Source order is stable within each group. Embedding-row IDs are never
         used as world object identity.
         """
+        if self.selector and self.selector.policy.select:
+            return self.selector.passages(lexical, semantic, target_k, self.min_score)
         seen_objects: set[tuple[str, str]] = set()
         merged: List[Dict[str, Any]] = []
 
