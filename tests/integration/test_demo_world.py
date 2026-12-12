@@ -194,3 +194,44 @@ def test_failed_generation_does_not_publish_partial_world(tmp_path, monkeypatch)
         create_demo_world(target)
     assert not target.exists()
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("dated", [False, True])
+def test_succession_correction_or_new_event_survives_reopen(demo, dated):
+    from src.commands.temporal_entity_edit_command import TemporalEntityEditCommand
+
+    world, index, db = demo
+    realm = index["entities"]["Kingdom of Ashford"]
+    start, change = index["before"], index["succession"]
+    viewed = change + 10
+    state = TemporalManager(db).get_entity_state_at(realm, viewed)
+    patch = {"field": "attribute", "key": "Ruler", "action": "set", "value": "Rowan"}
+    if dated:
+        patch.update(scope="dated", event_name="Rowan's accession")
+    cmd = TemporalEntityEditCommand(realm, viewed, state.to_dict(), [patch])
+
+    def rulers(service):
+        manager = TemporalManager(service)
+        return [
+            manager.get_entity_state_at(realm, day).attributes["Ruler"]
+            for day in (start, change, viewed - 1, viewed, viewed + 1)
+        ]
+
+    middle = "Captain Ilyra" if dated else "Rowan"
+    expected = ["Queen Mara", middle, middle, "Rowan", "Rowan"]
+    assert cmd.execute(db).success
+    assert rulers(db) == expected
+    assert (
+        TemporalManager(db).get_entity_state_at(realm, viewed).description
+        == state.description
+    )
+    cmd.undo(db)
+    assert rulers(db) == ["Queen Mara"] + ["Captain Ilyra"] * 4
+    assert cmd.execute(db).success
+    db.close()
+    reopened = DatabaseService(str(world.db_path))
+    reopened.connect()
+    try:
+        assert rulers(reopened) == expected
+    finally:
+        reopened.close()

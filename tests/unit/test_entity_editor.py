@@ -161,7 +161,7 @@ def test_temporal_state_is_editable_and_does_not_mark_dirty_on_load(editor):
     assert editor.attribute_editor.isEnabled()
     assert not editor.temporal_snapshot_banner.isHidden()
     assert editor.temporal_snapshot_label.text() == (
-        "Editing the visible state; corrections update the source shown below."
+        "Editing the viewed date. Check the source before correcting a value."
     )
     assert editor.btn_save.text() == "Save Changes"
     assert not editor.btn_discard.isHidden()
@@ -292,7 +292,7 @@ def test_temporal_save_refresh_does_not_rebuild_acknowledged_document(editor, qt
     assert inner.document().isUndoAvailable()
 
 
-def test_temporal_sheet_edit_autosaves_only_the_sourced_attribute(editor, qtbot):
+def test_temporal_sheet_edit_waits_for_explicit_correction(editor, qtbot):
     entity = Entity(
         id="entity-1",
         name="Harbor",
@@ -326,7 +326,12 @@ def test_temporal_sheet_edit_autosaves_only_the_sourced_attribute(editor, qtbot)
     qtbot.waitUntil(editor.sheet_builder.isVisible)
     editor.sheet_builder._pairs["owner"].value_edit.setPlainText("Navy")
     assert editor.attribute_editor.get_attributes()["owner"] == "Navy"
-    assert editor.attribute_editor.table.item(0, 3).text() == "Occupation"
+    history = editor.attribute_history
+    assert history.review.isVisible()
+    with qtbot.assertNotEmitted(editor.temporal_save_requested):
+        editor._on_autosave()
+    qtbot.waitUntil(history.panel.correct.isVisible, timeout=1400)
+    history.panel.correct.click()
     with qtbot.waitSignal(editor.temporal_save_requested) as blocker:
         editor._on_autosave()
     assert blocker.args[0]["patches"] == [
@@ -554,7 +559,8 @@ def test_playhead_refresh_reuses_unchanged_attribute_widgets(editor, qtbot):
     )
     assert editor.sheet_builder._pairs["Ships"] is pair
     assert "Fleet" in pair.toolTip()
-    assert editor.attribute_editor.table.item(0, 3).text() == "Fleet"
+    assert editor.attribute_editor.table.item(0, 3).text() == "Day 12"
+    assert "Fleet" in editor.attribute_editor.table.item(0, 3).toolTip()
 
     editor.display_temporal_state(
         entity.id, {**state, "attributes": {"Ships": 2}}, 13.0
@@ -569,3 +575,297 @@ def test_playhead_refresh_reuses_unchanged_attribute_widgets(editor, qtbot):
     assert editor.sheet_builder._pairs["Ships"] is not pair
     assert editor.sheet_builder.get_attributes()["Ships"] is True
     assert editor.attribute_editor.get_attributes()["Ships"] is True
+
+
+def _historical_fields(editor, qtbot):
+    entity = Entity(
+        id="harbor",
+        name="Harbor",
+        type="Location",
+        attributes={"owner": "Guild", "flag": "white", "size": 3},
+    )
+    editor.load_entity(entity)
+    source = {
+        "kind": "relation",
+        "relation_id": "r",
+        "event_id": "e",
+        "event_name": "Occupation",
+        "event_date": 10.0,
+    }
+    state = {
+        "entity_id": entity.id,
+        "description": "",
+        "attributes": {"owner": "Army", "flag": "red", "size": 3},
+        "description_source": {"kind": "baseline"},
+        "attribute_sources": {
+            "owner": source,
+            "flag": source,
+            "size": {"kind": "baseline"},
+        },
+    }
+    editor.display_temporal_state(entity.id, state, 15.0)
+    editor.parentWidget().resize(880, 820)
+    editor.resize(680, 780)
+    editor.parentWidget().show()
+    editor.show()
+    editor.inspector.activate_section_id("details")
+    history = editor.attribute_history
+    qtbot.waitUntil(history.table.isVisible)
+    return entity, state, history
+
+
+def test_history_inline_typing_cancel_and_shared_event(editor, qtbot):
+    from PySide6.QtWidgets import QApplication, QLineEdit
+
+    from src.gui.widgets.attribute_history_panel import EventChoice
+
+    _, _, history = _historical_fields(editor, qtbot)
+    table = history.table
+    table.setCurrentCell(0, 1)
+    table.setFocus()
+    qtbot.waitUntil(history.panel.isVisible)
+    table.editItem(table.item(0, 1))
+    field = table.findChild(QLineEdit)
+    assert field
+    field.selectAll()
+    qtbot.keyClicks(field, "Navy")
+    assert history.panel.correct.isVisible()
+    assert field.text() == "Navy"
+    qtbot.keyClick(field, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: history.pending == ["owner"], timeout=1500)
+
+    def cancel():
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, EventChoice)
+        qtbot.keyClick(dialog, Qt.Key.Key_Escape)
+
+    def interact(action):
+        dialog = QApplication.activeModalWidget()
+        try:
+            action()
+        finally:
+            if dialog and dialog.isVisible():
+                dialog.reject()
+
+    QTimer.singleShot(30, lambda: interact(cancel))
+    history.panel.change.click()
+    assert history.pending == ["owner"]
+
+    def name():
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, EventChoice)
+        assert not dialog.apply.isEnabled()
+        dialog.name.setText("Fleet arrives")
+        dialog.apply.click()
+
+    QTimer.singleShot(30, lambda: interact(name))
+    history.panel.change.click()
+    assert history.intents["owner"].event_name == "Fleet arrives"
+    row = editor.attribute_editor._row_keys().index("flag")
+    table.setCurrentCell(row, 1)
+    table.item(row, 1).setText("blue")
+    assert history.pending == ["flag"]
+    with qtbot.assertNotEmitted(editor.temporal_save_requested):
+        editor._on_save()
+
+    def share():
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, EventChoice)
+        assert "Fleet arrives" in dialog.events.currentText()
+        dialog.apply.click()
+
+    QTimer.singleShot(30, lambda: interact(share))
+    history.panel.change.click()
+    assert not history.pending
+    with qtbot.waitSignal(editor.temporal_save_requested) as emitted:
+        editor._on_autosave()
+    assert [(p["key"], p["event_name"]) for p in emitted.args[0]["patches"]] == [
+        ("owner", "Fleet arrives"),
+        ("flag", "Fleet arrives"),
+    ]
+    editor.finish_temporal_save(False)
+    assert len(history.intents) == 2
+
+
+def test_history_switch_surface_revert_and_acknowledge(editor, qtbot):
+    from src.services.temporal_entity_draft_service import AttributeIntent
+
+    entity, state, h = _historical_fields(editor, qtbot)
+    h.table.setCurrentCell(0, 1)
+    h.table.item(0, 1).setText("Navy")
+    h._select(AttributeIntent("dated", event_name="Fleet"))
+    editor.inspector.activate_section_id("sheet")
+    qtbot.waitUntil(lambda: h.panel.parentWidget() is h.sheet._pairs["owner"])
+    field = h.sheet._pairs["owner"].value_edit
+    field.setPlainText("Army")
+    assert not h.intents and not h.pending
+    field.setPlainText("Navy")
+    assert h.pending == ["owner"]
+    h._select(AttributeIntent("dated", event_name="Fleet"))
+    with qtbot.waitSignal(editor.temporal_save_requested):
+        editor._on_save()
+    field.setPlainText("Fleet command")
+    state["attributes"]["owner"] = "Navy"
+    state["attribute_sources"]["owner"] = {
+        "kind": "relation",
+        "event_date": 15.0,
+        "event_id": "new",
+        "event_name": "Fleet",
+        "relation_id": "new-r",
+    }
+    assert editor.finish_temporal_save(True, _checkpoint(entity, state, 15.0))
+    assert field.toPlainText() == "Fleet command"
+    assert not h.intents
+    with qtbot.waitSignal(editor.temporal_save_requested) as emitted:
+        editor._on_autosave()
+    assert emitted.args[0]["patches"] == [
+        {
+            "field": "attribute",
+            "key": "owner",
+            "action": "set",
+            "value": "Fleet command",
+        }
+    ]
+
+
+def test_history_baseline_changes_are_optional_and_reversible(editor, qtbot):
+    from src.services.temporal_entity_draft_service import AttributeIntent
+
+    _, _, h = _historical_fields(editor, qtbot)
+    h.table.setCurrentCell(2, 1)
+    qtbot.waitUntil(h.panel.isVisible)
+    assert h.panel.summary.text() == "Editing baseline"
+    assert not h.panel.correct.isVisible()
+    h._select(AttributeIntent("dated", event_name="Expansion"))
+    assert not editor._is_dirty
+    h.table.item(2, 1).setText("4")
+    assert not h.pending
+    assert editor._capture_temporal_draft().intents["size"].event_name == "Expansion"
+    h.table.item(2, 1).setText("3")
+    assert not h.intents
+    h.table.item(2, 1).setText("5")
+    with qtbot.waitSignal(editor.temporal_save_requested) as emitted:
+        editor._on_autosave()
+    assert emitted.args[0]["patches"] == [
+        {"field": "attribute", "key": "size", "action": "set", "value": 5}
+    ]
+
+
+def test_history_review_reaches_multiple_fields_without_changing_values(editor, qtbot):
+    _, _, h = _historical_fields(editor, qtbot)
+    for key, value in [("owner", "Navy"), ("flag", "blue")]:
+        row = editor.attribute_editor._row_keys().index(key)
+        h.table.setCurrentCell(row, 1)
+        h.table.item(row, 1).setText(value)
+    assert h.pending == ["owner", "flag"]
+    editor.inspector.activate_section_id("overview")
+    editor._on_save()
+    qtbot.waitUntil(h.panel.correct.isVisible)
+    assert h.key == "owner"
+    h.review.click()
+    assert h.key == "flag"
+    h.panel.correct.click()
+    assert h.pending == ["owner"]
+    h.review.click()
+    h.panel.correct.click()
+    assert not h.pending
+    assert editor.attribute_editor.get_attributes() == {
+        "owner": "Navy",
+        "flag": "blue",
+        "size": 3,
+    }
+    editor._on_discard()
+    assert not h.intents
+    assert h.panel.isHidden()
+
+
+def test_history_event_picker_uses_exact_time_and_survives_cancel(
+    editor, qtbot, monkeypatch
+):
+    from src.gui.widgets.attribute_history_panel import EventChoice
+
+    _, _, h = _historical_fields(editor, qtbot)
+    editor.set_dated_events(
+        [
+            ("before", "Before", 14.999999),
+            ("one", "Meeting", 15.0),
+            ("two", "Meeting", 15.0),
+        ]
+    )
+    h.table.setCurrentCell(0, 1)
+    h.table.item(0, 1).setText("Navy")
+
+    def select(dialog):
+        assert dialog.events.count() == 3
+        assert dialog.events.itemData(0).event_id == "one"
+        assert dialog.events.itemData(1).event_id == "two"
+        return dialog.events.itemData(1)
+
+    monkeypatch.setattr(EventChoice, "choose", select)
+    h.panel.change.click()
+    assert h.intents["owner"].event_id == "two"
+    h.panel.edit.click()
+    assert h.pending == ["owner"]
+    monkeypatch.setattr(EventChoice, "choose", lambda dialog: None)
+    h.panel.change.click()
+    assert h.pending == ["owner"]
+    assert editor.attribute_editor.get_attributes()["owner"] == "Navy"
+
+
+def test_history_split_sheet_and_keyboard_follow_the_active_editor(editor, qtbot):
+    from PySide6.QtWidgets import QLineEdit
+
+    _, _, h = _historical_fields(editor, qtbot)
+    editor.parentWidget().activateWindow()
+    editor.inspector.open_auxiliary_below("sheet")
+    editor._presentation.composition.details_views.setCurrentIndex(0)
+    qtbot.waitUntil(lambda: h.sheet.isVisible() and h.table.isVisible())
+    pair = h.sheet._pairs["owner"]
+    pair.value_edit.setFocus()
+    qtbot.waitUntil(lambda: h.panel.parentWidget() is pair)
+    h.table.setCurrentCell(0, 1)
+    h.table.setFocus()
+    qtbot.waitUntil(lambda: h.host is not None)
+    h.table.editItem(h.table.item(0, 1))
+    field = h.table.findChild(QLineEdit)
+    qtbot.waitUntil(field.hasFocus)
+    field.selectAll()
+    qtbot.keyClicks(field, "Navy")
+    qtbot.keyClick(field, Qt.Key.Key_Tab)
+    qtbot.waitUntil(h.panel.correct.hasFocus, timeout=1400)
+    assert h.pending == ["owner"]
+    assert pair.value_edit.toPlainText() == "Navy"
+    qtbot.keyClick(h.panel.correct, Qt.Key.Key_Space)
+    assert not h.pending
+    pair.value_edit.setFocus()
+    qtbot.waitUntil(lambda: h.panel.parentWidget() is pair)
+    assert h.panel.edit.isVisible()
+
+
+@pytest.mark.parametrize("surface", ["details", "sheet"])
+def test_history_wrapped_actions_fit_at_narrow_width(editor, qtbot, surface):
+    from PySide6.QtCore import QPoint
+
+    _, state, h = _historical_fields(editor, qtbot)
+    state["attribute_sources"]["owner"]["event_name"] = (
+        "The long-awaited change of authority in the northern provinces"
+    )
+    editor.resize(320, 800)
+    editor.inspector.activate_section_id(surface)
+    if surface == "sheet":
+        qtbot.waitUntil(h.sheet.isVisible)
+        h.sheet._pairs["owner"].value_edit.setPlainText("Navy")
+    else:
+        h.table.setCurrentCell(0, 1)
+        h.table.item(0, 1).setText("Navy")
+    panel = h.panel
+    qtbot.waitUntil(panel.change.isVisible)
+
+    def fits():
+        bottom = panel.change.mapTo(panel, QPoint(0, panel.change.height())).y()
+        return bottom <= panel.height() and (
+            not h.host or panel.height() <= h.table.rowHeight(h._host_row())
+        )
+
+    qtbot.waitUntil(fits, timeout=1500)
+    assert h.pending == ["owner"]

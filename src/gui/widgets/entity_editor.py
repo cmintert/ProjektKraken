@@ -51,6 +51,7 @@ from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.suggestion_effects import apply_suggestion_effects
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.attribute_editor import AttributeEditorWidget
+from src.gui.widgets.attribute_history import AttributeHistory
 from src.gui.widgets.authoring_context_widget import AuthoringContextWidget
 from src.gui.widgets.choice_inputs import ScrollSafeComboBox
 from src.gui.widgets.connections_overview import ConnectionsOverview
@@ -562,6 +563,8 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         )
         self.btn_discard.setEnabled(False)
         self.btn_discard.clicked.connect(self._on_discard)
+        self.attribute_history = AttributeHistory(self)
+        buttons.addWidget(self.attribute_history.review)
         buttons.addWidget(self.btn_discard)
         buttons.addWidget(self.btn_save)
         main_layout.addWidget(actions)
@@ -687,6 +690,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         """Handle changes from the attribute editor table."""
         self.set_dirty(True)
         self._sync_attributes(source="table")
+        self.attribute_history.changed()
 
     def _on_sheet_changed(self) -> None:
         """Handle changes from the sheet builder."""
@@ -694,6 +698,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             return
         self.set_dirty(True)
         self._sync_attributes(source="sheet")
+        self.attribute_history.changed()
 
     def _sync_attributes(self, source: str) -> None:
         """Synchronize values between Attribute Editor and Sheet Builder.
@@ -857,6 +862,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             self._temporal_checkpoint_invalid = False
             self._current_entity_id = None
             self.sheet_builder.stage_attributes(None, {})
+            self.attribute_history.reset()
             self._temporal_state = None
             self._temporal_time = None
             if focus is not None:
@@ -877,6 +883,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             self._reset_pending_summary()
             self.timeline_display.set_living_status(None)
             self._current_entity_id = entity.id
+            self.attribute_history.reset()
             self._temporal_state = None
             self._temporal_time = None
             self._pending_temporal_submission = None
@@ -1280,6 +1287,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         if not self._current_entity_id:
             return
 
+        self.attribute_history.reset()
         self._pending_new_description_event = None
         self._pending_temporal_submission = None
         self._temporal_checkpoint_invalid = False
@@ -1294,6 +1302,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         relation list, then hides the content widget and shows the empty state.
 
         """
+        self.attribute_history.reset()
         self._current_entity_id = None
         self._temporal_state = None
         self._temporal_time = None
@@ -1540,6 +1549,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             # must not rebase a draft onto an unrelated or older database value.
             return
 
+        self.attribute_history.reset()
         same_temporal_context = (
             self._is_temporal_view and self._temporal_time == playhead_time
         )
@@ -1600,7 +1610,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         )
         self.new_description_actions.show()
         self.temporal_snapshot_label.setText(
-            "Editing the visible state; corrections update the source shown below."
+            "Editing the viewed date. Check the source before correcting a value."
         )
         effects = state.get("possible_effects", [])
         if effects:
@@ -1615,7 +1625,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         else:
             self.temporal_snapshot_label.setToolTip("")
         self.temporal_snapshot_banner.show()
-        self.attribute_editor.set_source_labels(state.get("attribute_sources", {}))
+        self.attribute_history.refresh_sources()
 
     @staticmethod
     def _possible_effects_text(effects: list[dict[str, Any]]) -> str:
@@ -1807,6 +1817,11 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
                 entity_type=self.type_edit.currentText(),
                 description=self.desc_edit.get_wiki_text(),
                 attributes=self.attribute_editor.get_attributes(),
+                intents={
+                    k: v
+                    for k, v in self.attribute_history.intents.items()
+                    if k not in self.attribute_history.armed
+                },
                 tags=self.tag_editor.get_tags(),
                 sheet_layout=self.sheet_builder.get_layout(),
                 displayed_sheet_layout=self._displayed_sheet_layout,
@@ -1833,6 +1848,9 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         while isinstance(result, ChoiceRequired):
             if not interactive:
                 return None
+            if result.kind == "history":
+                self.attribute_history.reveal(result.key)
+                return None
             decision = (
                 self._new_attribute_destination(result.key, snapshot.state, snapshot)
                 if result.kind == "addition"
@@ -1846,6 +1864,8 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
 
     def _save_temporal(self, *, interactive: bool) -> None:
         """Prepare one captured draft, then emit a complete revision-bound request."""
+        if self.attribute_history.block_save(interactive):
+            return
         if self._temporal_preparing or self.save_pending:
             return
         if self._temporal_checkpoint_invalid:
@@ -1866,7 +1886,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             if revision is None:
                 return
             self._pending_temporal_submission = PendingTemporalSubmission(
-                prepared.metadata, snapshot.description_event
+                prepared.metadata, snapshot.description_event, snapshot.intents
             )
             self.temporal_save_requested.emit(
                 {
@@ -1922,9 +1942,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             self.description_source_label.setText(
                 self._source_caption(self._temporal_state.get("description_source"))
             )
-            self.attribute_editor.set_source_labels(
-                self._temporal_state["attribute_sources"]
-            )
+            self.attribute_history.acknowledge(submitted.intents)
             sources = self._temporal_state["attribute_sources"]
             self.sheet_builder.set_source_labels(
                 {
@@ -1944,6 +1962,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
                 self._reset_pending_summary()
         self._pending_temporal_submission = None
         self.finish_save(revision, success)
+        self.attribute_history.panel.change.setEnabled(True)
         return success
 
     def _populate_inject_menu(self) -> None:

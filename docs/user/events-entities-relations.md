@@ -317,8 +317,20 @@ into a new historical change.
 
 1. Select the Entity and move to the time you want to inspect.
 2. Check **Source** for the description or attribute you want to edit.
-3. Correct an existing value to update its displayed source.
+3. In **Details → Fields** or **Sheet**, edit the value. If its Event is at a different time from the playhead, choose **Correct** to fix the original entry or **Change from** to preserve the earlier value. Both actions show the relevant date.
 4. When adding an attribute, choose **Entity baseline** or **At this time**. For a dated change, choose an event at the viewed time or create one.
+
+For **Change from**, select an Event at the viewed time or enter a new Event name.
+Choose **Apply**. Several fields can use the same draft Event. **Cancel** keeps your
+edited value. **Edit** lets you reconsider a choice before the draft saves.
+
+Autosave waits for all historical decisions. Select the decision count beside
+**Save Changes** to review them. Returning a value to its original state clears
+that decision. Discarding the draft also discards any new Event names.
+
+A baseline value or a value supplied by an Event at the viewed time normally saves
+directly. To preserve it, focus the field and choose **Change from** or **Record
+another change here** before typing.
 
 Use **Start a new description at this time** when a description should change from that
 point onward, rather than correcting the source currently shown.
@@ -904,7 +916,39 @@ distinguishes dated absence from removing a source override when saved.
 (help-inspect-src-gui-widgets-attribute-editor-attributeeditorwidget-init-self-table)=
 
 **Entry attributes** — Edit attribute keys, values and types. The Source column
-identifies where a historical value comes from.
+identifies where a historical value comes from. When the source Event and viewed time differ, choose whether to correct the source or record a change.
+
+(help-inspect-attribute-history-review)=
+
+**Review changes** — Review the next attribute that needs a decision. The whole draft waits until you have chosen how to save each one.
+
+(help-inspect-attribute-history-correct)=
+
+**Correct** — Update the Event that supplies this value. Earlier views that use the same Event will show your correction.
+
+(help-inspect-attribute-history-change)=
+
+**Change** — Keep earlier values and record a change at the viewed time. Choose an Event at that time or name a new one.
+
+(help-inspect-attribute-history-edit)=
+
+**Edit** — Reconsider where to save this value before the draft is saved. The text you entered stays in place.
+
+(help-inspect-attribute-history-events)=
+
+**Event at the viewed time** — Choose an Event at the exact time you are viewing. You can also reuse an Event named earlier in this draft.
+
+(help-inspect-attribute-history-name)=
+
+**New Event name** — Name the Event that will record this change. Kraken creates it when the draft saves.
+
+(help-inspect-attribute-history-apply)=
+
+**Apply** — Use the selected Event for this attribute. Autosave can resume once all decisions are complete.
+
+(help-inspect-attribute-history-cancel)=
+
+**Cancel** — Close the Event chooser without assigning an Event. Your edited value stays in the draft.
 
 (help-inspect-src-gui-widgets-attribute-editor-attributeeditorwidget-add-row-combo)=
 

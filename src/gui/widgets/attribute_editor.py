@@ -33,6 +33,7 @@ class AttributeEditorWidget(QWidget):
     """
 
     attributes_changed = Signal()
+    editing_value = Signal(str)
 
     def __init__(
         self,
@@ -241,14 +242,16 @@ class AttributeEditorWidget(QWidget):
 
         return attrs
 
-    def set_source_labels(self, sources: dict[str, dict[str, Any]]) -> None:
+    def set_source_labels(
+        self, sources: dict[str, dict[str, Any]], dates: dict[str, str] | None = None
+    ) -> None:
         """Show the effective owner of each visible attribute as a row tooltip."""
         with self._bulk_table_update():
             self.table.setColumnHidden(3, False)
             for row in range(self.table.rowCount()):
                 name_item = self.table.item(row, 0)
                 value_item = self.table.item(row, 1)
-                if name_item is None:
+                if name_item is None or value_item is None:
                     continue
                 source = sources.get(name_item.text().strip(), {})
                 label = (
@@ -262,6 +265,9 @@ class AttributeEditorWidget(QWidget):
                     if source.get("kind") == "relation"
                     else "Base"
                 )
+                if dates and (key_date := dates.get(name_item.text().strip())):
+                    label = f"{text} · {key_date}"
+                    text = key_date
                 current = self.table.item(row, 3)
                 if (
                     current is not None

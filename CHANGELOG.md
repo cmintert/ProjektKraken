@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-11
-**Commit:** 4212481b
+**Last Updated:** 2026-12-12
+**Commit:** 034c7d38
 ---
 
 # Changelog
@@ -10,6 +10,14 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Changed
+
+- *(2026-12-12)* **Historical attribute editing**. Fields and Sheet now ask
+  whether to correct a source Event or record a change when its date differs
+  from the viewed time. Autosave waits for outstanding decisions.
+  Updated contextual Help and the Northwatch tutorial. Added coverage for
+  keyboard navigation, narrow layouts, undo, redo and reopening the world.
 
 ### Maintenance
 

@@ -53,7 +53,9 @@ def test_unchanged_draft_ignores_hidden_values_and_displayed_layout(draft):
     assert isinstance(TemporalEntityDraftService.prepare(draft, {}), NoChanges)
 
 
-@pytest.mark.parametrize("source", [{"kind": "baseline"}, {"kind": "relation"}])
+@pytest.mark.parametrize(
+    "source", [{"kind": "baseline"}, {"kind": "relation", "event_date": -12.0}]
+)
 def test_source_corrections_do_not_choose_new_ownership(draft, source):
     draft.state["description_source"] = source
     draft.state["attribute_sources"]["owner"] = source
@@ -219,3 +221,33 @@ def test_choices_are_copied_and_no_partial_payload_escapes(draft):
     assert isinstance(result, PreparedSave)
     choices["owner"]["action"] = "remove_override"
     assert result.patches[-1]["action"] == "unset"
+
+
+def test_cross_date_requires_intent_even_with_other_changes(draft):
+    from src.services.temporal_entity_draft_service import AttributeIntent
+
+    draft.state["attribute_sources"]["owner"] = {
+        "kind": "relation",
+        "event_date": draft.lore_time - 0.00001,
+    }
+    edited = replace(draft, description="changed", attributes={"owner": "Navy"})
+    assert TemporalEntityDraftService.prepare(edited, {}) == ChoiceRequired(
+        "owner", "history"
+    )
+    for intent, expected in [
+        (AttributeIntent("source"), {}),
+        (
+            AttributeIntent("dated", event_id="fleet"),
+            {"scope": "dated", "event_id": "fleet"},
+        ),
+    ]:
+        result = TemporalEntityDraftService.prepare(
+            replace(edited, intents={"owner": intent}), {}
+        )
+        assert result.patches[-1] == {
+            "field": "attribute",
+            "key": "owner",
+            "action": "set",
+            "value": "Navy",
+            **expected,
+        }

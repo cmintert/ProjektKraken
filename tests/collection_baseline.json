@@ -4840,7 +4840,7 @@
     "tests/unit/test_entity_editor.py::test_temporal_save_emits_field_patch_instead_of_returning_to_current": [],
     "tests/unit/test_entity_editor.py::test_temporal_save_refresh_does_not_rebuild_acknowledged_document": [],
     "tests/unit/test_entity_editor.py::test_temporal_save_refresh_keeps_newer_prose_and_cursor": [],
-    "tests/unit/test_entity_editor.py::test_temporal_sheet_edit_autosaves_only_the_sourced_attribute": [],
+    "tests/unit/test_entity_editor.py::test_temporal_sheet_edit_waits_for_explicit_correction": [],
     "tests/unit/test_entity_editor.py::test_temporal_state_hides_internal_attributes": [],
     "tests/unit/test_entity_editor.py::test_temporal_state_is_editable_and_does_not_mark_dirty_on_load": [],
     "tests/unit/test_entity_editor.py::test_timeline_card_forwards_event_navigation": [],

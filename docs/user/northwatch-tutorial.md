@@ -48,6 +48,17 @@ later date. Read **Source** to see where the displayed value comes from.
 Keep the fields unchanged while comparing. These are two historical states
 of one kingdom, not duplicate kingdom entries.
 
+### Optional exercise in a copy of the demo
+
+Imagine Rowan succeeds Ilyra on 20 January, year 1. View that date, open
+**Details → Fields** or **Sheet** and change **Ruler** to Rowan. Choose
+**Change from** for 20 January, name the new Event *Rowan’s accession* and
+choose **Apply**. Save the draft if it has not already autosaved.
+
+Return to 1, 10 and 20 January. You should see Queen Mara, Captain Ilyra
+and Rowan respectively. **Correct** would have changed the 10 January
+entry itself. Continue the tutorial in the original demo.
+
 ## Inspect the uncertain report
 
 1. Select **03 - A disputed surrender report**.

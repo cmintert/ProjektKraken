@@ -10140,6 +10140,86 @@
       "binding": "self.unplaced_history_button",
       "label": "Open Unplaced History",
       "kind": "QPushButton"
+    },
+    {
+      "id": "attribute-history-review",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-review",
+      "source": "src/gui/widgets/attribute_history.py",
+      "symbol": "AttributeHistory.__init__",
+      "binding": "self.review",
+      "label": "Review changes",
+      "kind": "WrappingPushButton"
+    },
+    {
+      "id": "attribute-history-correct",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-correct",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "HistoryPanel.__init__",
+      "binding": "self.correct",
+      "label": "Correct",
+      "kind": "WrappingPushButton"
+    },
+    {
+      "id": "attribute-history-change",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-change",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "HistoryPanel.__init__",
+      "binding": "self.change",
+      "label": "Change",
+      "kind": "WrappingPushButton"
+    },
+    {
+      "id": "attribute-history-edit",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-edit",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "HistoryPanel.__init__",
+      "binding": "self.edit",
+      "label": "Edit",
+      "kind": "WrappingPushButton"
+    },
+    {
+      "id": "attribute-history-events",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-events",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "EventChoice.__init__",
+      "binding": "self.events",
+      "label": "Event at the viewed time",
+      "kind": "ScrollSafeComboBox"
+    },
+    {
+      "id": "attribute-history-name",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-name",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "EventChoice.__init__",
+      "binding": "self.name",
+      "label": "New Event name",
+      "kind": "QLineEdit"
+    },
+    {
+      "id": "attribute-history-apply",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-apply",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "EventChoice.__init__",
+      "binding": "self.apply",
+      "label": "Apply",
+      "kind": "WrappingPushButton"
+    },
+    {
+      "id": "attribute-history-cancel",
+      "topic_id": "authoring.details",
+      "target": "help-inspect-attribute-history-cancel",
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "EventChoice.__init__",
+      "binding": "cancel",
+      "label": "Cancel",
+      "kind": "WrappingPushButton"
     }
   ],
   "factory_exemptions": [
@@ -11078,8 +11158,8 @@
     {
       "source": "src/gui/delegates/attribute_delegate.py",
       "symbol": "AttributeDelegate.createEditor",
-      "sha256": "676d63f9066e6e191f40d90818059e69062925e2848718d58d15d7ce789dd14e",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "374331f394c8cfb817a584290feea9745f6b3bcd848dee649f0759fc8ff06037",
+      "review_note": "Type-specific inputs retain their editing rules. The first edit now exposes the historical choice without committing a value."
     },
     {
       "source": "src/gui/dialogs/about_dialog.py",
@@ -13081,8 +13161,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._build_action_buttons",
-      "sha256": "ab1bd478372d8cf140244e4bc0550568c6e06e1eb760880bca8d0121b8242ea6",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "bf5b744030519c2b7ff45c9a0581ec7d6980f1a50a6408c92ab152854e1ab8ad",
+      "review_note": "Review changes sits beside Save and Discard. Its explanation covers pending historical decisions."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -13159,8 +13239,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._on_discard",
-      "sha256": "78bc6f1117322e699eccc5ff4e3a1c13d4bb3f89f0d6397cb98db4625e45702e",
-      "review_note": "KRT-40: Discard still invalidates the draft generation and requests deliberate reload. The copied pending submission replaces scattered pending fields; existing Discard explanation remains accurate."
+      "sha256": "744fbe44a04097bfb79b272d98be2997c52d71fc1274cfe1075bc861e405f562",
+      "review_note": "Discard clears local Event selections with the draft and still reloads saved data."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -13249,8 +13329,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._save_temporal",
-      "sha256": "0298db7afa540f22b20f7db244a3118cbb596a4a235a96ce182f56802ea4e3e6",
-      "review_note": "KRT-40: Save Changes and autosave retain source-aware corrections, explicit ownership choices and acknowledgement-based dirty tracking. Preparation now delegates to a pure service; cancelled or stale choices submit nothing. Existing save and historical-editing explanations remain accurate."
+      "sha256": "df45d5849218367409a56430cb30b1cb4e1a660c7b7bf43a1aad983b353fdb75",
+      "review_note": "The historical editing guide describes the whole-draft hold for unresolved attributes and the manual review route."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -17467,14 +17547,14 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._capture_temporal_draft",
-      "sha256": "f4b1e9387390477054aaefae2468da5a67f6da81a6c2cd4a5448c049913ec2ff",
-      "review_note": "KRT-40: Reviewed extracted preparation/acknowledgement dependency. Existing historical editing, Save Changes and Discard explanations remain accurate: corrections retain source ownership, explicit dated intent remains distinct, and acknowledgements preserve newer drafts. No new UI or Help destination."
+      "sha256": "76707ee6415e2ad73d51917407af13549682637e1dc0cadabb5facdc9b2a5d92",
+      "review_note": "Only selected destinations for changed attributes enter a save. Preparing a future change alone does not write an Event."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._prepare_temporal_choices",
-      "sha256": "6463d430c0cef1ab281cbb384a613b810e4fd017755353300690eed9c389ac94",
-      "review_note": "KRT-40: Reviewed extracted preparation/acknowledgement dependency. Existing historical editing, Save Changes and Discard explanations remain accurate: corrections retain source ownership, explicit dated intent remains distinct, and acknowledgements preserve newer drafts. No new UI or Help destination."
+      "sha256": "d0afe38e7b65d0a12273ed1b90fd5a673a9d6685ad4609f1b8670603ece3a4e1",
+      "review_note": "New and removed fields retain their existing dialogs. Corrections across dates now require the inline decision."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -17491,14 +17571,14 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget.finish_temporal_save",
-      "sha256": "40e84a1720c2186a37af80f953c59d1ec492eaa2d0f62720249ffd76f057bfcd",
-      "review_note": "KRT-187: Acknowledgement refreshes provenance in both attribute views without changing newer drafts or focus."
+      "sha256": "7ff34d91bce2c1420159f26f50533abd36f24d5c64f159896fa74c0b18dbef73",
+      "review_note": "Refresh updates displayed sources after acknowledgement while keeping newer draft values. The Save and Discard descriptions remain valid."
     },
     {
       "source": "src/services/temporal_entity_draft_service.py",
       "symbol": "TemporalEntityDraftService.prepare",
-      "sha256": "26ef0cdc327944209c1e24d689d213480910d4d5d268c10288478086d714aceb",
-      "review_note": "KRT-40: Reviewed extracted preparation/acknowledgement dependency. Existing historical editing, Save Changes and Discard explanations remain accurate: corrections retain source ownership, explicit dated intent remains distinct, and acknowledgements preserve newer drafts. No new UI or Help destination."
+      "sha256": "6a294c156937b56e745f02d123c31102f82f4aa7521858bda8f7478db3da6669",
+      "review_note": "The historical editing task covers explicit source and dated patches, implicit baseline and same-time corrections and unresolved drafts."
     },
     {
       "source": "src/services/temporal_entity_draft_service.py",
@@ -18286,6 +18366,42 @@
       "symbol": "GraphFeedback.__init__",
       "sha256": "d70d7466d52dacc6cc7df1af1fb3b984620da005101a60848e1df2ab98b0a1f8",
       "review_note": "KRT-184. Add to Tag Scope previews a separate tag edit for an outside-scope endpoint."
+    },
+    {
+      "source": "src/gui/widgets/attribute_history.py",
+      "symbol": "AttributeHistory.__init__",
+      "sha256": "884b0052a295112c0c76aacc4314f0ec29fef030e8680ba59eff26ad2416e4d4",
+      "review_note": "Review advances to pending fields in Details."
+    },
+    {
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "HistoryPanel.__init__",
+      "sha256": "85b48481961d22d6f76dbde641306e90e6d9af9f48d8dbe831e1de12a3b1c37c",
+      "review_note": "The two historical destinations and Edit share one draft across Fields and Sheet."
+    },
+    {
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "EventChoice.__init__",
+      "sha256": "ba117d5ca1b111ac1fb95a1e652450c1f30eed19187946e85eb28cd8e066b33e",
+      "review_note": "Event selection and naming remain provisional until save."
+    },
+    {
+      "source": "src/gui/widgets/attribute_history.py",
+      "symbol": "AttributeHistory._date_change",
+      "sha256": "f3bb37072310f33c48cad3be39736a1a512e4872a554e4597adf74e127df9336",
+      "review_note": "Event candidates match the pinned time or a draft Event. Cancel keeps the field value."
+    },
+    {
+      "source": "src/gui/widgets/attribute_history.py",
+      "symbol": "AttributeHistory.changed",
+      "sha256": "94b68644db53a69041e8c2f5ba2d186a507272baf756d8d7ecfd9df3c9440b7c",
+      "review_note": "Reverting a value removes the associated decision and both views share pending choices."
+    },
+    {
+      "source": "src/gui/widgets/attribute_history_panel.py",
+      "symbol": "HistoryPanel.present",
+      "sha256": "945cbbbe636d9780aeae5145c225d1a67483fd8766081a4d9aca29554fcc8951",
+      "review_note": "Same-time wording follows the exact instant even if calendar captions round to the same minute. Both actions still target the destinations described in Help."
     }
   ],
   "review_status": {

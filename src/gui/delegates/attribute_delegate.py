@@ -101,6 +101,10 @@ class AttributeDelegate(QStyledItemDelegate):
             return super().createEditor(parent, option, index)
 
         value_type = type_widget.currentText()
+        key = table.item(row, 0).text().strip()
+
+        def started() -> None:
+            self._attribute_widget.editing_value.emit(key)
 
         # Create appropriate editor based on type
         if value_type == "Boolean":
@@ -109,6 +113,7 @@ class AttributeDelegate(QStyledItemDelegate):
                 QCheckBox(parent),
                 "src-gui-delegates-attribute-delegate-attributedelegate-createeditor-checkbox|authoring.details|help-inspect-src-gui-delegates-attribute-delegate-attributedelegate-createeditor-checkbox",
             )
+            checkbox.clicked.connect(started)
             return checkbox
 
         elif value_type == "Number":
@@ -119,10 +124,13 @@ class AttributeDelegate(QStyledItemDelegate):
             )
             spinbox.setRange(-999999999.0, 999999999.0)
             spinbox.setDecimals(6)
+            spinbox.lineEdit().textEdited.connect(started)
             return spinbox
 
-        # Default to line edit for strings
-        return super().createEditor(parent, option, index)
+        editor = super().createEditor(parent, option, index)
+        if hasattr(editor, "textEdited"):
+            editor.textEdited.connect(started)
+        return editor
 
     def setEditorData(self, editor: QWidget, index: Any) -> None:
         """Set the editor's initial value from the model.

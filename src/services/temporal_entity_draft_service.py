@@ -5,8 +5,35 @@ dialogs, submission and acknowledgement; preparation never changes its inputs.
 """
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
+
+
+@dataclass(frozen=True)
+class AttributeIntent:
+    """An explicit correction or an Event selected for this draft only."""
+
+    scope: Literal["source", "dated"]
+    event_id: str = ""
+    event_name: str = ""
+
+    def destination(self) -> dict[str, str]:
+        """Translate the selection into the existing edit command format."""
+        if self.scope == "source":
+            return {}
+        if self.event_id:
+            return {"scope": "dated", "event_id": self.event_id}
+        return {"scope": "dated", "event_name": self.event_name}
+
+
+def needs_decision(source: dict[str, Any], lore_time: float) -> bool:
+    """Only direct corrections at the same instant or on the baseline are implicit."""
+    return source.get("kind") == "relation" and source.get("event_date") != lore_time
+
+
+def same_value(left: Any, right: Any) -> bool:
+    """Boolean and numeric fields are distinct even when True == 1."""
+    return left == right and isinstance(left, bool) == isinstance(right, bool)
 
 
 @dataclass(frozen=True)
@@ -29,6 +56,7 @@ class TemporalEntityDraftSnapshot:
     description_event: dict[str, Any] | None
     summary_changed: bool
     summary_data: dict[str, Any] | None
+    intents: dict[str, AttributeIntent] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -38,10 +66,10 @@ class NoChanges:
 
 @dataclass(frozen=True)
 class ChoiceRequired:
-    """An added or removed visible attribute needs an explicit author decision."""
+    """A visible attribute needs an explicit author decision."""
 
     key: str
-    kind: Literal["addition", "removal"]
+    kind: Literal["addition", "removal", "history"]
 
 
 @dataclass(frozen=True)
@@ -59,8 +87,11 @@ class PendingTemporalSubmission:
     metadata: dict[str, Any]
     description_event: dict[str, Any] | None
 
+    intents: dict[str, AttributeIntent] = field(default_factory=dict)
+
     def __post_init__(self) -> None:
         """Keep transport payloads and live edits independent of pending intent."""
+        object.__setattr__(self, "intents", deepcopy(self.intents))
         object.__setattr__(self, "metadata", deepcopy(self.metadata))
         object.__setattr__(self, "description_event", deepcopy(self.description_event))
 
@@ -84,13 +115,19 @@ class TemporalEntityDraftService:
         current = _visible(draft.attributes)
         patches = _description_patches(draft)
         for key, value in current.items():
-            if key in original and original[key] == value:
+            if key in original and same_value(original[key], value):
                 continue
             patch = {"field": "attribute", "key": key, "action": "set", "value": value}
             if key not in original:
                 if key not in decisions:
                     return ChoiceRequired(key, "addition")
                 patch.update(decisions[key])
+            elif key in draft.intents:
+                patch.update(draft.intents[key].destination())
+            elif needs_decision(
+                draft.state.get("attribute_sources", {}).get(key, {}), draft.lore_time
+            ):
+                return ChoiceRequired(key, "history")
             patches.append(patch)
         for key in original.keys() - current.keys():
             if key not in decisions:
