@@ -154,7 +154,9 @@ def _inline(revision: Revision, token: Token, style: Run) -> list[Run]:
                 else replace(style, italic=opening)
             )
         elif child.type == "softbreak":
-            local += 1
+            # The parser drops one pending word space from the text token.
+            # Skip it here and let _trailing_spaces restore its caret position.
+            local += 2 if token.content.startswith(" \n", local) else 1
             style = replace(style, visual=style.visual + 1)
         elif child.content:
             run, local = _literal(revision, token, child, local, style)
@@ -226,12 +228,20 @@ def _table_edges(runs: list[Run], source: str) -> list[Run]:
 
 def _empty_paragraphs(runs: list[Run], source: str) -> list[Run]:
     """Keep the extra empty paragraph produced by each repeated Rich Enter."""
-    if "\n\n\n\n" not in source and "\r\n\r\n\r\n\r\n" not in source:
-        return runs
+    # Map paragraph gaps before adding Qt's virtual table boundary blocks.
+    # A real empty paragraph directly before a table must own its own caret.
+    if source.endswith(("\n\n", "\r\n\r\n")) and not (runs and runs[-1].cell):
+        visual = runs[-1].stop + 1 if runs else 0
+        runs.append(Run(len(source), len(source), visual))
     result: list[Run] = []
     shift = 0
+    if source.startswith(("\n\n", "\r\n\r\n")):
+        result.append(Run(0, 0, 0))
+        shift = 1
+    if not shift and "\n\n\n\n" not in source and "\r\n\r\n\r\n\r\n" not in source:
+        return runs
     for run in runs:
-        if result and not (run.cell or result[-1].cell):
+        if result and not result[-1].cell:
             previous = result[-1]
             gap = source[previous.end : run.start]
             for match in re.finditer(r"(?:\r?\n){2}(?=(?:\r?\n){2})", gap):
@@ -239,6 +249,31 @@ def _empty_paragraphs(runs: list[Run], source: str) -> list[Run]:
                 result.append(Run(point, point, result[-1].stop + 1))
                 shift += 1
         result.append(replace(run, visual=run.visual + shift) if shift else run)
+    return result
+
+
+def _trailing_spaces(runs: list[Run], source: str) -> list[Run]:
+    """Keep a caret after spaces trimmed by Markdown on any prose line."""
+    if " \n" not in source and " \r" not in source and not source.endswith(" "):
+        return runs
+    result: list[Run] = []
+    shift = 0
+    for index, run in enumerate(runs):
+        current = replace(run, visual=run.visual + shift) if shift else run
+        result.append(current)
+        if run.cell or run.table_edge:
+            continue
+        limit = runs[index + 1].start if index + 1 < len(runs) else len(source)
+        gap = re.split(r"[\r\n]", source[run.end : limit], maxsplit=1)[0]
+        end = run.end + len(gap)
+        if not gap.endswith(" ") or (end == limit < len(source)):
+            continue
+        start = run.end + len(gap.rstrip(" "))
+        if start == run.end and not (run.link or run.wrapper or run.bold or run.italic):
+            result[-1] = replace(current, end=end)
+        else:
+            result.append(Run(start, end, current.stop, run.level, block=run.block))
+        shift += end - start
     return result
 
 
@@ -275,21 +310,12 @@ def _rich_runs(revision: Revision) -> list[Run]:
             "heading_close",
         }:
             raise ValueError("Unsupported block")
-    runs = _containers(revision, runs)
+    runs = _empty_paragraphs(_containers(revision, runs), revision.source)
     if not runs:
         raise ValueError("No visible prose")
     if cells:
         runs = _table_edges(runs, revision.source)
-        if runs[-1].table_edge:
-            return runs
-    if revision.source.endswith(("\n\n", "\r\n\r\n")):
-        runs.append(Run(len(revision.source), len(revision.source), runs[-1].stop + 1))
-    end = len(revision.source.rstrip(" "))
-    if runs[-1].end <= end < len(revision.source):
-        runs.append(
-            Run(end, len(revision.source), runs[-1].stop, level, block=runs[-1].block)
-        )
-    return _empty_paragraphs(runs, revision.source)
+    return _trailing_spaces(runs, revision.source)
 
 
 def _source_runs(source: str) -> list[Run]:

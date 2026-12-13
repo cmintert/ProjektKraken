@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** db204284
+**Commit:** c22a98bb
 ---
 
 # Changelog
@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-13)* **Keyboard editing in descriptions (KRT-205)**. Enter on
+  an empty quotation or list item now leaves room to type before a table.
+  Backspace at the start of a quoted line removes one level. Typing spaces
+  before another block keeps the caret in Rich view. Updated Writing Help
+  and added keyboard regression tests.
 - *(2026-12-13)* **Description layout (KRT-204)**. Removed overlapping
   table grids, centered cell content vertically, tightened list spacing and
   added a theme-aware rule beside quotations. Added light and dark rendering

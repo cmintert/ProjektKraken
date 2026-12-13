@@ -11,7 +11,13 @@ from src.core.markdown_document import (
 )
 from src.core.markdown_prose import ProseProjection, Run
 from src.core.prose_inline import Wrapper
-from src.core.prose_structure import StructureEdit, change_block, nest_item, split_block
+from src.core.prose_structure import (
+    StructureEdit,
+    change_block,
+    leave_block,
+    nest_item,
+    split_block,
+)
 from src.core.prose_table_commands import TableCommands
 from src.core.prose_tables import escape_cell
 
@@ -490,6 +496,10 @@ class ProseSession:
         if self.view.run_at(self.selection.position).cell:
             raise ValueError("Table cells cannot contain blocks")
         self._commit(plan.edit, plan.after, plan.validate)
+
+    def leave_block(self) -> None:
+        """Backspace at the start of a quote or empty item leaves one level."""
+        self._structure(leave_block(self.view, self.selection))
 
     def set_block(self, marker: str) -> None:
         """Set a list or quote marker, or use an empty marker for body text."""

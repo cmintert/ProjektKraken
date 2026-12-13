@@ -8,6 +8,8 @@ from src.gui.widgets.wiki_text_edit import WikiTextEdit
 
 pytestmark = pytest.mark.ci_fast
 
+CITY_TABLE = "| City | Population |\n| :--- | ---: |\n| Highcastle | 12000 |"
+
 
 @pytest.fixture
 def writing(qtbot, init_theme_manager):
@@ -37,6 +39,118 @@ def test_source_fallback_and_readonly(writing, qtbot):
     qtbot.keyClicks(view, "x")
     assert writing.get_wiki_text() == "- First\n- Second"
     assert not view._history.can_undo()
+
+
+@pytest.mark.parametrize("exit_key", [Qt.Key.Key_Return, Qt.Key.Key_Backspace])
+def test_leave_quote_before_table_with_keyboard(writing, qtbot, exit_key):
+    quote = "- Northwatch\n\n> The crown remembers every oath.\n> dfsf\n> fdf"
+    source = quote + "\n\n" + CITY_TABLE
+    writing.load_description("one", source)
+    view = writing.editor
+    view.setFocus()
+    cursor = view.document().find("fdf")
+    cursor.clearSelection()
+    view.setTextCursor(cursor)
+    qtbot.keyClick(view, Qt.Key.Key_Return)
+    assert view.textCursor().blockFormat().indent() == 1
+    qtbot.keyClick(view, exit_key)
+    assert writing.link_notice.isHidden(), writing.link_notice.text()
+    assert view.textCursor().blockFormat().indent() == 0
+    assert not view.textCursor().currentTable()
+    assert view.textCursor().block().text() == ""
+    view.undo()
+    assert view.textCursor().blockFormat().indent() == 1
+    view.redo()
+    qtbot.keyClicks(view, "Outside the quote.")
+    assert writing.get_wiki_text() == quote + "\n\nOutside the quote.\n\n" + CITY_TABLE
+    assert view._view_mode == "rich"
+    qtbot.keyClick(view, Qt.Key.Key_Home)
+    qtbot.keyClick(view, Qt.Key.Key_Down)
+    assert view.textCursor().currentTable()
+    qtbot.keyClick(view, Qt.Key.Key_Up)
+    assert view.textCursor().block().text() == "Outside the quote."
+    assert view.textCursor().blockFormat().indent() == 0
+
+
+@pytest.mark.parametrize("marker", ["> ", "- ", "3. "])
+@pytest.mark.parametrize(
+    "tail", ["\n\n" + CITY_TABLE, "\n\nAfter", "\n\n# Title", "\n> More", "\n", ""]
+)
+def test_exit_one_level_and_type_before_neighbor(writing, qtbot, marker, tail):
+    source = (marker + "First" + tail).replace("\n", "\r\n")
+    writing.load_description("one", source)
+    view = writing.editor
+    view.setFocus()
+    cursor = view.document().find("First")
+    cursor.clearSelection()
+    view.setTextCursor(cursor)
+    for _ in range(2):
+        qtbot.keyClick(view, Qt.Key.Key_Return)
+    assert writing.link_notice.isHidden(), writing.link_notice.text()
+    assert not view.textCursor().currentList()
+    assert view.textCursor().blockFormat().indent() == 0
+    writing.toggle_view_mode()
+    writing.toggle_view_mode()
+    qtbot.keyClicks(view, "Body")
+    assert view._view_mode == "rich"
+    assert view.textCursor().block().text() == "Body"
+    newline = "\r\n" if tail else "\n"
+    assert writing.get_wiki_text().startswith(marker + "First" + newline * 2 + "Body")
+    assert writing.get_wiki_text().endswith(tail.replace("\n", "\r\n"))
+    for _ in range(3):
+        view.undo()
+    assert writing.get_wiki_text() == source
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("> > First", "> First"),
+        ("> Earlier\n> **First**", "> Earlier\n\n**First**"),
+        ("> First\n\n" + CITY_TABLE, "First\n\n" + CITY_TABLE),
+    ],
+)
+def test_backspace_at_quote_start_keeps_words(writing, qtbot, source, expected):
+    writing.load_description("one", source)
+    view = writing.editor
+    cursor = view.document().find("First")
+    cursor.setPosition(cursor.selectionStart())
+    view.setTextCursor(cursor)
+    qtbot.keyClick(view, Qt.Key.Key_Backspace)
+    assert writing.get_wiki_text() == expected
+    assert view.textCursor().atBlockStart()
+    view.undo()
+    assert writing.get_wiki_text() == source
+
+
+@pytest.mark.parametrize("tail", ["\n> Next", "\n\nAfter", "\n\n" + CITY_TABLE])
+def test_continue_quote_with_spaces_and_leave_it(writing, qtbot, tail):
+    writing.load_description("one", "> **First**" + tail)
+    view = writing.editor
+    cursor = view.document().find("First")
+    cursor.clearSelection()
+    view.setTextCursor(cursor)
+    qtbot.keyClick(view, Qt.Key.Key_Return)
+    qtbot.keyClicks(view, "Another quoted line.")
+    assert view._view_mode == "rich"
+    assert view.textCursor().blockFormat().indent() == 1
+    qtbot.keyClick(view, Qt.Key.Key_Return)
+    qtbot.keyClick(view, Qt.Key.Key_Return)
+    qtbot.keyClicks(view, "Normal text.")
+    assert view._view_mode == "rich"
+    assert view.textCursor().blockFormat().indent() == 0
+    assert writing.get_wiki_text() == (
+        "> **First**\n> Another quoted line.\n\nNormal text.\n\n" + tail.lstrip("\n")
+    )
+
+
+def test_empty_first_quote_before_table(writing, qtbot):
+    writing.load_description("one", "> \n\n" + CITY_TABLE)
+    view = writing.editor
+    qtbot.keyClick(view, Qt.Key.Key_Return)
+    qtbot.keyClicks(view, "Plain text")
+    assert view._view_mode == "rich"
+    assert writing.get_wiki_text() == "Plain text\n\n" + CITY_TABLE
 
 
 def test_toolbar_and_reverse_history(writing, qtbot):

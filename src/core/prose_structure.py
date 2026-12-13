@@ -85,25 +85,47 @@ def _new_line(source: str, point: int) -> str:
     return match[0] if match else "\n"
 
 
+def leave_block(view: ProseProjection, span: Selection) -> StructureEdit:
+    """Remove one marker and keep body text separate from adjacent containers."""
+    run, start, raw, prefix = _row(view, span)
+    block = run.block
+    if block.depth > 1:
+        return nest_item(view, span, outdent=True)
+    if block.quote > 1:
+        shorter = prefix[: prefix.rfind(">")]
+        return StructureEdit(
+            Replacement(start, start + len(prefix), shorter),
+            _shift(view.to_source(span), len(shorter) - len(prefix)),
+            0,
+            block.quote - 1,
+        )
+    source = view.revision.source
+    newline = _new_line(source, start)
+    before = source[:start]
+    after = source[start + len(raw) :]
+    # A single break makes the following line a lazy continuation. A blank
+    # body paragraph needs a paragraph separator on both sides.
+    left = newline if before and not before.endswith(newline * 2) else ""
+    empty = not raw[len(prefix) :].strip()
+    right = newline if empty and after and not after.startswith(newline * 2) else ""
+    stop = start + (len(raw) if empty else len(prefix))
+    point = start + len(left)
+    caret = (
+        Selection(point, point)
+        if empty
+        else _shift(view.to_source(span), len(left) - len(prefix))
+    )
+    return StructureEdit(Replacement(start, stop, left + right), caret, 0, 0)
+
+
 def split_block(view: ProseProjection, span: Selection) -> StructureEdit:
     """Continue an item or quote. Enter on an empty row exits one level."""
     run, start, raw, prefix = _row(view, span)
     block = run.block
     source = view.revision.source
     newline = _new_line(source, start)
-    if not raw[len(prefix) :]:
-        if block.depth > 1:
-            return nest_item(view, span, outdent=True)
-        remaining = "> " * (block.quote - 1) if block.quote else ""
-        if not remaining and start:
-            remaining = newline
-        point = start + len(remaining)
-        return StructureEdit(
-            Replacement(start, start + len(raw), remaining),
-            Selection(point, point),
-            0,
-            max(0, block.quote - 1),
-        )
+    if not raw[len(prefix) :].strip():
+        return leave_block(view, span)
     point = view.to_source(span).position
     if view.text[span.position : span.position + 1] in ("", "\n"):
         point = start + len(raw)

@@ -195,6 +195,12 @@ class ProseAdapter(QObject):
     def _delete(self, backward: bool) -> None:
         cursor = self.view.textCursor()
         if not cursor.hasSelection():
+            if backward and cursor.atBlockStart() and self.session.view.rich:
+                self._capture()
+                block = self.session.view.run_at(self.session.selection.position).block
+                if block.quote or (block.depth and not cursor.block().text()):
+                    self.command(self.session.leave_block)
+                    return
             if cursor.currentTable() and (
                 cursor.atBlockStart() if backward else cursor.atBlockEnd()
             ):

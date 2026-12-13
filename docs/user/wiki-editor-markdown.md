@@ -21,8 +21,15 @@ prose and supported formatting, or **Markdown source** to edit the exact stored 
 
 Rich view supports paragraphs, headings from `#` through `###`, bold, italic,
 wiki links, ordinary links, inline code, lists, quotations and GFM tables.
-Press **Enter** to continue a list or quotation. Press **Enter** on an empty
-item to leave that level.
+
+To leave a quotation or list, press **Enter** at the end of the last line,
+then **Enter** again on the empty line. Start typing in the new paragraph.
+If a table follows, the paragraph appears above it. For nested quotations,
+each **Enter** on an empty line removes one level.
+
+If you already typed a line inside a quotation, press **Home** to move to
+the start of the line, then **Backspace** to remove one quotation level
+and keep the words. Use **Undo** to restore it.
 
 Choose **Format → Clear Formatting** to remove headings, bold and italic.
 Select the complete formatted text or leave the selection empty to clean the
