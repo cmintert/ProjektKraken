@@ -517,6 +517,124 @@ def test_ime_selection_and_adjacent_replacement(writing, qapp):
     assert view._history.can_redo()
 
 
+@pytest.mark.parametrize("source_mode", [False, True])
+def test_typing_preserves_unaffected_blocks(writing, qtbot, monkeypatch, source_mode):
+    from src.core.markdown_prose import ProseProjection
+
+    original = "Intro.\r\n\r\n# Moon 🌒\r\n\r\n[[id:123|Port]]\r\n\r\n" + CITY_TABLE
+    writing.load_description("one", original)
+    view = writing.editor
+    if source_mode:
+        writing.toggle_view_mode()
+    view.moveCursor(QTextCursor.MoveOperation.Start)
+    view.moveCursor(QTextCursor.MoveOperation.EndOfBlock)
+    session = view.prose.session
+    renders = []
+    render = view.prose._render
+
+    def track_render():
+        renders.append(True)
+        render()
+
+    monkeypatch.setattr(view.prose, "_render", track_render)
+    changes = []
+    view.textChanged.connect(lambda: changes.append(writing.get_wiki_text()))
+    keys = " A new line, here."
+    for key in keys:
+        qtbot.keyClicks(view, key)
+        assert not renders
+        assert "parsed" not in vars(session.document.current)
+        assert session.view == ProseProjection.build(
+            session.document.current, rich=not source_mode
+        )
+        assert view.toPlainText() == session.view.text
+    assert len(changes) == len(keys)
+    assert changes[-1] == original.replace("Intro.", "Intro." + keys)
+    qtbot.keyClick(view, Qt.Key.Key_Backspace)
+    assert not renders
+    assert writing.get_wiki_text() == original.replace("Intro.", "Intro." + keys[:-1])
+    assert session.view == ProseProjection.build(
+        session.document.current, rich=not source_mode
+    )
+    view.undo()
+    view.undo()
+    assert writing.get_wiki_text() == original
+    view.redo()
+    assert writing.get_wiki_text() == original.replace("Intro.", "Intro." + keys)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["# North", "- North", "> North", "**Port** in North", "[[id:1|Port]] in North"],
+)
+def test_local_typing_retains_block_format_and_link_targets(writing, qtbot, line):
+    from src.core.markdown_prose import ProseProjection
+
+    writing.load_description("one", line + "\r\n\r\n[[id:2|South]]")
+    view = writing.editor
+    view.moveCursor(QTextCursor.MoveOperation.EndOfBlock)
+    session = view.prose.session
+    for key in " east.":
+        qtbot.keyClicks(view, key)
+        assert "parsed" not in vars(session.document.current)
+        assert session.view == ProseProjection.build(session.document.current)
+    html = view.toHtml()
+    position = view.textCursor().position()
+    writing.toggle_view_mode()
+    writing.toggle_view_mode()
+    assert view.toHtml() == html
+    assert view.textCursor().position() == position
+    assert view.document().find("South").charFormat().anchorHref() == "id:2"
+
+
+def test_source_link_lookup_is_lazy_and_revision_scoped(writing, monkeypatch):
+    from src.core import markdown_document
+
+    source = "Notes\r\n\r\n🌒 [[id:123|Moon]]\r\n\r\n`[[Literal]]`"
+    writing.load_description("one", source)
+    view = writing.editor
+    writing.toggle_view_mode()
+    parses = []
+    parse = markdown_document.parse_content
+
+    def tracked(*args, **kwargs):
+        parses.append(args[0])
+        return parse(*args, **kwargs)
+
+    monkeypatch.setattr(markdown_document, "parse_content", tracked)
+    view.insertPlainText("New ")
+    assert not parses
+    view.setTextCursor(view.document().find("Moon"))
+    assert view.link_target_at_cursor() == "id:123"
+    assert writing.action_open_link.isEnabled()
+    view.setTextCursor(view.document().find("Literal"))
+    assert not view.link_target_at_cursor()
+    assert not writing.action_open_link.isEnabled()
+    assert parses == ["New " + source]
+    view.setTextCursor(view.document().find("123"))
+    view.prose.insert("456")
+    assert view.link_target_at_cursor() == "id:456"
+    assert len(parses) == 2
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    view.insertPlainText(" appended")
+    assert not writing.action_open_link.isEnabled()
+    assert len(parses) == 2
+
+
+def test_local_source_typing_ignores_fenced_links(writing, qtbot):
+    source = "~~~\r\n[[Hidden]]\r\n~~~\r\n\r\n[[Visible]]"
+    writing.load_description("one", source)
+    view = writing.editor
+    assert view._view_mode == "source"
+    view.setTextCursor(view.document().find("Hidden"))
+    assert not view.link_target_at_cursor()
+    qtbot.keyClicks(view, "Another")
+    assert not view.link_target_at_cursor()
+    view.setTextCursor(view.document().find("Visible"))
+    assert view.link_target_at_cursor() == "Visible"
+    assert writing.get_wiki_text() == source.replace("Hidden", "Another")
+
+
 def test_list_and_cell_metrics_keep_native_structure(writing):
     source = "Body\n\n- One\n- Two\n\n| Key | Value |\n| --- | ---: |\n| A | 123 |"
     writing.load_description("one", source)

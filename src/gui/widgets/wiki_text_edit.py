@@ -1299,6 +1299,10 @@ class WikiTextEditView(QTextEdit):
         if self._view_mode == "source":
             from src.services.text_parser import WikiLinkParser
 
+            if self.prose:
+                target = self.prose.source_target(start, end)
+                match = WikiLinkParser.ID_PREFIX_RE.fullmatch(target)
+                return f"id:{match[1]}" if match else target
             source = self.toPlainText()
             for link in WikiLinkParser.extract_semantic_links(source):
                 left = len(source[: link.span[0]].encode("utf-16-le")) // 2

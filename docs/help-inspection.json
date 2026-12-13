@@ -17481,8 +17481,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView.link_target_at_cursor",
-      "sha256": "6a66cb576321ca72bc59399687a5b3baa0b3bd12d6ce0f04cc9ce8d11682150a",
-      "review_note": "KRT-195: Source-mode Open link and Peek link use rendered WikiLink spans and retain UTF-16 caret conversion. The existing caret and navigation explanations still apply to semantic links."
+      "sha256": "e6ab1f5476b5a0f59f6e28a1e1a7c48040d24c8a3221de19efd955b1e690bb8b",
+      "review_note": "KRT-208 reuses semantic WikiLink spans within a revision. Open link and Peek link retain the documented caret and selection behavior, including literal code exclusions."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",

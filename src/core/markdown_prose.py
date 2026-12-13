@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, replace
 from functools import cached_property
 
@@ -365,7 +365,12 @@ class ProseProjection:
 
     def run_at(self, pos: int, *, left: bool = False) -> Run:
         """Prefer the selected side. At shared boundaries prefer following text."""
-        for run in self.runs if left else reversed(self.runs):
+        if left:
+            index = bisect_left(self.runs, pos, key=lambda run: run.stop)
+        else:
+            index = bisect_right(self.runs, pos, key=lambda run: run.visual) - 1
+        if 0 <= index < len(self.runs):
+            run = self.runs[index]
             if run.visual <= pos <= run.stop:
                 return run
         raise ValueError("Unmapped visual boundary")
@@ -394,38 +399,87 @@ class ProseProjection:
 
         return Selection(locate(span.anchor), locate(span.position))
 
-    def local_insertion(self, pos: int, text: str) -> bool:
-        """Only letters inside a plain alphabetic line can skip reparsing."""
-        if not self.rich or not re.fullmatch("[a-zA-Z]+", text):
+    @cached_property
+    def _links(self) -> tuple[WikiLinkOccurrence, ...]:
+        return self.revision.parsed.occurrences
+
+    def source_target(self, start: int, end: int) -> str:
+        """Parse at most once per revision, only near possible Source links."""
+        a = self.offsets.from_utf16(start)
+        line = self.text.rfind("\n", 0, a) + 1
+        stop = self.text.find("\n", a)
+        stop = len(self.text) if stop == -1 else stop
+        if (
+            self.text.rfind("[[", line, a + 2) < 0
+            or self.text.find("]]", max(line, a - 1), stop) < 0
+        ):
+            return ""
+        span = self.to_source(Selection(a, self.offsets.from_utf16(end)))
+        for link in self._links:
+            left, right = link.span
+            if left <= span.anchor < right and span.position <= right:
+                return link.target
+        return ""
+
+    def local_edit(self, run: Run, start: int, end: int, text: str) -> bool:
+        """Allow one-line Source edits and unambiguous plain prose changes."""
+        if not self.rich:
+            # A closing parenthesis can complete a link and restore Rich.
+            return (
+                text != ")"
+                and end <= run.end
+                and not re.search(r"[\r\n\u2028\u2029]", text)
+            )
+        if (
+            run.link
+            or run.cell
+            or run.wrapper
+            or run.table_edge
+            or run.bold
+            or run.italic
+            or start <= run.start
+        ):
             return False
-        run = self.run_at(pos)
         source = self.revision.source
-        return (
-            run.visual < pos <= run.stop
-            and self.text[pos - 1].isalpha()
-            and (pos == run.stop or self.text[pos].isalpha())
-            and not run.link
-            and not run.cell
-            and not run.wrapper
-            and not run.block.depth
-            and not run.block.quote
-            and not run.bold
-            and not run.italic
-            and (run.start == 0 or source[run.start - 1] == "\n")
-            and (run.end == len(source) or source[run.end] in "\r\n")
-            and bool(re.fullmatch("[a-zA-Z ]+", source[run.start : run.end]))
+        body = run.start
+        if run.start and source[run.start - 1] not in "\r\n":
+            # Keep block prefixes intact. A plain tail after inline markup
+            # must retain its separating space and first word character.
+            if run.level or run.block.depth or run.block.quote:
+                if source[run.start - 1] != " ":
+                    return False
+            elif source[run.start] != " " or start <= run.start + 1:
+                return False
+            else:
+                body += 1
+        if run.end < len(source) and source[run.end] not in "\r\n":
+            return False
+        if end < run.end and source[end].isspace() and text:
+            return False
+        candidate = source[body:start] + text + source[end : run.end]
+        # Keep punctuation that could form domains, list markers, hard breaks
+        # or inline Markdown on the full parser path.
+        return bool(
+            candidate
+            and candidate[0].isalpha()
+            and not candidate.endswith("  ")
+            and re.fullmatch(r"(?:[^\W_]|[ ,!?;’']|\.(?= |$))+", candidate)
         )
 
-    def inserted(self, revision: Revision, pos: int, text: str) -> ProseProjection:
-        """Shift the mapped suffix after a proven plain insertion."""
-        delta = len(text)
-        runs = []
-        for run in self.runs:
-            if run.visual > pos:
+    def edited(
+        self, revision: Revision, active: Run, a: int, b: int, text: str
+    ) -> ProseProjection:
+        """Keep the original prefix and shift the suffix of a local edit."""
+        delta = len(text) - (b - a)
+        index = bisect_right(self.runs, active.visual, key=lambda run: run.visual) - 1
+        runs = list(self.runs[:index])
+        runs.append(replace(active, end=active.end + delta))
+        for run in self.runs[index + 1 :]:
+            if delta:
                 link = run.link
                 if link:
-                    a, b = link.span
-                    link = replace(link, span=(a + delta, b + delta))
+                    left, right = link.span
+                    link = replace(link, span=(left + delta, right + delta))
                 run = replace(
                     run,
                     start=run.start + delta,
@@ -433,9 +487,7 @@ class ProseProjection:
                     visual=run.visual + delta,
                     link=link,
                 )
-            elif run.stop >= pos:
-                run = replace(run, end=run.end + delta)
             runs.append(run)
         return ProseProjection(
-            revision, True, self.text[:pos] + text + self.text[pos:], tuple(runs)
+            revision, self.rich, self.text[:a] + text + self.text[b:], tuple(runs)
         )

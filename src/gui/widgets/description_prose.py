@@ -98,6 +98,12 @@ class DescriptionProse(ProseAdapter):
         data.setData("text/markdown", markdown.encode("utf-8"))
         return data
 
+    def source_target(self, start: int, end: int) -> str:
+        """Defer native caret signals until textChanged publishes the new revision."""
+        if self._native_range is not None:
+            return ""
+        return self.session.view.source_target(start, end)
+
     def _track_change(self, position: int, removed: int, added: int) -> None:
         if not self.view.signalsBlocked():
             self._native_range = position, removed, added

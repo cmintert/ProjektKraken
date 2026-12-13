@@ -162,20 +162,30 @@ class ProseAdapter(QObject):
             return
         self._render()
 
-    def insert(self, text: str) -> None:
+    def insert(self, text: str, *, cursor: QTextCursor | None = None) -> None:
         """Replace a visual selection. Mirror safe local input in place."""
         if not self.view.isEnabled() or self.view.isReadOnly():
             return
         self._capture()
         try:
-            local = self.session.replace_input(text)
+            if cursor is None:
+                local = self.session.replace_input(text)
+            else:
+                offsets = self.session.view.offsets
+                span = Selection(
+                    offsets.from_utf16(cursor.anchor()),
+                    offsets.from_utf16(cursor.position()),
+                )
+                local = self.session.replace_range(span, text)
         except ValueError as error:
             self.rejected.emit(str(error))
             return
         if local:
             with QSignalBlocker(self.view):
+                if cursor is not None:
+                    self.view.setTextCursor(cursor)
                 self.view.insertPlainText(text)
-            self.projected.emit(True)
+            self.projected.emit(self.session.view.rich)
         else:
             self._render()
         self.view.ensureCursorVisible()
@@ -216,13 +226,7 @@ class ProseAdapter(QObject):
                 move = step.PreviousCharacter if backward else step.NextCharacter
             if not cursor.movePosition(move, QTextCursor.MoveMode.KeepAnchor):
                 return
-            offsets = self.session.view.offsets
-            span = Selection(
-                offsets.from_utf16(cursor.anchor()),
-                offsets.from_utf16(cursor.position()),
-            )
-            self.command(lambda: self.session.replace_range(span, ""))
-            self.view.ensureCursorVisible()
+            self.insert("", cursor=cursor)
             return
         self.insert("")
 

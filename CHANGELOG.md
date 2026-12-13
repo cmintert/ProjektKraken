@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 78c479e8
+**Commit:** 51d680f1
 ---
 
 # Changelog
@@ -12,6 +12,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-13)* **Description typing performance (KRT-208)**. Ordinary
+  typing and deletion can update the current line in Rich and Source.
+  Source link actions reuse the current revision's link information.
+  Added regression tests and a repeatable offscreen typing benchmark
+  for short, long and oversized descriptions.
 
 - *(2026-12-13)* **Description keyboard editing (KRT-207)**. Ctrl+Backspace
   and Ctrl+Delete remove words. Backspace can promote a populated list item

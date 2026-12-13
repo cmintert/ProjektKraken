@@ -173,13 +173,13 @@ class ProseSession:
         caret = start + len(text)
         self._commit(Replacement(start, end, text), Selection(caret, caret), verify)
 
-    def replace_range(self, span: Selection, text: str) -> None:
+    def replace_range(self, span: Selection, text: str) -> bool:
         """Replace an inferred range, retaining the actual caret for undo."""
         before = self.selection
         self._input_origin = self.view.to_source(before)
         try:
             self.selection = span
-            self.replace_input(text)
+            return self.replace_input(text)
         except ValueError:
             self.selection = before
             raise
@@ -251,17 +251,17 @@ class ProseSession:
         if self._join_paragraphs(text):
             return False
         run, start, end = self._range()
-        pos = self.selection.position
-        if start == end and self.view.local_insertion(pos, text):
+        if self.view.local_edit(run, start, end, text):
+            a, b = sorted((self.selection.anchor, self.selection.position))
             after = Selection(start + len(text), start + len(text))
             new = self.document.apply(
                 self.view.revision,
                 (Replacement(start, end, text),),
-                before=self._input_origin or Selection(start, start),
+                before=self._input_origin or self.view.to_source(self.selection),
                 after=after,
             )
-            self.view = self.view.inserted(new, pos, text)
-            self.selection = Selection(pos + len(text), pos + len(text))
+            self.view = self.view.edited(new, run, a, b, text)
+            self.selection = Selection(a + len(text), a + len(text))
             return True
         if run.link:
             self._label(run, start, end, text)
