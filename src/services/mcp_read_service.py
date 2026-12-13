@@ -301,7 +301,9 @@ class McpReadService:
                 identifier, mode=EntityContextMode(mode), context_date=day
             )
         else:
-            context = builder.build_event_context(identifier, context_date=day)
+            context = builder.build_event_context(
+                identifier, context_date=day, historical=True
+            )
         if context is None:
             raise McpFailure("INVALID_DATE")
         data = context.to_dict()

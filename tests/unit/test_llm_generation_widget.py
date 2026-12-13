@@ -43,6 +43,7 @@ def test_generation_worker_injects_event_context_without_rag(
         object_type="event",
         authoring_context_enabled=True,
         authoring_date=42.0,
+        authoring_timing="draft snapshot",
         rag_enabled=False,
     )
     worker = GenerationWorker(MagicMock(), request.prompt, 100, 0.7, request=request)
@@ -57,6 +58,7 @@ def test_generation_worker_injects_event_context_without_rag(
         "world.kraken",
         "event-id",
         context_date=42.0,
+        draft_timing="draft snapshot",
         active_map_id=None,
     )
 

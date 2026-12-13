@@ -161,6 +161,7 @@ class GenerationRequest:
     prompt_sections: PromptSections = ()
     grounding_variant: str = "A"
     model_context_window: int | None = None
+    authoring_timing: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Return a serialization-safe snapshot for queued boundaries."""
@@ -181,6 +182,7 @@ class GenerationRequest:
             "rag_enabled": self.rag_enabled,
             "authoring_context_enabled": self.authoring_context_enabled,
             "authoring_date": self.authoring_date,
+            "authoring_timing": self.authoring_timing,
             "entity_context_mode": self.entity_context_mode,
             "include_undated": self.include_undated,
             "operation": self.operation,

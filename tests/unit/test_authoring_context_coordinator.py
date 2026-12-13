@@ -21,6 +21,9 @@ class _TemporalWidget:
 
 
 class _Editor:
+    def authoring_timing(self) -> str:
+        return "captured timing"
+
     def __init__(self) -> None:
         self.current_event_id = "event-id"
         self.temporal_widget = _TemporalWidget(10.0)
@@ -80,6 +83,7 @@ def test_date_refresh_is_debounced_and_captures_draft_inputs(qtbot) -> None:
     assert args[3] == "event-id"
     assert args[4] == 12.0
     assert args[5] == "map-id"
+    assert args[6] == "captured timing"
 
 
 def test_stale_result_cannot_replace_newer_context(qapp) -> None:
@@ -106,6 +110,7 @@ def test_matching_serialized_snapshot_is_rendered(qapp) -> None:
     assert rendered.event_id == "event-id"
 
 
+@pytest.mark.real_qt_invoke
 def test_database_worker_emits_only_serialized_snapshot(qtbot) -> None:
     worker = DatabaseWorker("C:/world/world.kraken")
     worker.db_service = MagicMock()
@@ -116,11 +121,21 @@ def test_database_worker_emits_only_serialized_snapshot(qtbot) -> None:
     ) as builder_type:
         builder_type.return_value.build_event_context.return_value = context
         with qtbot.waitSignal(worker.authoring_context_loaded) as signal:
-            worker.load_event_authoring_context(
-                "request-id", "event-id", 10.0, "map-id"
-            )
+            window = _Window()
+            window.worker = worker
+            coordinator = AuthoringContextCoordinator(window)
+            coordinator.refresh_now()
 
-    assert signal.args[:4] == ["request-id", "event-id", 10.0, "map-id"]
+    assert (
+        builder_type.return_value.build_event_context.call_args.kwargs["draft_timing"]
+        == "captured timing"
+    )
+    assert signal.args[:4] == [
+        coordinator._active_request_id,
+        "event-id",
+        10.0,
+        "map-id",
+    ]
     assert signal.args[4] == context.to_dict()
     assert isinstance(signal.args[4], dict)
 

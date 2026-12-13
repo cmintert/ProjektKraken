@@ -18,6 +18,21 @@ def editor(qtbot):
     return widget
 
 
+def test_generation_captures_unsaved_timing(editor):
+    import json
+
+    from src.core.event_timing.definitions import EventTimingDefinition
+
+    editor.load_event(Event(id="preview", name="Preview", lore_date=10))
+    assert editor.authoring_timing() == ""
+    editor.temporal_widget.set_values(20, 3)
+    snapshot = editor.get_generation_context()
+    assert snapshot["authoring_timing"] == editor.authoring_timing()
+    timing = EventTimingDefinition.from_dict(json.loads(snapshot["authoring_timing"]))
+    assert timing.start.instant == 20
+    assert timing.duration_days == 3
+
+
 def test_editor_init(editor):
     assert editor.name_edit is not None
     assert editor._content_widget.isHidden()  # Hidden until event loaded

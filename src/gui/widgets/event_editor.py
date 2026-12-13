@@ -4,6 +4,7 @@ Provides a form interface for editing event details including name, date, descri
 attributes, and relations.
 """
 
+import json
 import logging
 import math
 import time
@@ -470,9 +471,14 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
         self.temporal_widget.start_changed.connect(
             lambda _value: self._on_field_changed()
         )
-        self.temporal_widget.start_changed.connect(
-            lambda _value: self.authoring_context_refresh_requested.emit()
-        )
+        for signal in (
+            self.temporal_widget.start_changed,
+            self.temporal_widget.duration_changed,
+            self.temporal_widget.end_changed,
+        ):
+            signal.connect(
+                lambda _value: self.authoring_context_refresh_requested.emit()
+            )
         self.temporal_widget.duration_changed.connect(
             lambda _value: self._on_field_changed()
         )
@@ -1918,6 +1924,16 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
         if self.summary_widget.generate_btn.text() == "Generating...":
             self.summary_widget.generate_btn.setText("Generate")
 
+    def authoring_timing(self) -> str:
+        """Capture changed timing authority without saving or rounding expressions."""
+        widget = self.temporal_widget
+        if widget._unsupported_timing or not widget.has_timing_changes():
+            return ""
+        try:
+            return json.dumps(widget.timing_definition().to_dict(), sort_keys=True)
+        except (ValueError, TypeError):
+            return ""
+
     def get_generation_context(self) -> Dict[str, Any]:
         """Get context for LLM generation.
 
@@ -1938,6 +1954,7 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
             "object_id": self._current_event_id or "",
             "object_type": "event",
             "authoring_date": self.temporal_widget.get_start(),
+            "authoring_timing": self.authoring_timing(),
         }
 
         formatted_date = self.temporal_widget.get_formatted_start_text()

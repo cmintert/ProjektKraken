@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 853cca27
+**Commit:** 40ffba7d
 ---
 
 # Changelog
@@ -10,6 +10,13 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Fixed
+
+- *(2026-12-13)* **Event World Context (KRT-210)**. Resolve Event-bound
+  relationships consistently against unsaved timing in the inspector and
+  generation. Historical reads use saved timing. Added regression coverage
+  for draft anchors, uncertainty and queued delivery.
 
 ### Changed
 

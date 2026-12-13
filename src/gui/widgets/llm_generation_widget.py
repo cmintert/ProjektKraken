@@ -1128,6 +1128,8 @@ class LLMGenerationWidget(QWidget):
         source = str(context.get("existing_description") or "")
         if context.get("object_type") in {"event", "entity"}:
             source += f"\n{context.get('authoring_date')!r}"
+            if context.get("authoring_timing"):
+                source += f"\n{context['authoring_timing']}"
             source += f"\n{context.get('entity_context_mode')!r}"
         return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
@@ -1301,6 +1303,7 @@ class LLMGenerationWidget(QWidget):
                     if current_object_type == "entity"
                     else "all_history"
                 ),
+                authoring_timing=current_context.get("authoring_timing", ""),
                 authoring_date=(
                     playhead_date
                     if current_object_type == "entity"
@@ -1403,6 +1406,7 @@ class LLMGenerationWidget(QWidget):
         event_snapshot = lookup_event_authoring_context(
             db_path,
             object_id,
+            draft_timing=context.get("authoring_timing", ""),
             context_date=(
                 float(context["authoring_date"])
                 if context.get("authoring_date") is not None

@@ -2,7 +2,7 @@
 
 from bisect import insort
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from itertools import chain
 
@@ -39,6 +39,16 @@ class Chronology:
     reference: str = ""
     exact: bool = True
     day: float | None = None
+    resolution: TemporalWorldResolution | None = field(default=None, compare=False)
+
+    def for_draft(self, day: float) -> "Chronology":
+        """Distinguish a preview from saved timing without claiming false precision."""
+        label = _reference_day(day) if self.exact else f"Draft timing: {self.reference}"
+        return replace(self, reference=label)
+
+
+def _reference_day(day: float) -> str:
+    return f"Reference day {day:g} (separate from saved Event timing)"
 
 
 @dataclass(frozen=True)
@@ -169,7 +179,7 @@ def chronology(
     prefer: Callable[[str], bool] | None = None,
 ) -> Chronology:
     """Resolve correlated endpoints once and keep only the nearest bounded rows."""
-    records = list(events)
+    records = [subject if e.id == subject.id else e for e in events]
     joint = {e.id for e in records if e.attributes.get("_temporal_v2")}
     for e in records:
         if e.id in joint:
@@ -179,7 +189,7 @@ def chronology(
     caption = ""
     if day not in (subject.lore_date, root.day):
         root = Span("reference", "reference", day, day, True)
-        caption = f"Reference day {day:g} (separate from saved Event timing)"
+        caption = _reference_day(day)
     elif subject.attributes.get("_temporal_v2"):
         if root.day is not None:
             day = root.day
@@ -268,4 +278,4 @@ def _select(
         groups[SECTIONS[i]] = tuple(
             _reference(e, s, root, i, model, converter) for _, _, _, e, s in selected
         )
-    return Chronology(groups, omitted, caption, root.exact, day)
+    return Chronology(groups, omitted, caption, root.exact, day, model)

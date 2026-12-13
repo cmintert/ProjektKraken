@@ -523,13 +523,14 @@ class DatabaseWorker(QObject):
             self.error_occurred.emit(f"Failed to load event {event_id}")
             self.event_details_loaded.emit(None, [], [])
 
-    @Slot(str, str, float, str)
+    @Slot(str, str, float, str, str)
     def load_event_authoring_context(
         self,
         request_id: str,
         event_id: str,
         context_date: float,
         active_map_id: str,
+        draft_timing: str = "",
     ) -> None:
         """Build and emit one serialized Event authoring-context snapshot."""
         if self.db_service is None:
@@ -548,6 +549,7 @@ class DatabaseWorker(QObject):
                 ).build_event_context(
                     event_id,
                     context_date=context_date,
+                    draft_timing=draft_timing,
                     active_map_id=active_map_id or None,
                 )
             self.authoring_context_loaded.emit(

@@ -157,6 +157,7 @@ class GenerationWorker(QThread):
             self.rag_enabled = request.rag_enabled
             self.authoring_context_enabled = request.authoring_context_enabled
             self.authoring_date = request.authoring_date
+            self.authoring_timing = request.authoring_timing
         else:
             self.max_tokens = max_tokens
             self.temperature = temperature
@@ -172,6 +173,7 @@ class GenerationWorker(QThread):
             self.rag_enabled = db_path is not None
             self.authoring_context_enabled = False
             self.authoring_date = None
+            self.authoring_timing = ""
         # Populated during run() when spatial context is actually injected;
         # read by the widget to drive the post-generation transparency label.
         self.rag_context_used: Optional[str] = None
@@ -317,6 +319,7 @@ class GenerationWorker(QThread):
                     self.db_path,
                     self.object_id,
                     context_date=self.authoring_date,
+                    draft_timing=self.authoring_timing,
                     active_map_id=self.active_map_id,
                     **self._selection,
                 )

@@ -29,6 +29,7 @@ from src.core.calendar import CalendarConfig, CalendarConverter
 from src.core.entities import Entity
 from src.core.entity_context_mode import EntityContextMode
 from src.core.event_timing.constraints import Cancel
+from src.core.event_timing.definitions import EventTimingDefinition
 from src.core.events import Event
 from src.core.map import Map
 from src.core.temporal_anchors import resolve_event_anchors
@@ -117,15 +118,23 @@ class AuthoringContextBuilder:
         *,
         context_date: float | None = None,
         active_map_id: str | None = None,
+        draft_timing: str = "",
+        historical: bool = False,
     ) -> EventAuthoringContext | None:
-        """Return deterministic persisted context around an Event."""
-        event = self._db.get_event(event_id)
-        if event is None:
+        """Evaluate saved facts against a draft Event or a historical query day."""
+        saved = self._db.get_event(event_id)
+        if saved is None:
             return None
-        effective_date = event.lore_date if context_date is None else context_date
+        effective_date = saved.lore_date if context_date is None else context_date
         if effective_date is None:
             return None  # No date-scoped facts can be asserted for an unplaced Event.
 
+        relations = sorted(
+            self._db.get_relations_for_item(event_id), key=self._relation_key
+        )
+        event, timeline, effective_date, joint = self._event_timing_snapshot(
+            saved, effective_date, relations, draft_timing, historical
+        )
         item_cache: dict[str, ContextItem | None] = {}
         event_cache: dict[str, Event | None] = {event.id: event}
 
@@ -139,8 +148,7 @@ class AuthoringContextBuilder:
                     entity.id, "entity", entity.name, entity.type if self._typed else ""
                 )
             else:
-                related_event = self._db.get_event(item_id)
-                event_cache[item_id] = related_event
+                related_event = self._cached_event(item_id, event_cache)
                 result = (
                     ContextItem(
                         related_event.id,
@@ -156,12 +164,6 @@ class AuthoringContextBuilder:
                 logger.warning("Skipping unresolved authoring-context item %s", item_id)
             return result
 
-        relations = sorted(
-            self._db.get_relations_for_item(event_id), key=self._relation_key
-        )
-        timeline = self._event_neighbors(event, effective_date, relations)
-        if timeline.day is not None:
-            effective_date = timeline.day
         participants: list[ContextItem] = []
         locations: list[ContextItem] = []
         mentions: list[ContextItem] = []
@@ -188,7 +190,7 @@ class AuthoringContextBuilder:
                 relation,
                 hop=0,
                 context_date=effective_date,
-                root_event=event,
+                joint=joint,
                 resolve_item=resolve_item,
                 event_cache=event_cache,
             )
@@ -212,6 +214,7 @@ class AuthoringContextBuilder:
         neighborhood = self._traverse_relations(
             seeds=participants + locations,
             root_event=event,
+            joint=joint,
             context_date=effective_date,
             resolve_item=resolve_item,
             event_cache=event_cache,
@@ -631,8 +634,9 @@ class AuthoringContextBuilder:
         relation: dict[str, Any],
         event_cache: dict[str, Event | None],
         converter: CalendarConverter | None,
+        joint: dict[str, ResolvedTemporalBounds] | None = None,
     ) -> dict[str, ResolvedTemporalBounds]:
-        """Fetch only event anchors referenced by this relation snapshot."""
+        """Reuse chronology evidence and load independent anchors on demand."""
         spec = (relation.get("attributes") or {}).get("temporal", {})
         events = []
         if isinstance(spec, dict):
@@ -646,12 +650,18 @@ class AuthoringContextBuilder:
                     event = self._cached_event(anchor_id[6:], event_cache)
                     if event is not None:
                         events.append(event)
-        if self._complete_anchors:
+        if self._complete_anchors and joint is None:
             if self._anchor_snapshot is None:
                 self._anchor_snapshot = resolve_event_anchors(
                     self._events(), converter, self._cancel
                 )
             return self._anchor_snapshot
+        if joint:
+            independent = [e for e in events if f"event:{e.id}" not in joint]
+            if not independent:
+                return joint
+            resolved = resolve_event_anchors(independent, converter, self._cancel)
+            return resolved | joint
         return resolve_event_anchors(events, converter, self._cancel)
 
     def _resolve_relation_history(
@@ -1125,7 +1135,7 @@ class AuthoringContextBuilder:
         *,
         hop: int,
         context_date: float,
-        root_event: Event,
+        joint: dict[str, ResolvedTemporalBounds] | None,
         resolve_item: Callable[[str], ContextItem | None],
         event_cache: dict[str, Event | None],
     ) -> ContextRelation | None:
@@ -1136,18 +1146,11 @@ class AuthoringContextBuilder:
         if source is None or target is None:
             return None
 
-        source_event_date: float | None = None
-        source_event: Event | None = None
-        if source_id == root_event.id:
-            source_event_date = context_date
-            source_event = root_event
-        elif source.object_type == "event":
-            source_event = event_cache.get(source_id)
-            if source_id not in event_cache:
-                source_event = self._db.get_event(source_id)
-                event_cache[source_id] = source_event
-            if source_event is not None:
-                source_event_date = source_event.lore_date
+        source_event = (
+            self._cached_event(source_id, event_cache)
+            if source.object_type == "event"
+            else None
+        )
 
         config = self._db.get_active_calendar_config()
         converter = (
@@ -1155,11 +1158,11 @@ class AuthoringContextBuilder:
         )
         window = resolve_temporal_window(
             dict(relation.get("attributes") or {}),
-            source_event_date,
+            source_event.lore_date if source_event else None,
             source_event_attributes=source_event.attributes if source_event else None,
             source_event_id=source_id,
             converter=converter,
-            anchors=self._relation_anchors(relation, event_cache, converter),
+            anchors=self._relation_anchors(relation, event_cache, converter, joint),
         )
         status = window.status_at(context_date)
         if window.kind == TemporalWindowKind.UNBOUNDED:
@@ -1188,6 +1191,27 @@ class AuthoringContextBuilder:
             valid_from=window.start,
             valid_to=window.end,
         )
+
+    def _event_timing_snapshot(
+        self,
+        saved: Event,
+        day: float,
+        relations: list[dict[str, Any]],
+        draft_timing: str,
+        historical: bool,
+    ) -> tuple[Event, Chronology, float, dict[str, ResolvedTemporalBounds] | None]:
+        """Share one detached Event and joint resolution across both relation passes."""
+        event = _context_event_timing(saved, day, draft_timing, historical)
+        timeline = self._event_neighbors(event, day, relations)
+        if timeline.day is not None:
+            day = timeline.day
+        if event is not saved and day != saved.lore_date:
+            timeline = timeline.for_draft(day)
+        # Complete historical reads can include records outside bounded chronology.
+        joint = None
+        if not (historical and self._complete_anchors):
+            joint = timeline.resolution.anchors() if timeline.resolution else {}
+        return event, timeline, day, joint
 
     def _event_neighbors(
         self, subject: Event, day: float, relations: list[dict[str, Any]]
@@ -1223,6 +1247,7 @@ class AuthoringContextBuilder:
         *,
         seeds: list[ContextItem],
         root_event: Event,
+        joint: dict[str, ResolvedTemporalBounds] | None,
         context_date: float,
         resolve_item: Callable[[str], ContextItem | None],
         event_cache: dict[str, Event | None],
@@ -1253,7 +1278,7 @@ class AuthoringContextBuilder:
                     relation,
                     hop=depth + 1,
                     context_date=context_date,
-                    root_event=root_event,
+                    joint=joint,
                     resolve_item=resolve_item,
                     event_cache=event_cache,
                 )
@@ -1637,6 +1662,26 @@ def _format_attribute_value(value: Any) -> str:
     return str(value)
 
 
+def _context_event_timing(
+    saved: Event, day: float, draft_timing: str, historical: bool
+) -> Event:
+    """Overlay only authored timing, keeping query dates separate from saved facts."""
+    if historical:
+        return saved
+    if draft_timing:
+        definition = EventTimingDefinition.from_dict(json.loads(draft_timing))
+        return replace(
+            saved,
+            lore_date=day,
+            lore_duration=definition.duration_days,
+            attributes=definition.apply(saved.attributes),
+        )
+    # Older callers supply only a numeric start for an untimed legacy record.
+    if "_temporal_v2" not in saved.attributes and day != saved.lore_date:
+        return replace(saved, lore_date=day)
+    return saved
+
+
 def lookup_event_authoring_context(
     db_path: str,
     event_id: str,
@@ -1644,6 +1689,7 @@ def lookup_event_authoring_context(
     context_date: float | None = None,
     active_map_id: str | None = None,
     selector: GenerationEvidenceSelector | None = None,
+    draft_timing: str = "",
 ) -> EventAuthoringContext | None:
     """Build Event context using one short-lived read-only connection."""
     db: DatabaseService | None = None
@@ -1656,6 +1702,7 @@ def lookup_event_authoring_context(
             ).build_event_context(
                 event_id,
                 context_date=context_date,
+                draft_timing=draft_timing,
                 active_map_id=active_map_id,
             )
     except Exception:

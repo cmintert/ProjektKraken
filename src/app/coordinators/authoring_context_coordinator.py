@@ -186,6 +186,7 @@ class AuthoringContextCoordinator(QObject):
             Q_ARG(str, event_id),
             Q_ARG(float, context_date),
             Q_ARG(str, map_id),
+            Q_ARG(str, editor.authoring_timing()),
         )
 
     @Slot()
