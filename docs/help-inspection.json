@@ -17271,8 +17271,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit.__init__",
-      "sha256": "baa40f22a5775625829927b58c969da9558d8b77d8ec40a42eea67a43e4a11d0",
-      "review_note": "KRT-203. Updated writing Help for supported Rich structures and recovery through the existing Source and inline notice controls."
+      "sha256": "4c1cde3a61fa8a27bc64c1d7dde011923c8c38212b5c9d46a416d8471b82a770",
+      "review_note": "KRT-209. Writing Help now covers the Source banner button and its shared View menu action."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17283,8 +17283,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit._apply_style",
-      "sha256": "6ead3295397a4fb432ef1edcd2faa764d55047d9b80aea01f445d4a2be19a8e5",
-      "review_note": "KRT-150: the Source preservation notice uses shared mode banner roles and refreshes with the existing theme subscription. Writing controls and Help destinations retain their meaning."
+      "sha256": "779a641d352cec84f674ed26577708f9f152ec264eb8591d1cd9fb813a74c36d",
+      "review_note": "KRT-209. The secondary button shares the theme refresh of the mode banner and retains the View command's Help destination."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17301,8 +17301,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit._setup_link_controls",
-      "sha256": "3aef859067d13a5c3f34d5aad2cdee7dea1d79fc8a8bec110f05cd13abf5cc6f",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d4ff81f5f80deb17b15ec971af9c4c7becb3f3245d1b83ccee44fd8ed7ca72b7",
+      "review_note": "KRT-209. Moving the tool button import to module scope leaves all link commands unchanged."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17313,8 +17313,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit._sync_mode_action",
-      "sha256": "370353a9d85ee1dbf10b9416d978e61264fe61b0df18fcd5b219f0b4ac875c12",
-      "review_note": "KRT-150: Source mode reveals the existing preservation notice through a shared mode banner. The View commands and supported-syntax restriction remain documented in writing Help."
+      "sha256": "7a95b5586d2f5608e4561c579b7c9258eed2b211b624780d6eeb57a79c46aede",
+      "review_note": "KRT-209. Writing Help explains Rendered view, hidden markers and the fallback for unsupported content."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",

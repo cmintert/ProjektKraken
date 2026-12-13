@@ -51,14 +51,18 @@ class ProseSession:
         self.selection = Selection(0, 0)
         self._input_origin: Selection | None = None
 
-    def switch(self, rich: bool) -> None:
-        """Change presentation only when both current endpoints can be represented."""
+    def switch(self, rich: bool, *, nearest: bool = False) -> None:
+        """Keep exact endpoints unless the writer requests a visible destination."""
         if rich == self.view.rich:
             self._prefer_rich = rich
             return
         span = self.view.to_source(self.selection)
         view = ProseProjection.build(self.document.current, rich=rich)
-        self.selection = view.to_visual(span)
+        if rich and nearest and not view.rich:
+            raise ValueError(
+                "This description contains formatting that requires Markdown source."
+            )
+        self.selection = view.to_visual(span, nearest=nearest)
         self.view = view
         self._prefer_rich = rich
 

@@ -15,7 +15,9 @@ prose and supported formatting, or **Markdown source** to edit the exact stored 
 1. Select an Event or Entity and place the caret in its description.
 2. Use **Headings**, **Bold**, **Italic**, or the **Format** menu to format your writing.
 3. Open **View → Markdown source** when you want to edit Markdown directly.
-4. Choose **View → Rendered view** to return to Rich view when the content supports it.
+4. Select **Rendered view** in the Source banner to return to formatted writing.
+   You can also choose **View → Rendered view**. If the caret is on a hidden
+   marker such as the **#** before a heading, it moves to nearby visible text.
 5. Use **Save Changes**, or wait for the inspector's separate save status,
    then reopen the same entry to check the stored description.
 
@@ -413,7 +415,10 @@ navigation trail.
 
 (help-inspect-src-gui-widgets-writing-toolbar-writingtoolbarpresentation-view-actions-owner-action-toggle-mode)=
 
-**Markdown source** — Toggle between Rendered HTML and Markdown Source.
+**Markdown source** — Show the exact Markdown. Choose **Rendered view** in the
+Source banner or the View menu to return without changing the saved text.
+If the description uses unsupported formatting, it stays in Source so you can
+keep editing the original Markdown.
 
 (help-inspect-src-gui-widgets-writing-toolbar-writingtoolbarpresentation-view-actions-owner-action-toggle-toc)=
 

@@ -387,14 +387,35 @@ class ProseProjection:
             locate(span.anchor, span.position), locate(span.position, span.anchor)
         )
 
-    def to_visual(self, span: Selection) -> Selection:
-        """Reject hidden delimiters instead of silently shifting a selection."""
+    def to_visual(self, span: Selection, *, nearest: bool = False) -> Selection:
+        """Only explicit view changes may snap hidden syntax to visible text."""
 
         def locate(pos: int) -> int:
+            previous = None
             for run in self.runs:
+                if pos < run.start:
+                    if not nearest:
+                        break
+                    if (
+                        previous
+                        and pos - previous.end < run.start - pos
+                        and "\n" not in self.revision.source[previous.end : pos]
+                    ):
+                        return previous.stop
+                    return run.visual
                 if run.start <= pos <= run.end:
                     offset = pos - run.start
-                    return run.visual + (run.cuts.index(offset) if run.cuts else offset)
+                    if not run.cuts:
+                        return run.visual + offset
+                    if nearest:
+                        return run.visual + min(
+                            range(len(run.cuts)),
+                            key=lambda i: abs(run.cuts[i] - offset),
+                        )
+                    return run.visual + run.cuts.index(offset)
+                previous = run
+            if nearest and previous and pos <= len(self.revision.source):
+                return previous.stop
             raise ValueError("Selection includes hidden syntax")
 
         return Selection(locate(span.anchor), locate(span.position))

@@ -26,6 +26,85 @@ def writing(qtbot, init_theme_manager):
     return wrapper
 
 
+@pytest.mark.parametrize("marker", ["# North", "**Queen", "- Port", "| :---", "8500 |"])
+def test_banner_returns_from_hidden_syntax(writing, qtbot, marker):
+    source = (
+        "# North\r\n\r\n**Queen**\r\n\r\n- Port\r\n\r\n"
+        + CITY_TABLE
+        + "\n| Silverport | 8500 |"
+    )
+    writing.set_adaptive_width(True)
+    writing.setFixedWidth(300)
+    writing.load_description("one", source)
+    view = writing.editor
+    writing.action_toggle_mode.trigger()
+    cursor = view.document().find(marker)
+    assert not cursor.isNull()
+    cursor.setPosition(
+        cursor.selectionStart() if marker != "8500 |" else cursor.selectionEnd()
+    )
+    view.setTextCursor(cursor)
+    changes = []
+    view.textChanged.connect(lambda: changes.append(True))
+    button = writing.rendered_button
+    qtbot.waitUntil(button.isVisible)
+    assert button.text() == "Rendered view"
+    assert button.defaultAction() is writing.action_toggle_mode
+    assert writing.source_banner.rect().contains(button.geometry())
+    assert button.width() >= button.sizeHint().width()
+    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert view._view_mode == "rich"
+    assert view.document().find("Silverport").currentTable()
+    assert writing.source_banner.isHidden()
+    assert writing.link_notice.isHidden()
+    assert writing.get_wiki_text() == source
+    assert not changes and not view._history.can_undo()
+    if marker == "- Port":
+        assert view.textCursor().block().text() == "Port"
+    qtbot.waitUntil(view.hasFocus)
+
+
+def test_keyboard_return_keeps_selection_and_history(writing, qtbot):
+    writing.load_description("one", "# North")
+    view = writing.editor
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    qtbot.keyClicks(view, "ern")
+    writing.toggle_view_mode()
+    cursor = view.textCursor()
+    cursor.setPosition(0, QTextCursor.MoveMode.KeepAnchor)
+    view.setTextCursor(cursor)
+    writing.rendered_button.setFocus()
+    qtbot.keyClick(writing.rendered_button, Qt.Key.Key_Space)
+    assert view._view_mode == "rich"
+    assert view.textCursor().selectedText() == "Northern"
+    assert view.textCursor().position() == 0
+    view.undo()
+    assert writing.get_wiki_text() == "# North"
+    writing.toggle_view_mode()
+    writing.setReadOnly(True)
+    view.moveCursor(QTextCursor.MoveOperation.Start)
+    writing.action_toggle_mode.trigger()
+    assert view._view_mode == "rich" and view.isReadOnly()
+
+
+def test_banner_explains_unsupported_source_and_retries(writing, qtbot):
+    source = "~~~\ncode\n~~~"
+    writing.load_description("one", source)
+    view = writing.editor
+    qtbot.mouseClick(writing.rendered_button, Qt.MouseButton.LeftButton)
+    assert writing.get_wiki_text() == source
+    assert writing.link_notice.isVisible()
+    assert "requires Markdown source" in writing.link_notice.text()
+    assert not view._history.can_undo()
+    view.selectAll()
+    view.prose.insert("# North")
+    view.moveCursor(QTextCursor.MoveOperation.Start)
+    qtbot.mouseClick(writing.rendered_button, Qt.MouseButton.LeftButton)
+    assert view._view_mode == "rich"
+    view.undo()
+    assert writing.get_wiki_text() == source
+
+
 def test_source_fallback_and_readonly(writing, qtbot):
     view = writing.editor
     source = "intro\r\n\r\n~~~\r\n[[literal]]\r\n~~~"

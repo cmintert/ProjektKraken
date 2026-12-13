@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTextEdit,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -2211,13 +2212,21 @@ class WikiTextEdit(QFrame):
         self.toolbar_presentation.install_link_actions()
         self.source_banner = QFrame()
         self.source_banner.setObjectName("TemporalSnapshotBanner")
-        source_layout = QVBoxLayout(self.source_banner)
-        self.source_notice = QLabel(
-            "Exact source. Some Markdown and HTML structures require Source view."
-        )
+        source_layout = QHBoxLayout(self.source_banner)
+        source_layout.setContentsMargins(8, 4, 4, 4)
+        self.source_notice = QLabel("Source")
         self.source_notice.setObjectName("TemporalSnapshotLabel")
         self.source_notice.setWordWrap(True)
-        source_layout.addWidget(self.source_notice)
+        source_layout.addWidget(self.source_notice, 1)
+        self.rendered_button = declare_inspection(
+            QToolButton(self.source_banner),
+            "src-gui-widgets-writing-toolbar-writingtoolbarpresentation-view-actions-owner-action-toggle-mode|writing.edit|help-inspect-src-gui-widgets-writing-toolbar-writingtoolbarpresentation-view-actions-owner-action-toggle-mode",
+        )
+        self.rendered_button.setDefaultAction(self.action_toggle_mode)
+        self.rendered_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.rendered_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.rendered_button.setMinimumHeight(32)
+        source_layout.addWidget(self.rendered_button)
         self.source_banner.hide()
         main_layout.addWidget(self.source_banner)
 
@@ -2352,8 +2361,6 @@ class WikiTextEdit(QFrame):
 
     def _setup_link_controls(self, layout: QVBoxLayout) -> None:
         """Keep writing actions visible when formatting is collapsed."""
-        from PySide6.QtWidgets import QToolButton
-
         from src.gui.widgets.overflow_toolbar import OverflowToolBar
         from src.gui.widgets.wiki_link_authoring import WikiLinkAuthoring
         from src.gui.widgets.writing_toolbar import WritingMenuButton
@@ -2456,9 +2463,13 @@ class WikiTextEdit(QFrame):
 
     def _toggle_view_mode(self) -> None:
         """Proxy to toggle view mode and update toolbar button text."""
+        returning = self.editor._view_mode == "source"
         self.editor.toggle_view_mode()
         self._sync_mode_action(self.editor._view_mode)
         self._apply_editor_width_limit()
+        self.editor.setFocus()
+        if returning and self.editor._view_mode == "source" and not self.editor.prose:
+            self.source_notice.setText("This formatting requires Markdown source.")
 
     def _sync_mode_action(self, mode: str) -> None:
         """Explain when source mode protects richer Markdown from conversion."""
@@ -2467,10 +2478,8 @@ class WikiTextEdit(QFrame):
             self.action_toggle_mode.setToolTip("Switch to Markdown Source View")
         else:
             self.action_toggle_mode.setText("Rendered view")
-            self.action_toggle_mode.setToolTip(
-                "Exact Markdown source. Rich view is available after removing "
-                "unsupported syntax."
-            )
+            self.action_toggle_mode.setToolTip("Show the formatted description")
+            self.source_notice.setText("Source")
         self.source_banner.setVisible(mode == "source")
 
     def _apply_style(self) -> None:
@@ -2487,6 +2496,7 @@ class WikiTextEdit(QFrame):
         self.source_banner.setStyleSheet(
             StyleHelper.get_temporal_snapshot_banner_style()
         )
+        self.rendered_button.setStyleSheet(StyleHelper.get_secondary_button_style())
 
     def _on_theme_changed(self, theme: dict) -> None:
         """Handle theme change event by reapplying styles.

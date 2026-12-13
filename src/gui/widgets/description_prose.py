@@ -62,12 +62,13 @@ class DescriptionProse(ProseAdapter):
         self._capture()
         rich = not self.session.view.rich
         try:
-            self.session.switch(rich)
+            self.session.switch(rich, nearest=rich)
         except ValueError as error:
             self.rejected.emit(str(error))
             return
         self._source_requested = not rich
         self._render()
+        self.view.ensureCursorVisible()
 
     def _publish(self, rich: bool) -> None:
         view = self.view

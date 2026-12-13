@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 51d680f1
+**Commit:** ce2a988e
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-13)* **Return to Rendered view (KRT-209)**. Use the button in
+  the Source banner or the View menu even when the caret is on a hidden
+  Markdown marker. Unsupported formatting stays editable in Source.
+  Updated Writing Help and added keyboard, selection and history tests.
 
 - *(2026-12-13)* **Description typing performance (KRT-208)**. Ordinary
   typing and deletion can update the current line in Rich and Source.
