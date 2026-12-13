@@ -248,7 +248,8 @@ class BaseEditorMixin:
 
         """
         if hasattr(self, "desc_edit") and hasattr(self.desc_edit, "editor"):
-            text_len = len(self.desc_edit.editor.toPlainText())
+            # QTextCursor positions count UTF-16 units, including table boundaries.
+            text_len = self.desc_edit.editor.document().characterCount() - 1
             cursor = self.desc_edit.editor.textCursor()
             cursor.setPosition(min(anchor, text_len))
             cursor.setPosition(

@@ -224,6 +224,24 @@ def _table_edges(runs: list[Run], source: str) -> list[Run]:
     return result
 
 
+def _empty_paragraphs(runs: list[Run], source: str) -> list[Run]:
+    """Keep the extra empty paragraph produced by each repeated Rich Enter."""
+    if "\n\n\n\n" not in source and "\r\n\r\n\r\n\r\n" not in source:
+        return runs
+    result: list[Run] = []
+    shift = 0
+    for run in runs:
+        if result and not (run.cell or result[-1].cell):
+            previous = result[-1]
+            gap = source[previous.end : run.start]
+            for match in re.finditer(r"(?:\r?\n){2}(?=(?:\r?\n){2})", gap):
+                point = previous.end + match.end()
+                result.append(Run(point, point, result[-1].stop + 1))
+                shift += 1
+        result.append(replace(run, visual=run.visual + shift) if shift else run)
+    return result
+
+
 def _rich_runs(revision: Revision) -> list[Run]:
     if not revision.source.strip(" "):
         return [Run(0, len(revision.source), 0)]
@@ -271,7 +289,7 @@ def _rich_runs(revision: Revision) -> list[Run]:
         runs.append(
             Run(end, len(revision.source), runs[-1].stop, level, block=runs[-1].block)
         )
-    return runs
+    return _empty_paragraphs(runs, revision.source)
 
 
 def _source_runs(source: str) -> list[Run]:

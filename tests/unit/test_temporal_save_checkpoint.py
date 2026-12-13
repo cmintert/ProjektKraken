@@ -366,7 +366,7 @@ def test_consecutive_saves_without_background_refresh(
     assert editor.has_unsaved_changes()
     assert editor.edit_revision > first["__editor_revision"]
     assert editor._persisted_revision == first["__editor_revision"]
-    assert inner.document().isUndoAvailable()
+    assert inner._history.can_undo()
     assert (inner.textCursor().anchor(), inner.textCursor().position()) == selection
     assert inner.verticalScrollBar().value() == scroll
     # A stale background snapshot must not rebase a newer draft.
@@ -932,7 +932,7 @@ def test_rapid_typing_uses_acknowledgement_before_real_autosave_timer(
     assert inner.toPlainText() == "Old harbor rebuilt again"
     assert inner.textCursor().position() == position
     assert inner.hasFocus()
-    assert inner.document().isUndoAvailable()
+    assert inner._history.can_undo()
     result = second.args[0].execute(db_service)
     assert result.success, result.message
     result.data["command_id"] = second.args[0].command_id
@@ -940,3 +940,7 @@ def test_rapid_typing_uses_acknowledgement_before_real_autosave_timer(
     assert db_service.get_entity(entity.id).description == "Old harbor rebuilt again"
     assert not editor.has_unsaved_changes()
     assert inner.textCursor().position() == position
+    inner.undo()
+    assert editor.desc_edit.get_wiki_text() == "Old harbor"
+    inner.redo()
+    assert editor.desc_edit.get_wiki_text() == "Old harbor rebuilt again"

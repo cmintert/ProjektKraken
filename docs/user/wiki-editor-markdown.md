@@ -19,24 +19,26 @@ prose and supported formatting, or **Markdown source** to edit the exact stored 
 5. Use **Save Changes**, or wait for the inspector's separate save status,
    then reopen the same entry to check the stored description.
 
-Rich view supports paragraphs, headings from `#` through `###`, bold, italic, wiki
-links and GFM tables. In Rich view, choose **Format → Clear Formatting** to remove heading,
-bold, italic and pasted text colors or backgrounds. Select the text to clean;
-with no selection, the action cleans the current paragraph. Paragraph backgrounds
-and headings are reset for each affected paragraph. Links and paragraph breaks
-remain. Use **Undo** once to restore the previous formatting, then save the
-description with **Save Changes** when ready.
+Rich view supports paragraphs, headings from `#` through `###`, bold, italic,
+wiki links, ordinary links, inline code, lists, quotations and GFM tables.
+Press **Enter** to continue a list or quotation. Press **Enter** on an empty
+item to leave that level.
 
-Descriptions containing lists, block code or other Markdown that Rich view cannot
-safely preserve open in Source view. Those constructs remain editable and are saved
-exactly; switching views does not convert them into supported Rich formatting.
+Choose **Format → Clear Formatting** to remove headings, bold and italic.
+Select the complete formatted text or leave the selection empty to clean the
+current paragraph. Links and paragraph breaks remain. Use **Undo** once to
+restore the previous formatting.
+
+Fenced code, nested tables and other structures that cannot be mapped safely
+open in Source view. If Rich view declines an edit across formatting boundaries,
+choose **View → Markdown source** to make the change directly.
 
 **Example:** Write a character biography in Rich view, then insert a table of titles
 and dates and edit its cells directly.
 
-Pasting a supported Markdown table renders editable cells. Pasting lists, block
-code or other unsupported formatting
-switches the description to Source view and keeps the pasted Markdown. If the
+Pasting a supported Markdown table renders editable cells. Pasting a Markdown
+list lets you continue the list in Rich view. For unsupported structures, such
+as fenced code, you can edit the pasted Markdown in Source view. If the
 clipboard provides HTML for those structures without recognizable Markdown,
 Source view keeps the HTML markup, including table rows, cells and empty cells.
 You can edit and save that source. Rich view becomes available when the description
@@ -68,8 +70,7 @@ compact formatting controls, and link/Focus writing actions. **Headings** offers
 the existing heading styles. Bold, Italic and Clear Formatting have tooltips with
 their existing shortcuts; full command names also appear in **Format**. The
 previous **Body** command is named **Clear Formatting**. In Markdown source it
-removes heading, bold and italic markers; Rich view also removes pasted colors
-and backgrounds. **View** contains Markdown source/Rendered view and Table of contents;
+removes heading, bold and italic markers. **View** contains Markdown source/Rendered view and Table of contents;
 **Tools** contains the Spell & grammar checking toggle. Narrow rows use labeled **More actions**.
 
 ### Indent source without using Tab
@@ -118,9 +119,9 @@ selection. Each command is one text Undo step. In Source view, plain Tab moves f
 6. Choose **Save Changes**, then reopen the entry to check the result.
 
 Use **Edit → Undo** to reverse a table operation in one step. Table commands are
-disabled in Source and read-only descriptions. An untouched table retains its
-original Markdown spelling; after edits, Kraken writes a standard GFM table,
-including escaped cell pipes and column alignment. Merged cells and multiline
+disabled in Source and read-only descriptions. Editing a cell preserves the
+other cells and column alignment. Kraken escapes literal pipes inside cells.
+Merged cells and multiline
 blocks remain outside GFM table authoring. Multiline plain-text paste into a cell
 becomes inline text. Descriptions with other unsupported structures still use
 Source view to preserve the complete draft.
@@ -287,13 +288,13 @@ current writing. This is separate from opening its inspector.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-setup-actions-self-action-bold)=
 
-**Bold** — Apply or remove bold emphasis in the selected writing, or for text entered at
-the caret.
+**Bold** — Select a complete passage to apply bold, or a complete bold span to
+remove it. With no selection, start a bold word at the caret.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-setup-actions-self-action-italic)=
 
-**Italic** — Apply or remove italic emphasis in the selected writing, or for text
-entered at the caret.
+**Italic** — Select a complete passage to apply italic, or a complete italic span
+to remove it. With no selection, start an italic word at the caret.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-setup-actions-self-action-h1)=
 
@@ -312,9 +313,9 @@ formatting, not the entry’s name.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-setup-actions-self-action-body)=
 
-**Clear Formatting** — In Rich view, remove heading, bold, italic and pasted
-colors or backgrounds from the selection, or the current paragraph when nothing
-is selected. Links and paragraph breaks remain; one Undo restores the formatting.
+**Clear Formatting** — In Rich view, remove headings, bold and italic from
+the selected passage or the current paragraph when nothing is selected.
+Links and paragraph breaks remain. One Undo restores the formatting.
 In Markdown source, remove heading, bold and italic markers.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-contextmenuevent-menu)=

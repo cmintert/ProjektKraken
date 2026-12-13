@@ -278,7 +278,7 @@ def test_temporal_save_refresh_does_not_rebuild_acknowledged_document(editor, qt
     cursor.setPosition(9, QTextCursor.MoveMode.KeepAnchor)
     inner.setTextCursor(cursor)
     before = (cursor.anchor(), cursor.position())
-    assert inner.document().isUndoAvailable()
+    assert inner._history.can_undo()
 
     editor.display_temporal_state(
         entity.id,
@@ -289,7 +289,11 @@ def test_temporal_save_refresh_does_not_rebuild_acknowledged_document(editor, qt
     after = inner.textCursor()
     assert (after.anchor(), after.position()) == before
     assert inner.toPlainText() == "Old harbor rebuilt"
-    assert inner.document().isUndoAvailable()
+    assert inner._history.can_undo()
+    inner.undo()
+    assert editor.desc_edit.get_wiki_text() == "Old harbor"
+    inner.redo()
+    assert editor.desc_edit.get_wiki_text() == "Old harbor rebuilt"
 
 
 def test_temporal_sheet_edit_waits_for_explicit_correction(editor, qtbot):

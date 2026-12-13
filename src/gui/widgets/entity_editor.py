@@ -214,7 +214,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         self.form_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
         self.form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
         self.desc_edit = declare_inspection(
-            WikiTextEdit(),
+            WikiTextEdit(source_first=True),
             "src-gui-widgets-entity-editor-entityeditorwidget-build-details-tab-self-desc-edit|authoring.details|help-inspect-src-gui-widgets-entity-editor-entityeditorwidget-build-details-tab-self-desc-edit",
         )
         self.desc_edit.link_clicked.connect(self.link_clicked.emit)
@@ -1055,8 +1055,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         if self.type_edit.currentText() != entity.type:
             self.type_edit.setCurrentText(entity.type)
 
-        if self.desc_edit.get_wiki_text() != entity.description:
-            self.desc_edit.set_wiki_text(entity.description)
+        self.desc_edit.load_description(entity.id, entity.description)
 
     def _load_entity_attributes(self, entity: Entity) -> None:
         """Loads attributes, tags, summary, and gallery from the entity.

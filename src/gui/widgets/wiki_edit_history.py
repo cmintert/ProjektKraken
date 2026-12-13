@@ -67,15 +67,22 @@ class WikiEditHistory(QObject):
 
     def can_undo(self) -> bool:
         """Whether the description has a preceding user edit."""
+        if self.view.prose:
+            return self.view.prose.session.document.can_undo
         return self._position > 0
 
     def can_redo(self) -> bool:
         """Whether a reverted user edit can be restored."""
+        if self.view.prose:
+            return self.view.prose.session.document.can_redo
         return self._position < len(self._entries)
 
     def move(self, *, redo: bool) -> None:
         """Apply one user operation in its original representation."""
         if self.view.isReadOnly():
+            return
+        if prose := self.view.prose:
+            prose.command(lambda: prose.session.travel(redo=redo))
             return
         if not (self.can_redo() if redo else self.can_undo()):
             return

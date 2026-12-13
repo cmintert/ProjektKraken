@@ -344,7 +344,7 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
     def _build_temporal_description_fields(self) -> None:
         """Build the temporal range and event description fields."""
         self.desc_edit = declare_inspection(
-            WikiTextEdit(),
+            WikiTextEdit(source_first=True),
             "src-gui-widgets-event-editor-eventeditorwidget-build-temporal-description-fields-self-desc-edit|authoring.details|help-inspect-src-gui-widgets-event-editor-eventeditorwidget-build-temporal-description-fields-self-desc-edit",
         )
         self.desc_edit.link_clicked.connect(self.link_clicked.emit)
@@ -1269,8 +1269,7 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
 
         if self.type_edit.currentText() != event.type:
             self.type_edit.setCurrentText(event.type)
-        if self.desc_edit.get_wiki_text() != event.description:
-            self.desc_edit.set_wiki_text(event.description)
+        self.desc_edit.load_description(event.id, event.description)
 
     def _load_event_timing_fields(self, event: Event) -> None:
         """Hydrate only timing so generation refreshes preserve writing context."""

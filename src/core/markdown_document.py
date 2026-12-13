@@ -127,6 +127,35 @@ class MarkdownDocument:
         self._current = Revision(0, source, Selection(0, 0))
         self._undo: deque[_Change] = deque(maxlen=history_limit)
         self._redo: deque[_Change] = deque(maxlen=history_limit)
+        self._typing: Revision | None = None
+
+    def group_typing(self, base: Revision | None) -> None:
+        """Join adjacent keyboard insertions without delaying revision publication."""
+        if base is None or base is self.current or not self._undo:
+            self._typing = None
+            return
+        previous = self._typing
+        self._typing = self.current
+        if previous is not base or len(self._undo) == 1:
+            return
+        first, last = self._undo[-2], self._undo[-1]
+        if len(first.forward) != 1 or len(last.forward) != 1:
+            return
+        a, b = first.forward[0], last.forward[0]
+        if (
+            a.start != a.end
+            or b.start != b.end
+            or a.start + len(a.text) != b.start
+            or first.after != last.before
+        ):
+            return
+        self._undo.pop()
+        self._undo[-1] = _Change(
+            (Replacement(a.start, a.end, a.text + b.text),),
+            (Replacement(a.start, b.start + len(b.text), ""),),
+            first.before,
+            last.after,
+        )
 
     @property
     def current(self) -> Revision:

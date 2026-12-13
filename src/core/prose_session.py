@@ -20,6 +20,17 @@ def _shift(span: Selection, delta: int) -> Selection:
     return Selection(span.anchor + delta, span.position + delta)
 
 
+def _emphasis_markers(run: Run, source: str) -> set[int]:
+    """Find delimiters outside the label, destination or inline code."""
+    a, b = run.link.span if run.link else (run.start, run.end)
+    if run.wrapper:
+        a -= len(run.wrapper.prefix)
+        b += len(run.wrapper.suffix)
+    left = len(source[:a].rstrip("*_"))
+    right = len(source) - len(source[b:].lstrip("*_"))
+    return set(range(left, a)) | set(range(b, right))
+
+
 class ProseSession:
     """Translate visual gestures into validated edits. Selection units are Python."""
 
@@ -125,6 +136,18 @@ class ProseSession:
 
     def type_text(self, text: str) -> bool:
         """Return whether a proven local insertion avoided a full projection."""
+        if (
+            self.view.text
+            and sorted((self.selection.anchor, self.selection.position))
+            == [0, len(self.view.text)]
+            and len(self.view.runs) > 1
+        ):
+            caret = len(text)
+            self._commit(
+                Replacement(0, len(self.view.revision.source), text),
+                Selection(caret, caret),
+            )
+            return False
         active = self.view.run_at(min(self.selection.anchor, self.selection.position))
         if active.cell:
             text = re.sub(r"\r\n|[\r\n\t\u2028\u2029]", " ", text)
@@ -284,6 +307,17 @@ class ProseSession:
             verify,
         )
 
+    def insert_link(self, target: str, label: str, *, space: bool = False) -> None:
+        """Replace a completion token or selection in one reversible edit."""
+        run, a, b = self._range()
+        if run.link or run.wrapper or re.search(r"[|\[\]\r\n]", target + label):
+            raise ValueError("Choose plain text for the entry link")
+        separator = "\\|" if run.cell else "|"
+        alias = separator + label if target != label else ""
+        text = f"[[{target}{alias}]]" + (" " if space else "")
+        caret = a + len(text)
+        self._commit(Replacement(a, b, text), Selection(caret, caret))
+
     def link(self, target: str) -> None:
         """Attach an existing identity to selected plain text."""
         run, a, b = self._range()
@@ -309,6 +343,26 @@ class ProseSession:
             Replacement(a, b, prefix + label + "]]"),
             _shift(self.view.to_source(self.selection), len(prefix)),
             verify,
+        )
+
+    def start_emphasis(self, mark: str, text: str) -> None:
+        """Place the typing caret inside the delimiters of the first character."""
+        run, a, b = self._range()
+        if a != b or not self.view.rich or run.wrapper or run.link:
+            raise ValueError("Choose a plain text position")
+        body = escape_cell(text) if run.cell else text
+        caret = a + len(mark + body)
+
+        def verify(view: ProseProjection) -> None:
+            pos = self.selection.position
+            if (
+                not view.rich
+                or view.text != self.view.text[:pos] + text + self.view.text[pos:]
+            ):
+                raise ValueError("Choose a word boundary for emphasis")
+
+        self._commit(
+            Replacement(a, b, mark + body + mark), Selection(caret, caret), verify
         )
 
     def emphasis(self, *, bold: bool) -> None:
@@ -356,6 +410,49 @@ class ProseSession:
                 raise ValueError("Invalid emphasis boundary")
 
         self._commit(edit, _shift(self.view.to_source(self.selection), delta), verify)
+
+    def clear_formatting(self) -> None:
+        """Strip mapped emphasis and headings, keeping link and code syntax."""
+        view = self.view
+        start, stop = sorted((self.selection.anchor, self.selection.position))
+        if start == stop:
+            start = view.text.rfind("\n", 0, start) + 1
+            stop = view.text.find("\n", stop)
+            if stop == -1:
+                stop = len(view.text)
+        source = view.revision.source
+        remove: set[int] = set()
+        for run in view.runs:
+            if run.stop <= start or run.visual >= stop:
+                continue
+            if run.level:
+                line = source.rfind("\n", 0, run.start) + 1
+                match = re.match(r"#{1,3}[ \t]+", source[line:])
+                if match:
+                    remove.update(range(line, line + match.end()))
+            if not (run.bold or run.italic):
+                continue
+            if run.visual < start or run.stop > stop:
+                raise ValueError("Select the complete emphasis span")
+            remove.update(_emphasis_markers(run, source))
+        if not remove:
+            return
+        lo, hi = min(remove), max(remove) + 1
+        body = "".join(source[i] for i in range(lo, hi) if i not in remove)
+        span = view.to_source(self.selection)
+
+        def shifted(pos: int) -> int:
+            return pos - sum(i < pos for i in remove)
+
+        def verify(candidate: ProseProjection) -> None:
+            if not candidate.rich or candidate.text != view.text:
+                raise ValueError("Select the complete formatted passage")
+
+        self._commit(
+            Replacement(lo, hi, body),
+            Selection(shifted(span.anchor), shifted(span.position)),
+            verify,
+        )
 
     def heading(self, level: int) -> None:
         """Set ATX heading level 1–3 or restore body text for one line."""

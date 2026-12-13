@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 3e250ca3
+**Commit:** 5eb74f3d
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-13)* **Entity and Event descriptions (KRT-203)**. Rich and Source
+  now edit the same Markdown document in both inspectors. Lists, quotations,
+  inline code, links and tables can be edited without rewriting unrelated
+  Markdown. Added autosave, undo and navigation coverage and updated writing Help.
 - *(2026-12-13)* **Markdown visual tables (KRT-202)**. The isolated Qt
   adapter now edits GFM table cells, rows, columns and alignment directly
   in Markdown. Undo restores the original spelling and selection. Entity

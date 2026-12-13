@@ -276,6 +276,10 @@ class WikiTableController(QObject):
 
     def insert(self) -> None:
         """Insert a small table immediately; grow it through the same menu."""
+        if prose := self.view.prose:
+            prose.command(prose.session.tables.insert)
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
         if (
             self.view.isReadOnly()
             or self.view._view_mode != "rich"
@@ -292,6 +296,10 @@ class WikiTableController(QObject):
 
     def row(self, after: bool) -> None:
         """Insert a row adjacent to the caret; row zero remains the header."""
+        if prose := self.view.prose:
+            prose.command(lambda: prose.session.tables.row(after=after))
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
         self._edit(
             lambda table, cursor: table.insertRows(
                 table.cellAt(cursor).row() + int(after), 1
@@ -300,6 +308,10 @@ class WikiTableController(QObject):
 
     def column(self, after: bool) -> None:
         """Insert a column adjacent to the caret."""
+        if prose := self.view.prose:
+            prose.command(lambda: prose.session.tables.column(after=after))
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
         self._edit(
             lambda table, cursor: table.insertColumns(
                 table.cellAt(cursor).column() + int(after), 1
@@ -308,6 +320,10 @@ class WikiTableController(QObject):
 
     def delete_row(self) -> None:
         """Remove the selected row; deleting the last row removes the table."""
+        if prose := self.view.prose:
+            prose.command(lambda: prose.session.tables.row(delete=True))
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
         if (table := self.view.textCursor().currentTable()) and table.rows() == 1:
             self.delete()
         else:
@@ -317,6 +333,10 @@ class WikiTableController(QObject):
 
     def delete_column(self) -> None:
         """Remove the selected column, including a one-column table."""
+        if prose := self.view.prose:
+            prose.command(lambda: prose.session.tables.column(delete=True))
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
         if (table := self.view.textCursor().currentTable()) and table.columns() == 1:
             self.delete()
         else:
@@ -328,6 +348,10 @@ class WikiTableController(QObject):
 
     def delete(self) -> None:
         """Delete one table as a single undoable local operation."""
+        if prose := self.view.prose:
+            prose.command(prose.session.tables.delete)
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
 
         def remove(table: QTextTable, cursor: QTextCursor) -> None:
             cursor.setPosition(table.firstPosition() - 1)
@@ -340,6 +364,15 @@ class WikiTableController(QObject):
 
     def align(self, alignment: Qt.AlignmentFlag) -> None:
         """Apply alignment to every cell in the active column."""
+        if prose := self.view.prose:
+            name = {
+                Qt.AlignmentFlag.AlignLeft: "left",
+                Qt.AlignmentFlag.AlignHCenter: "center",
+                Qt.AlignmentFlag.AlignRight: "right",
+            }[alignment]
+            prose.command(lambda: prose.session.tables.align(name))
+            self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+            return
 
         def apply(table: QTextTable, cursor: QTextCursor) -> None:
             column = table.cellAt(cursor).column()
@@ -358,6 +391,9 @@ class WikiTableController(QObject):
             or self.view._view_mode != "rich"
             or self.view.textCursor().currentTable() is None
         ):
+            return
+        if prose := self.view.prose:
+            prose.command(prose.session.strike)
             return
         cursor = self.view.textCursor()
         fmt = QTextCharFormat()

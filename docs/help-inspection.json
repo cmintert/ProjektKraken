@@ -13167,8 +13167,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._build_details_tab",
-      "sha256": "9ff880cccf5e07ee479973b2b2f5d68c5ba1709567ad41816eefa383566f9f71",
-      "review_note": "KRT-146: builds linked-event controls for composition into Overview History & context. Canonical Help corrected from the retired Timeline route; description, writing tools and save semantics are unchanged."
+      "sha256": "030b19e42f5cca8bae73d2dd09892789290fd882ca8c2294e3162775c2e13731",
+      "review_note": "KRT-203. The Entity Description uses the shared Markdown session. Existing Overview, baseline and dated-change routes still apply."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -13407,8 +13407,8 @@
     {
       "source": "src/gui/widgets/event_editor.py",
       "symbol": "EventEditorWidget._build_temporal_description_fields",
-      "sha256": "ade96d070fe02e5ed8582cbca160147f2cac4f83ce974283f41a1234076ac4a4",
-      "review_note": "KRT-179: Separate chronology and evidence actions remain under Timing options. The saved-date navigation action stays available in More actions."
+      "sha256": "55d52d2ecd051d23d922aef23c9cf31c4ebf72a2148e70b4dc32859619b75297",
+      "review_note": "KRT-203. The Event Description uses the shared Markdown session. Timing and save controls keep their existing meanings."
     },
     {
       "source": "src/gui/widgets/event_editor.py",
@@ -17271,8 +17271,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit.__init__",
-      "sha256": "603115a5abf0d2f09a887d0cfdbf404b00621ae297413657c4063c5530732d61",
-      "review_note": "KRT-150: existing writing Help now explains exact Markdown/HTML clipboard preservation. The Source notice uses the shared neutral mode banner with wrapped text; no new authoring commands or Help destinations are introduced."
+      "sha256": "baa40f22a5775625829927b58c969da9558d8b77d8ec40a42eea67a43e4a11d0",
+      "review_note": "KRT-203. Updated writing Help for supported Rich structures and recovery through the existing Source and inline notice controls."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17367,8 +17367,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._clear_formatting",
-      "sha256": "026dc3e6bca36775c9fe7b7824111abab3d5fc0c6e4eb1b785ad690093a32544",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "8c01b02fa6170253bc5fb14aff2c0eb218a80463e4a8230345f68054428ab207",
+      "review_note": "KRT-203. Clear Formatting now removes mapped headings and complete emphasis spans while keeping links. Updated the control excerpt."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17409,8 +17409,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._set_heading",
-      "sha256": "de8f3bd8b5c8c64c3cb189957b3d65620d724c9e20f5af4601d2f794e5698552",
-      "review_note": "KRT-158: heading commands remain available outside table cells; cells use inline content only. Updated canonical writing Help."
+      "sha256": "dae279e75a93365d96b818b7cd85da2177497b66ead874eb4c38febe04a91ec2",
+      "review_note": "KRT-203. H1 to H3 edit the current paragraph through the source session. Table cells remain excluded."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17439,14 +17439,14 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._toggle_bold",
-      "sha256": "577b711a00ee8a056005ac79f3012eaa32feb494d49a5154b86d1100a1766b8b",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "ecc0fc9ae8a082739a6dc4738b3a01f07a977ad4b2f9c843b4ecc54095bc7a41",
+      "review_note": "KRT-203. Bold toggles selected text or starts a bold word at the caret. Updated the selection guidance."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._toggle_italic",
-      "sha256": "a7158a3086a39b7ad404dbe952903a75a238f22efca9b97c1b32225230771102",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "4f27bf5f690125f7e67dd8725a3fdfeb6576c0df9bfce2374c93526f0392273c",
+      "review_note": "KRT-203. Italic toggles selected text or starts an italic word at the caret. Updated the selection guidance."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17475,8 +17475,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView.get_wiki_text",
-      "sha256": "a63fd57f3e9346554b1e0925d5a136d0dff7e10a102bffd91297e380fc2ac628",
-      "review_note": "KRT-158: reviewed root-frame table serialization, exact unchanged-source baseline, escaped cells and surrounding prose; canonical table Help describes semantic GFM after edits."
+      "sha256": "e067a5b53df1621b43e4c1a82d3baad485f4272d3c8bde93cb12c072dc956b61",
+      "review_note": "KRT-203. Saving reads the exact current Markdown revision. Updated the table guidance for local edits."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17487,8 +17487,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView.set_wiki_text",
-      "sha256": "c6f7d92c61ba70dcdd35a5bf426da29179e8e102c11ffe576cb64a98287136a7",
-      "review_note": "KRT-150: writing Help documents source preservation for unsupported Markdown and HTML, and undo across view changes. Programmatic loads establish a fresh history baseline; source/save Help destinations are retained."
+      "sha256": "00fb43f77e49d14d0c421419b1b326ece07463aaf459929e78722e46c40786a9",
+      "review_note": "KRT-203. Updated Rich and Source coverage. Unsupported Markdown opens in Source and a different record starts its own history."
     },
     {
       "source": "src/gui/widgets/writing_toolbar.py",

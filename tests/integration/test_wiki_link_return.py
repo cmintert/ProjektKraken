@@ -70,6 +70,67 @@ def session(qtbot, monkeypatch):
         window.close()
 
 
+@pytest.mark.parametrize("kind", ["entity", "event"])
+def test_source_first_autosave_and_record_history(session, db_service, qtbot, kind):
+    window, objects = session
+    item, other = objects[kind][:2]
+    original = (
+        "# Notes\r\n\r\n- **First**\r\n- Second\r\n\r\n"
+        "> Quote\r\n\r\n\r\n| Head | Link |\r\n| :----- | ---: |\r\n"
+        "| 🌒 | [[id:moon\\|Moon]] |"
+    )
+    item.description = original
+    insert = db_service.insert_entity if kind == "entity" else db_service.insert_event
+    get = db_service.get_entity if kind == "entity" else db_service.get_event
+    insert(item)
+    _, editor = start(window, objects, kind)
+    wrapper = editor.desc_edit
+    view = wrapper.editor
+    assert view._view_mode == "rich"
+    assert view.get_headings()[0][:2] == (1, "Notes")
+    changes = []
+    view.textChanged.connect(lambda: changes.append(wrapper.get_wiki_text()))
+    view.setTextCursor(view.document().find("Second"))
+    wrapper.toggle_view_mode()
+    assert view._view_mode == "source"
+    wrapper.toggle_view_mode()
+    assert view.textCursor().selectedText() == "Second"
+    assert not changes
+    qtbot.keyClicks(view, "Next")
+    expected = original.replace("Second", "Next")
+    assert changes[-1] == expected
+    assert len(changes) == 4
+    commands = []
+    window.editor_coordinator.command_requested.connect(commands.append)
+    editor._on_autosave()
+    assert len(commands) == 1
+    assert commands[0].execute(db_service).success
+    saved = get(item.id)
+    assert saved.description == expected
+    editor.finish_save(editor._pending_save_revision, True)
+    load = editor.load_entity if kind == "entity" else editor.load_event
+    load(saved)
+    view.undo()
+    assert wrapper.get_wiki_text() == expected.replace("Next", "N")
+    view.redo()
+    other.description = expected
+    load(other)
+    assert not view._history.can_undo()
+    view.undo()
+    assert wrapper.get_wiki_text() == expected
+    load(saved)
+    view.setTextCursor(view.document().find("Moon"))
+    assert view.textCursor().currentTable()
+    view._tables.actions["Insert row below"].trigger()
+    assert view.textCursor().currentTable().rows() == 3
+    view.undo()
+    assert wrapper.get_wiki_text() == expected
+    editor.reset_draft_tracking()
+    editor.set_dirty(False)
+    commands[0].undo(db_service)
+    assert get(item.id).description == original
+
+
 def editor_for(window, kind):
     return window.event_editor if kind == "event" else window.entity_editor
 

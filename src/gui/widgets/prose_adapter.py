@@ -1,8 +1,4 @@
-"""Isolated native adapter for exercising source-first prose before migration.
-
-No inspector installs this adapter. Its host supplies commands, link resolution
-and mode/error feedback. The QTextEdit is a projection owned by this adapter.
-"""
+"""Native Qt projection for source-owned Markdown editing."""
 
 from collections.abc import Callable
 
@@ -38,9 +34,14 @@ class ProseAdapter(QObject):
     rejected = Signal(str)
 
     def __init__(
-        self, view: QTextEdit, source: str, resolve: Callable[[str], LinkPresentation]
+        self,
+        view: QTextEdit,
+        source: str,
+        resolve: Callable[[str], LinkPresentation],
+        *,
+        highlighter: WikiPresentationHighlighter | None = None,
     ) -> None:
-        """Bind an isolated view. Only explicit commands can change the source."""
+        """Bind a view, sharing an inspector's existing presentation when supplied."""
         super().__init__(view)
         self.view = view
         self.session = ProseSession(source)
@@ -54,7 +55,7 @@ class ProseAdapter(QObject):
                 return LinkPresentation("link_neutral", target, True)
             return resolve(target)
 
-        self.highlighter = WikiPresentationHighlighter(
+        self.highlighter = highlighter or WikiPresentationHighlighter(
             view.document(), presentation, ThemeManager().get_theme()
         )
         self._commands: dict[str, Callable[[], None]] = {
@@ -70,7 +71,7 @@ class ProseAdapter(QObject):
             ShortcutManager.FORMAT_H1.sequence: lambda: self.session.heading(1),
             ShortcutManager.FORMAT_H2.sequence: lambda: self.session.heading(2),
             ShortcutManager.FORMAT_H3.sequence: lambda: self.session.heading(3),
-            ShortcutManager.OUTLINE_DEMOTE.sequence: self.session.indent,
+            ShortcutManager.OUTLINE_DEMOTE.sequence: lambda: self.session.indent(),
             ShortcutManager.OUTLINE_PROMOTE.sequence: lambda: self.session.indent(
                 outdent=True
             ),
@@ -123,7 +124,7 @@ class ProseAdapter(QObject):
         )
         with QSignalBlocker(self.view):
             self.highlighter.rich = projection.rich
-            self.view.setPlainText(projection.text)
+            QTextEdit.setPlainText(self.view, projection.text)
             cursor = QTextCursor(self.view.document())
             cursor.beginEditBlock()
             build_tables(cursor, projection)

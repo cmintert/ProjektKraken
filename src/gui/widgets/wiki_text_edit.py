@@ -75,6 +75,7 @@ from src.gui.utils.icon_loader import load_icon
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.suggestion_effects import apply_suggestion_effects
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.description_prose import DescriptionProse
 from src.gui.widgets.spell_check_controller import SpellCheckController
 from src.gui.widgets.wiki_link_presentation import (
     LinkPresentation,
@@ -191,6 +192,7 @@ class WikiTextEditView(QTextEdit):
         from src.gui.widgets.wiki_keyboard import WritingKeyboardController
 
         self._keyboard = WritingKeyboardController(self)
+        self.prose: DescriptionProse | None = None
         self._completer: Optional[QCompleter] = None
         self._completion_map: dict[str, tuple[str, str]] = {}
         self._completion_rows: list[tuple[str, str, str]] = []
@@ -336,6 +338,9 @@ class WikiTextEditView(QTextEdit):
     @Slot()
     def toggle_view_mode(self) -> None:
         """Switch presentation without turning a view change into a prose edit."""
+        if self.prose:
+            self.prose.switch()
+            return
         with QSignalBlocker(self):
             self._switch_view_mode()
         self._update_link_colors()
@@ -428,6 +433,10 @@ class WikiTextEditView(QTextEdit):
 
     def setPlainText(self, text: str) -> None:  # noqa: N802
         """Treat an external text replacement as a fresh history baseline."""
+        if self.prose:
+            self.prose.load(text, force=True)
+            self.textChanged.emit()
+            return
         self._clear_source_baseline()
         super().setPlainText(text)
         if hasattr(self, "_history") and not self._history.suspended:
@@ -469,6 +478,9 @@ class WikiTextEditView(QTextEdit):
     def insertFromMimeData(self, source: QMimeData) -> None:  # noqa: N802
         """Preserve clipboard structures that cannot round-trip through Rich view."""
         if self.isReadOnly():
+            return
+        if self.prose:
+            self.prose.paste_mime(source)
             return
         text = source.text()
         html = source.html()
@@ -890,6 +902,9 @@ class WikiTextEditView(QTextEdit):
     def set_wiki_text(self, text: Optional[str], force: bool = False) -> None:
         """Load saved Markdown, preserving unsupported syntax in Source view."""
         text = text or ""
+        if self.prose:
+            self.prose.load(text, force=force)
+            return
         mode = "source" if requires_source_mode(text) else self._view_mode
         if not force and mode == self._view_mode and self.get_wiki_text() == text:
             self._current_wiki_text = text
@@ -952,6 +967,8 @@ class WikiTextEditView(QTextEdit):
 
         If in 'source' mode, returns the raw text directly.
         """
+        if self.prose:
+            return self.prose.source
         if hasattr(self, "_view_mode") and self._view_mode == "source":
             return self.toPlainText()
         if self.document().isEmpty():
@@ -1033,7 +1050,7 @@ class WikiTextEditView(QTextEdit):
                         and stripped.startswith(" ")
                     ):
                         headings.append((level, stripped.strip(), pos))
-                pos += len(line) + 1  # +1 for newline character
+                pos += len(line.encode("utf-16-le")) // 2 + 1
             return headings
 
         # Rich mode: Iterate blocks
@@ -1226,6 +1243,15 @@ class WikiTextEditView(QTextEdit):
             return
         tc = QTextCursor(cursor)
         target = f"id:{item_id}" if item_id else label
+        if self.prose:
+            self.setTextCursor(tc)
+            space = (
+                separate_following_word
+                and str(self.document().characterAt(tc.selectionEnd())).isalnum()
+            )
+            session = self.prose.session
+            self.prose.command(lambda: session.insert_link(target, label, space=space))
+            return
         continuation = QTextCharFormat(tc.charFormat())
         continuation.setAnchor(False)
         continuation.setAnchorHref("")
@@ -1378,7 +1404,9 @@ class WikiTextEditView(QTextEdit):
         In Source mode: wraps/unwraps selection with **
         In Rich mode: applies/removes bold QTextCharFormat
         """
-        if self._view_mode == "source":
+        if self.prose and self._view_mode == "rich":
+            self.prose.emphasis(bold=True)
+        elif self._view_mode == "source":
             self._toggle_markdown_format("**")
         else:
             self._toggle_rich_format("bold")
@@ -1389,14 +1417,19 @@ class WikiTextEditView(QTextEdit):
         In Source mode: wraps/unwraps selection with *
         In Rich mode: applies/removes italic QTextCharFormat
         """
-        if self._view_mode == "source":
+        if self.prose and self._view_mode == "rich":
+            self.prose.emphasis(bold=False)
+        elif self._view_mode == "source":
             self._toggle_markdown_format("*")
         else:
             self._toggle_rich_format("italic")
 
     def _clear_formatting(self) -> None:
         """Removes all formatting (headings, bold, italic) from selection."""
-        if self._view_mode == "source":
+        if self.prose and self._view_mode == "rich":
+            session = self.prose.session
+            self.prose.command(session.clear_formatting)
+        elif self._view_mode == "source":
             self._clear_source_formatting()
         else:
             self._clear_rich_formatting()
@@ -1478,7 +1511,10 @@ class WikiTextEditView(QTextEdit):
         """
         if self._view_mode == "rich" and self.textCursor().currentTable() is not None:
             return
-        if self._view_mode == "source":
+        if self.prose and self._view_mode == "rich":
+            session = self.prose.session
+            self.prose.command(lambda: session.heading(level))
+        elif self._view_mode == "source":
             self._set_markdown_heading(level)
         else:
             self._set_rich_heading(level)
@@ -2123,7 +2159,9 @@ class WikiTextEdit(QFrame):
     completion_prefix_changed = Signal(str)
     minimum_width_changed = Signal(int)
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, parent: Optional[QWidget] = None, *, source_first: bool = False
+    ) -> None:
         """Initialize the wiki text edit wrapper widget.
 
         Args:
@@ -2214,6 +2252,22 @@ class WikiTextEdit(QFrame):
         # Connect to theme changes
         connect_theme(self, self._on_theme_changed)
         self._apply_editor_width_limit()
+
+        if source_first:
+            self.editor.prose = DescriptionProse(self.editor)
+            self.editor.prose.rejected.connect(self.link_notice.setText)
+            self.editor.prose.rejected.connect(self.link_notice.show)
+            self.editor.prose.projected.connect(self.link_notice.hide)
+            self.editor.view_mode_changed.connect(self._update_toc)
+
+    def load_description(self, record: str, source: str) -> None:
+        """Reset undo across record changes, even for identical descriptions."""
+        prose = self.editor.prose
+        changed = prose is not None and prose.record != record
+        if prose:
+            prose.record = record
+        self.editor.set_wiki_text(source, force=changed)
+        self._update_toc()
 
     def apply_description_font(self, choice: str) -> None:
         """Apply the local writing face without editing the draft or its history."""
