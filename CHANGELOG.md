@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** ce2a988e
+**Commit:** 853cca27
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-13)* **Inspector history tests**. Verify that Undo and Redo
+  restore the exact description after splitting, resetting and resizing
+  the inspector using the editor's Markdown history.
 
 - *(2026-12-13)* **Return to Rendered view (KRT-209)**. Use the button in
   the Source banner or the View menu even when the caret is on a hidden

@@ -235,6 +235,7 @@ def test_auxiliary_split_return_and_reset_preserve_live_content(editor, section_
     )
     content = home.content
     document = editor.desc_edit.editor.document()
+    original = editor.desc_edit.get_wiki_text()
     editor.desc_edit.editor.moveCursor(QTextCursor.MoveOperation.End)
     editor.desc_edit.editor.insertPlainText(" rebuilt")
     cursor = editor.desc_edit.editor.textCursor()
@@ -265,7 +266,10 @@ def test_auxiliary_split_return_and_reset_preserve_live_content(editor, section_
     cursor = editor.desc_edit.editor.textCursor()
     assert (cursor.anchor(), cursor.position()) == selection
     assert editor.has_unsaved_changes()
-    assert document.isUndoAvailable()
+    editor.desc_edit.editor.undo()
+    assert editor.desc_edit.get_wiki_text() == original
+    editor.desc_edit.editor.redo()
+    assert editor.desc_edit.get_wiki_text() == original + " rebuilt"
 
 
 def tabs_count(inspector):
@@ -556,7 +560,8 @@ def test_auxiliary_reset_does_not_leave_deferred_deletion_with_content(editor, q
 
 def test_selection_scroll_and_undo_survive_navigation_and_resize(editor, qtbot):
     text = editor.desc_edit.editor
-    text.setPlainText("\n".join(f"Paragraph {i}" for i in range(100)))
+    original = "\n".join(f"Paragraph {i}" for i in range(100))
+    text.setPlainText(original)
     text.moveCursor(QTextCursor.MoveOperation.End)
     text.insertPlainText(" newer draft")
     cursor = text.textCursor()
@@ -576,10 +581,11 @@ def test_selection_scroll_and_undo_survive_navigation_and_resize(editor, qtbot):
     assert text.document() is document
     assert (text.textCursor().anchor(), text.textCursor().position()) == (10, 25)
     assert scroll.value() == position
-    assert document.isUndoAvailable()
     text.undo()
-    assert not text.toPlainText().endswith(" newer draft")
+    assert text.get_wiki_text() == original
     assert editor.has_unsaved_changes()
+    text.redo()
+    assert text.get_wiki_text() == original + " newer draft"
 
 
 def test_collapsed_summary_indicates_retained_content(editor):
