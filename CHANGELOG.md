@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** c22a98bb
+**Commit:** 6a584e68
 ---
 
 # Changelog
@@ -12,6 +12,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-13)* **Description editing (KRT-206)**. Reviewed AI Append
+  and Replace now share Markdown undo history in Entity and Event drafts.
+  Copy and cut preserve complete WikiLinks and formatting. Native edits
+  use the selected occurrence even when labels repeat. Added clipboard,
+  replacement, undo and autosave regression tests.
 
 - *(2026-12-13)* **Keyboard editing in descriptions (KRT-205)**. Enter on
   an empty quotation or list item now leaves room to type before a table.

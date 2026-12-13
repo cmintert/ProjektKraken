@@ -3,6 +3,7 @@
 import re
 from collections.abc import Callable
 
+from src.core.ai_generation import GenerationReviewResult, apply_reviewed_generation
 from src.core.markdown_document import (
     MarkdownDocument,
     Replacement,
@@ -20,6 +21,7 @@ from src.core.prose_structure import (
 )
 from src.core.prose_table_commands import TableCommands
 from src.core.prose_tables import escape_cell
+from src.core.prose_transfer import inline_bounds, transfer_range
 
 
 def _shift(span: Selection, delta: int) -> Selection:
@@ -72,19 +74,15 @@ class ProseSession:
         try:
             self.selection = self.view.to_visual(span)
         except ValueError:
-            if self.view.rich and span.anchor == span.position == len(
-                self.view.revision.source
-            ):
-                last = self.view.runs[-1]
-                suffix = self.view.revision.source[last.end :]
-                if last.wrapper and suffix.startswith(last.wrapper.suffix):
-                    suffix = suffix[len(last.wrapper.suffix) :]
-                    if not suffix:
-                        self.selection = Selection(last.stop, last.stop)
+            if self.view.rich and span.anchor == span.position:
+                # Paste can finish after a closing delimiter, including in cells.
+                for run in reversed(self.view.runs):
+                    if (
+                        inline_bounds(run, self.view.revision.source)[1]
+                        == span.position
+                    ):
+                        self.selection = Selection(run.stop, run.stop)
                         return
-                if suffix and not suffix.strip("*_]"):
-                    self.selection = Selection(last.stop, last.stop)
-                    return
             self.view = ProseProjection.build(self.view.revision, rich=False)
             self.selection = self.view.to_visual(span)
 
@@ -131,6 +129,69 @@ class ProseSession:
         )
         self.view = projected
         self._restore(after)
+
+    def apply_generation(self, result: GenerationReviewResult) -> None:
+        """Apply one reviewed operation without resetting document history."""
+        source = self.view.revision.source
+        updated = apply_reviewed_generation(source, result)
+        if updated == source or not result.text:
+            return
+        start = len(source) if updated.startswith(source) else 0
+        self._commit(
+            Replacement(start, len(source), updated[start:]),
+            Selection(len(updated), len(updated)),
+        )
+
+    def paste_markdown(self, text: str) -> None:
+        """Insert a Markdown fragment without treating its delimiters as keystrokes."""
+        a, b = sorted((self.selection.anchor, self.selection.position))
+        run = self.view.run_at(a)
+        if not self.view.rich or (a == b and not run.cell):
+            self.type_text(text)
+            return
+        if a != b and (a, b) == (0, len(self.view.text)):
+            self._commit(
+                Replacement(0, len(self.view.revision.source), text),
+                Selection(len(text), len(text)),
+            )
+            return
+        if run.cell and re.search(r"[\n\r\t\u2028\u2029]", text):
+            self.type_text(text)
+            return
+        if (run.link or run.wrapper) and (a > run.visual or b < run.stop):
+            self.type_text(text)
+            return
+        start, end = transfer_range(self.view, self.selection)
+        if run.cell:
+            text = re.sub(r"(?<!\\)\|", r"\\|", text)
+
+        def verify(view: ProseProjection) -> None:
+            if run.cell and not any(r.cell == run.cell for r in view.runs):
+                raise ValueError("Paste into this table in Source")
+
+        caret = start + len(text)
+        self._commit(Replacement(start, end, text), Selection(caret, caret), verify)
+
+    def replace_native(self, text: str) -> None:
+        """Keep label edits local and validate cuts spanning multiple styles."""
+        a, b = sorted((self.selection.anchor, self.selection.position))
+        if self.view.rich and not text and (a, b) == (0, len(self.view.text)):
+            self._commit(
+                Replacement(0, len(self.view.revision.source), ""), Selection(0, 0)
+            )
+            return
+        if not self.view.rich or b <= self.view.run_at(a).stop:
+            self.type_text(text)
+            return
+        start, end = transfer_range(self.view, self.selection)
+        expected = self.view.text[:a] + text + self.view.text[b:]
+
+        def verify(view: ProseProjection) -> None:
+            if not view.rich or view.text != expected:
+                raise ValueError("Edit across these formatting boundaries in Source")
+
+        caret = start + len(text)
+        self._commit(Replacement(start, end, text), Selection(caret, caret), verify)
 
     def _range(self) -> tuple[Run, int, int]:
         a, b = sorted((self.selection.anchor, self.selection.position))

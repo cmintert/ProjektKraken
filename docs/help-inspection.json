@@ -13293,8 +13293,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._on_text_generated",
-      "sha256": "d6c4e099bd1e66e160e9d0722ab04ea26d937723b2b781fab9e5ec3314594a08",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "7fdb033afbe802d38a9b7f54df2813aa21576bbaac5164e98354cf5b456136cc",
+      "review_note": "KRT-206 keeps the documented explicit Append and Replace choices. Applying a reviewed result now preserves Markdown and undo history."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -13491,8 +13491,8 @@
     {
       "source": "src/gui/widgets/event_editor.py",
       "symbol": "EventEditorWidget._on_text_generated",
-      "sha256": "d6c4e099bd1e66e160e9d0722ab04ea26d937723b2b781fab9e5ec3314594a08",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "7fdb033afbe802d38a9b7f54df2813aa21576bbaac5164e98354cf5b456136cc",
+      "review_note": "KRT-206 keeps the documented explicit Append and Replace choices. Applying a reviewed result now preserves Markdown and undo history."
     },
     {
       "source": "src/gui/widgets/event_editor.py",

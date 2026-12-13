@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.core.markdown_document import Selection
 from src.core.prose_session import ProseSession
+from src.core.prose_transfer import clipboard_markdown, native_edit
 from src.core.wiki_markdown_grammar import clipboard_html_requires_source
 from src.gui.widgets.prose_adapter import ProseAdapter
 
@@ -32,6 +33,8 @@ class DescriptionProse(ProseAdapter):
         self._source_requested = False
         self._mark = ""
         self._published = self.session.document.current
+        self._native_range: tuple[int, int, int] | None = None
+        view.document().contentsChange.connect(self._track_change)
         self.projected.connect(self._publish)
 
     @property
@@ -81,23 +84,41 @@ class DescriptionProse(ProseAdapter):
         if changed:
             view.textChanged.emit()
 
+    def selection_mime(self) -> QMimeData:
+        """Publish visible text and the selected Markdown without Qt serialization."""
+        self._capture()
+        data = QMimeData()
+        view = self.session.view
+        selection = self.session.selection
+        a, b = sorted((selection.anchor, selection.position))
+        data.setText(view.text[a:b])
+        if view.rich:
+            data.setHtml(self.view.textCursor().selection().toHtml())
+        markdown = clipboard_markdown(view, selection)
+        data.setData("text/markdown", markdown.encode("utf-8"))
+        return data
+
+    def _track_change(self, position: int, removed: int, added: int) -> None:
+        if not self.view.signalsBlocked():
+            self._native_range = position, removed, added
+
     def _unowned_change(self) -> None:
         """Translate native cursor replacements, e.g. spelling and Source indentation."""
+        change, self._native_range = self._native_range, None
         old, new = self.session.view.text, self.view.toPlainText()
         if old == new:
             return
-        start = 0
-        while start < min(len(old), len(new)) and old[start] == new[start]:
-            start += 1
-        end, stop = len(old), len(new)
-        while min(end, stop) > start and old[end - 1] == new[stop - 1]:
-            end -= 1
-            stop -= 1
-        self.session.selection = Selection(start, end)
         try:
-            self.session.type_text(new[start:stop])
+            if change is None or self.view.isReadOnly() or not self.view.isEnabled():
+                raise ValueError("This edit cannot be applied")
+            span, text = native_edit(self.session.view, new, *change)
+            if self.session.selection != Selection(span.position, span.anchor):
+                self.session.selection = span
+            self.session.replace_native(text)
         except ValueError as error:
+            self._render()
             self.rejected.emit(str(error))
+            return
         # The original native textChanged is still being delivered.
         self._published = self.session.document.current
         if new != self.session.view.text or self.session.view.rich:
@@ -109,10 +130,16 @@ class DescriptionProse(ProseAdapter):
         """Prefer exact Markdown and preserve unsupported clipboard HTML."""
         if data.hasFormat("text/markdown"):
             try:
-                self.paste(bytes(data.data("text/markdown").data()).decode("utf-8"))
-                return
+                markdown = bytes(data.data("text/markdown").data()).decode("utf-8")
             except UnicodeDecodeError:
                 pass
+            else:
+                cursor = self.view.textCursor()
+                if cursor.hasSelection() or cursor.currentTable():
+                    self.command(lambda: self.session.paste_markdown(markdown))
+                else:
+                    self.paste(markdown)
+                return
         if (
             data.hasHtml()
             and self.session.view.rich
@@ -154,9 +181,7 @@ class DescriptionProse(ProseAdapter):
             self.paste_mime(QApplication.clipboard().mimeData())
             return True
         if event.matches(QKeySequence.StandardKey.Cut):
-            if self.view.textCursor().hasSelection():
-                self.view.copy()
-                self.insert("")
+            self.view.cut()
             return True
         handled = super()._key(event)
         if handled and typing:

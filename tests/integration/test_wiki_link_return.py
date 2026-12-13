@@ -131,6 +131,49 @@ def test_source_first_autosave_and_record_history(session, db_service, qtbot, ki
     assert get(item.id).description == original
 
 
+@pytest.mark.parametrize("kind", ["entity", "event"])
+def test_reviewed_description_survives_autosave(session, db_service, kind):
+    from src.core.ai_generation import GenerationApplyMode, GenerationReviewResult
+
+    window, objects = session
+    item = objects[kind][0]
+    original = "# Port\r\n\r\n- **Home** [[id:123|Moon]]\r\n\r\n> Quote"
+    item.description = original
+    insert = db_service.insert_entity if kind == "entity" else db_service.insert_event
+    get = db_service.get_entity if kind == "entity" else db_service.get_event
+    insert(item)
+    _, editor = start(window, objects, kind)
+    wrapper = editor.desc_edit
+    view = wrapper.editor
+    changes = []
+    view.textChanged.connect(lambda: changes.append(wrapper.get_wiki_text()))
+    emit = editor.llm_generator.text_generated.emit
+    emit(GenerationReviewResult(GenerationApplyMode.APPEND, "*New*"))
+    expected = original + "\n\n*New*"
+    assert changes == [expected]
+    commands = []
+    window.editor_coordinator.command_requested.connect(commands.append)
+    editor._on_autosave()
+    assert len(commands) == 1
+    assert commands[0].execute(db_service).success
+    saved = get(item.id)
+    assert saved.description == expected
+    editor.finish_save(editor._pending_save_revision, True)
+    load = editor.load_entity if kind == "entity" else editor.load_event
+    load(saved)
+    view.undo()
+    assert wrapper.get_wiki_text() == original
+    assert (view.textCursor().anchor(), view.textCursor().position()) == (10, 5)
+    view.redo()
+    assert wrapper.get_wiki_text() == expected
+    emit(GenerationReviewResult(GenerationApplyMode.REPLACE, "# Replaced"))
+    assert wrapper.get_wiki_text() == "# Replaced"
+    view.undo()
+    assert wrapper.get_wiki_text() == expected
+    editor.reset_draft_tracking()
+    editor.set_dirty(False)
+
+
 def editor_for(window, kind):
     return window.event_editor if kind == "event" else window.entity_editor
 

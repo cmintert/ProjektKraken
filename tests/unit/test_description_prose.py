@@ -182,6 +182,112 @@ def test_native_replacement_and_link_picker(writing):
     assert writing.get_wiki_text() == "A mistke\r\n\r\n> More"
 
 
+@pytest.mark.parametrize("source_mode", [False, True])
+@pytest.mark.parametrize(
+    "token,visible", [("[[id:123|Moon]]", "Moon"), ("**Bold**", "Bold")]
+)
+def test_exact_clipboard(writing, source_mode, token, visible):
+    writing.load_description("one", f"See {token} here")
+    view = writing.editor
+    if source_mode:
+        writing.toggle_view_mode()
+    shown = token if source_mode else visible
+    view.setTextCursor(view.document().find(shown))
+    data = view.createMimeDataFromSelection()
+    assert data.text() == shown
+    assert bytes(data.data("text/markdown")).decode() == token
+    writing.load_description("two", "")
+    view.insertFromMimeData(data)
+    assert writing.get_wiki_text() == token
+    view.undo()
+    assert writing.get_wiki_text() == ""
+    view.redo()
+    assert writing.get_wiki_text() == token
+
+
+def test_clipboard_preserves_document_and_table_link(writing):
+    source = "# Port\r\n\r\n| H | C |\r\n| --- | --- |\r\n| [[id:123\\|Moon]] | Home |"
+    writing.load_description("one", source)
+    view = writing.editor
+    view.selectAll()
+    data = view.createMimeDataFromSelection()
+    assert bytes(data.data("text/markdown")).decode() == source
+    writing.load_description("two", "Replace **everything**")
+    view.selectAll()
+    view.insertFromMimeData(data)
+    assert writing.get_wiki_text() == source
+    assert view._view_mode == "rich"
+    view.setTextCursor(view.document().find("Moon"))
+    link = view.createMimeDataFromSelection()
+    assert bytes(link.data("text/markdown")).decode() == "[[id:123|Moon]]"
+    view.setTextCursor(view.document().find("Home"))
+    view.insertFromMimeData(link)
+    assert writing.get_wiki_text() == source.replace("Home", "[[id:123\\|Moon]]")
+    assert view._view_mode == "rich"
+    view.undo()
+    assert writing.get_wiki_text() == source
+    view.undo()
+    assert writing.get_wiki_text() == "Replace **everything**"
+
+
+@pytest.mark.parametrize("snippet", ["See Mo", "oon here", "Mo"])
+def test_partial_clipboard_excludes_hidden_syntax(writing, snippet):
+    writing.load_description("one", "See **[[id:123|Moon]]** here")
+    view = writing.editor
+    view.setTextCursor(view.document().find(snippet))
+    data = view.createMimeDataFromSelection()
+    assert bytes(data.data("text/markdown")).decode() == snippet
+
+
+@pytest.mark.parametrize("body", ["{} two", "one {}"])
+def test_link_inside_longer_emphasis(writing, body):
+    token = "[[id:123|Moon]]"
+    writing.load_description("one", "**" + body.format(token) + "**")
+    view = writing.editor
+    view.setTextCursor(view.document().find("Moon"))
+    assert (
+        bytes(view.createMimeDataFromSelection().data("text/markdown")).decode()
+        == token
+    )
+
+
+def test_native_repeated_label(writing):
+    original = "\U0001f312 [[id:123|Moon]]Moon"
+    writing.load_description("one", original)
+    view = writing.editor
+    view.document().find("Moon").removeSelectedText()
+    assert writing.get_wiki_text() == "\U0001f312 Moon"
+    view.undo()
+    assert writing.get_wiki_text() == original
+
+
+@pytest.mark.parametrize("context", [False, True])
+def test_cut_repeated_label(writing, qtbot, context, request):
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.platformName() != "offscreen":
+        pytest.skip("Only write to an isolated clipboard")
+    request.addfinalizer(QApplication.clipboard().clear)
+    original = "[[id:123|Moon]] Moon"
+    writing.load_description("one", original)
+    view = writing.editor
+    view.setTextCursor(view.document().find("Moon "))
+    changes = []
+    view.textChanged.connect(lambda: changes.append(writing.get_wiki_text()))
+    if context:
+        menu = view.createStandardContextMenu()
+        next(a for a in menu.actions() if a.objectName() == "edit-cut").trigger()
+    else:
+        qtbot.keyClick(view, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+    assert changes == ["Moon"]
+    qtbot.keyClick(view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+    assert writing.get_wiki_text() == original
+    view.undo()
+    assert writing.get_wiki_text() == "Moon"
+    view.undo()
+    assert writing.get_wiki_text() == original
+
+
 def test_paste_markdown_and_table_menu(writing, qtbot):
     view = writing.editor
     data = QMimeData()

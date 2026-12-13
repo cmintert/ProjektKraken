@@ -469,6 +469,12 @@ class WikiTextEditView(QTextEdit):
             action.setEnabled(enabled and not self.isReadOnly())
         return menu
 
+    def createMimeDataFromSelection(self) -> QMimeData:  # noqa: N802
+        """Use source-owned clipboard content for inspector descriptions."""
+        if self.prose:
+            return self.prose.selection_mime()
+        return super().createMimeDataFromSelection()
+
     def canInsertFromMimeData(self, source: QMimeData) -> bool:  # noqa: N802
         """Allow HTML-only source preservation through native Paste and drop."""
         return not self.isReadOnly() and (

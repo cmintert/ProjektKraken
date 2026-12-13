@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.ai_generation import GenerationReviewResult, apply_reviewed_generation
+from src.core.ai_generation import GenerationReviewResult
 from src.core.authoring_context import EntityAuthoringContext
 from src.core.command import LoreMutationEffect
 from src.core.entities import Entity
@@ -1488,13 +1488,9 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         if not isinstance(result, GenerationReviewResult) or not result.text:
             return
 
-        current = self.desc_edit.toPlainText()
-        new_text = apply_reviewed_generation(current, result)
-        if new_text == current:
-            return
-
-        self.desc_edit.setPlainText(new_text)
-        self.set_dirty(True)
+        prose = self.desc_edit.editor.prose
+        if prose and result.target_id in (None, prose.record):
+            prose.command(lambda: prose.session.apply_generation(result))
 
     def minimumSizeHint(self) -> QSize:
         """Override to prevent dock collapse.
