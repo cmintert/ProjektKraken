@@ -14,7 +14,9 @@ For example, a path crossing a region establishes geometric overlap, not
 political permission to cross it.
 
 **World Context** supplies that factual snapshot to Event generation at the
-draft Event date. **Retrieved Context** separately uses similarity search
+draft Event date. Relationships tied to that Event use its draft timing,
+including authored uncertainty and Event-relative timing.
+**Retrieved Context** separately uses similarity search
 against the AI index. Relevant-looking text is not independent verification of
 a historical claim. These options can be enabled independently.
 

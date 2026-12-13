@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 40ffba7d
+**Commit:** 3bb5d4c6
 ---
 
 # Changelog
@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-13)* **World Context Help (KRT-210)**. Document draft timing
+  for Event-bound relationships and record the inspection review.
 
 - *(2026-12-13)* **Event World Context (KRT-210)**. Resolve Event-bound
   relationships consistently against unsaved timing in the inspector and

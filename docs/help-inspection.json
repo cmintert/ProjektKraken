@@ -13942,8 +13942,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._hash_source_description",
-      "sha256": "5268fea78619d70f7adfdd734f75e5c93e1e980f62fdae83aba6fb6c6d872ad6",
-      "review_note": "KRT-96: applying a response now guards Entity viewing date and mode as well as draft text; review Help retains explicit Replace/Append ownership."
+      "sha256": "8a9c72b28d4513b011752b8bae799c8657c81629e4aaa145430e8d8338267629",
+      "review_note": "KRT-210. The apply guard now includes authored draft timing, including edits that preserve the numeric start. Help still accurately describes explicit Replace and Append."
     },
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
@@ -14042,8 +14042,8 @@
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
       "symbol": "LLMGenerationWidget._preview_authoring_context",
-      "sha256": "7597c3720ce94c8b55d2a1e41088a8147606c9a89974ed955a4872ab5fd2b3ea",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "998b41cfff5ea315dc8f6be1418cb2cd7aa5c3428a94fbd0ef9fb35c8f92725e",
+      "review_note": "KRT-210. Preview and generation use the same detached Event timing. The World Context guide explains how the draft date governs saved facts and Event-bound relationships."
     },
     {
       "source": "src/gui/widgets/llm_generation_widget.py",
