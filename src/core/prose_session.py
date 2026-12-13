@@ -49,6 +49,7 @@ class ProseSession:
         self.view = ProseProjection.build(self.document.current)
         self._prefer_rich = self.view.rich
         self.selection = Selection(0, 0)
+        self._input_origin: Selection | None = None
 
     def switch(self, rich: bool) -> None:
         """Change presentation only when both current endpoints can be represented."""
@@ -123,7 +124,7 @@ class ProseSession:
         self.document.apply(
             self.view.revision,
             (edit,),
-            before=self.view.to_source(self.selection),
+            before=self._input_origin or self.view.to_source(self.selection),
             after=after,
             validate=validate,
         )
@@ -172,17 +173,29 @@ class ProseSession:
         caret = start + len(text)
         self._commit(Replacement(start, end, text), Selection(caret, caret), verify)
 
-    def replace_native(self, text: str) -> None:
-        """Keep label edits local and validate cuts spanning multiple styles."""
+    def replace_range(self, span: Selection, text: str) -> None:
+        """Replace an inferred range, retaining the actual caret for undo."""
+        before = self.selection
+        self._input_origin = self.view.to_source(before)
+        try:
+            self.selection = span
+            self.replace_input(text)
+        except ValueError:
+            self.selection = before
+            raise
+        finally:
+            self._input_origin = None
+
+    def replace_input(self, text: str) -> bool:
+        """Share guarded selection replacement between keyboard, IME and Qt."""
         a, b = sorted((self.selection.anchor, self.selection.position))
-        if self.view.rich and not text and (a, b) == (0, len(self.view.text)):
-            self._commit(
-                Replacement(0, len(self.view.revision.source), ""), Selection(0, 0)
-            )
-            return
-        if not self.view.rich or b <= self.view.run_at(a).stop:
-            self.type_text(text)
-            return
+        if (
+            not self.view.rich
+            or b <= self.view.run_at(a).stop
+            or (a, b) == (0, len(self.view.text))
+            or self.view.text[a:b] == "\n"
+        ):
+            return self.type_text(text)
         start, end = transfer_range(self.view, self.selection)
         expected = self.view.text[:a] + text + self.view.text[b:]
 
@@ -192,6 +205,7 @@ class ProseSession:
 
         caret = start + len(text)
         self._commit(Replacement(start, end, text), Selection(caret, caret), verify)
+        return False
 
     def _range(self) -> tuple[Run, int, int]:
         a, b = sorted((self.selection.anchor, self.selection.position))
@@ -207,7 +221,7 @@ class ProseSession:
             self.view.text
             and sorted((self.selection.anchor, self.selection.position))
             == [0, len(self.view.text)]
-            and len(self.view.runs) > 1
+            and (len(self.view.runs) > 1 or (not text and self._input_origin is None))
         ):
             caret = len(text)
             self._commit(
@@ -243,7 +257,7 @@ class ProseSession:
             new = self.document.apply(
                 self.view.revision,
                 (Replacement(start, end, text),),
-                before=Selection(start, start),
+                before=self._input_origin or Selection(start, start),
                 after=after,
             )
             self.view = self.view.inserted(new, pos, text)
@@ -331,13 +345,20 @@ class ProseSession:
         a, b = sorted((self.selection.anchor, self.selection.position))
         if not self.view.rich or text or self.view.text[a:b] != "\n":
             return False
-        if self.view.run_at(a).cell or self.view.run_at(b).cell:
+        left, right = self.view.run_at(a), self.view.run_at(b)
+        if left.cell or right.cell:
             raise ValueError("Use table commands to change the grid")
-        span = self.view.to_source(self.selection)
-        start, end = sorted((span.anchor, span.position))
-        if self.view.revision.source[start:end].strip("\r\n"):
+        source = self.view.revision.source
+        start = inline_bounds(left, source)[1]
+        end = inline_bounds(right, source)[0]
+        if end <= start or source[start:end].strip("\r\n"):
             return False
-        self._commit(Replacement(start, end, ""), Selection(start, start))
+
+        def verify(view: ProseProjection) -> None:
+            if not view.rich or view.text != self.view.text[:a] + self.view.text[b:]:
+                raise ValueError("Join these paragraphs in Source")
+
+        self._commit(Replacement(start, end, ""), Selection(start, start), verify)
         return True
 
     def _label(self, run: Run, start: int, end: int, text: str) -> None:

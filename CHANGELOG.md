@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 6a584e68
+**Commit:** 78c479e8
 ---
 
 # Changelog
@@ -12,6 +12,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-13)* **Description keyboard editing (KRT-207)**. Ctrl+Backspace
+  and Ctrl+Delete remove words. Backspace can promote a populated list item
+  or join paragraphs beside formatting. Keyboard and input method edits
+  preserve undo context. Cancelling composition leaves the selected text
+  intact. Added regression tests for these gestures in the writing surface.
 
 - *(2026-12-13)* **Description editing (KRT-206)**. Reviewed AI Append
   and Replace now share Markdown undo history in Entity and Event drafts.

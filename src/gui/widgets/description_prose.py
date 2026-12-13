@@ -114,7 +114,7 @@ class DescriptionProse(ProseAdapter):
             span, text = native_edit(self.session.view, new, *change)
             if self.session.selection != Selection(span.position, span.anchor):
                 self.session.selection = span
-            self.session.replace_native(text)
+            self.session.replace_input(text)
         except ValueError as error:
             self._render()
             self.rejected.emit(str(error))

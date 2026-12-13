@@ -2,7 +2,13 @@
 
 import pytest
 from PySide6.QtCore import QMimeData, Qt
-from PySide6.QtGui import QColor, QImage, QTextCharFormat, QTextCursor
+from PySide6.QtGui import (
+    QColor,
+    QImage,
+    QInputMethodEvent,
+    QTextCharFormat,
+    QTextCursor,
+)
 
 from src.gui.widgets.wiki_text_edit import WikiTextEdit
 
@@ -350,6 +356,165 @@ def test_start_emphasis_and_replace_whole_draft(writing, qtbot):
     assert writing.get_wiki_text() == ""
     view.undo()
     assert writing.get_wiki_text() == "**Word** next"
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Backspace, Qt.Key.Key_Delete])
+@pytest.mark.parametrize("source_mode", [False, True])
+def test_word_deletion(writing, qtbot, key, source_mode):
+    source = "First second third"
+    writing.load_description("one", source)
+    if source_mode:
+        writing.toggle_view_mode()
+    view = writing.editor
+    cursor = view.textCursor()
+    cursor.setPosition(6 if key == Qt.Key.Key_Delete else 13)
+    view.setTextCursor(cursor)
+    qtbot.keyClick(view, key, Qt.KeyboardModifier.ControlModifier)
+    assert writing.get_wiki_text() == "First third"
+    view.undo()
+    assert writing.get_wiki_text() == source
+    assert not view.textCursor().hasSelection()
+    assert view.textCursor().position() == (6 if key == Qt.Key.Key_Delete else 13)
+
+
+@pytest.mark.parametrize("left,right", [("**One**", "Two"), ("One", "[[id:2|Two]]")])
+def test_join_next_to_inline_formatting(writing, qtbot, left, right):
+    source = left + "\r\n\r\n" + right
+    writing.load_description("one", source)
+    view = writing.editor
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    view.moveCursor(QTextCursor.MoveOperation.StartOfBlock)
+    qtbot.keyClick(view, Qt.Key.Key_Backspace)
+    assert writing.get_wiki_text() == left + right
+    assert view._view_mode == "rich"
+    assert view.textCursor().position() == 3
+    view.undo()
+    assert writing.get_wiki_text() == source
+    assert not view.textCursor().hasSelection()
+    assert view.textCursor().atBlockStart()
+
+
+@pytest.mark.parametrize("prefix,expected", [("- ", "\r\n"), ("  - ", "- ")])
+def test_backspace_promotes_populated_item(writing, qtbot, prefix, expected):
+    source = "- One\r\n" + prefix + "**Two**"
+    writing.load_description("one", source)
+    view = writing.editor
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    qtbot.keyClick(view, Qt.Key.Key_Home)
+    qtbot.keyClick(view, Qt.Key.Key_Backspace)
+    assert writing.get_wiki_text() == "- One\r\n" + expected + "**Two**"
+    assert view.textCursor().atBlockStart()
+    view.undo()
+    assert writing.get_wiki_text() == source
+
+
+def test_replace_formatted_selection_with_keyboard(writing, qtbot):
+    source = "First **second** and [[id:3|third]]"
+    writing.load_description("one", source)
+    view = writing.editor
+    view.setTextCursor(view.document().find("second and"))
+    qtbot.keyClicks(view, "X")
+    assert writing.get_wiki_text() == "First X [[id:3|third]]"
+    view.undo()
+    assert writing.get_wiki_text() == source
+    assert view.textCursor().selectedText() == "second and"
+
+
+def test_cancel_and_commit_preedit_over_selection(writing, qapp):
+    source = "See [[id:123|Moon]]"
+    writing.load_description("one", source)
+    view = writing.editor
+    view.setTextCursor(view.document().find("Moon"))
+    changes = []
+    view.textChanged.connect(lambda: changes.append(writing.get_wiki_text()))
+    for preedit in ["つ", "つき", ""]:
+        qapp.sendEvent(view, QInputMethodEvent(preedit, []))
+        assert view.textCursor().block().layout().preeditAreaText() == preedit
+        assert writing.get_wiki_text() == source
+        assert view.textCursor().selectedText() == "Moon"
+        assert not changes and not view._history.can_undo()
+    qapp.sendEvent(view, QInputMethodEvent("つき", []))
+    commit = QInputMethodEvent()
+    commit.setCommitString("月")
+    qapp.sendEvent(view, commit)
+    assert changes == ["See [[id:123|月]]"]
+    view.undo()
+    assert writing.get_wiki_text() == source
+    assert view.textCursor().selectedText() == "Moon"
+
+
+@pytest.mark.parametrize("source_mode", [False, True])
+def test_ime_replacement_and_continued_composition(writing, qapp, source_mode):
+    source = "Before\r\n\r\nMoon 🌒"
+    writing.load_description("one", source)
+    if source_mode:
+        writing.toggle_view_mode()
+    view = writing.editor
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    changes = []
+    view.textChanged.connect(lambda: changes.append(writing.get_wiki_text()))
+    event = QInputMethodEvent("あ", [])
+    event.setCommitString("月", -2, 2)
+    qapp.sendEvent(view, event)
+    assert changes == [source[:-1] + "月"]
+    assert view.textCursor().block().layout().preeditAreaText() == "あ"
+    event = QInputMethodEvent()
+    event.setCommitString("", -1, 1)
+    qapp.sendEvent(view, event)
+    assert changes[-1] == source[:-1]
+    assert len(changes) == 2
+    view.undo()
+    view.undo()
+    assert writing.get_wiki_text() == source
+    assert view.textCursor().atEnd() and not view.textCursor().hasSelection()
+
+
+@pytest.mark.parametrize("offset,length", [(-1, 1), (-3, 1), (0, 1)])
+def test_invalid_ime_range_preserves_draft(writing, qapp, offset, length):
+    writing.load_description("one", "🌒")
+    view = writing.editor
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    event = QInputMethodEvent()
+    event.setCommitString("x", offset, length)
+    qapp.sendEvent(view, event)
+    assert writing.get_wiki_text() == "🌒"
+    assert not view._history.can_undo()
+    assert view.textCursor().atEnd()
+    assert writing.link_notice.isVisible()
+
+
+def test_word_delete_keeps_cell_boundary(writing, qtbot):
+    writing.load_description("one", CITY_TABLE)
+    view = writing.editor
+    cursor = view.document().find("Highcastle")
+    cursor.clearSelection()
+    view.setTextCursor(cursor)
+    qtbot.keyClick(view, Qt.Key.Key_Delete, Qt.KeyboardModifier.ControlModifier)
+    assert writing.get_wiki_text() == CITY_TABLE
+    assert not view._history.can_undo()
+    qtbot.keyClick(view, Qt.Key.Key_Backspace, Qt.KeyboardModifier.ControlModifier)
+    assert writing.get_wiki_text() == CITY_TABLE.replace("Highcastle", "")
+    view.undo()
+    assert writing.get_wiki_text() == CITY_TABLE
+    assert view.textCursor().atBlockEnd()
+
+
+def test_ime_selection_and_adjacent_replacement(writing, qapp):
+    writing.load_description("one", "one two three")
+    view = writing.editor
+    view.setTextCursor(view.document().find("two"))
+    event = QInputMethodEvent()
+    event.setCommitString("!", -1, 1)
+    qapp.sendEvent(view, event)
+    assert writing.get_wiki_text() == "one! three"
+    view.undo()
+    assert view.textCursor().selectedText() == "two"
+    event = QInputMethodEvent()
+    event.setCommitString("X", 1, 1)
+    qapp.sendEvent(view, event)
+    assert writing.get_wiki_text() == "one two three"
+    assert view.textCursor().selectedText() == "two"
+    assert view._history.can_redo()
 
 
 def test_list_and_cell_metrics_keep_native_structure(writing):

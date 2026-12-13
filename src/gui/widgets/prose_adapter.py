@@ -168,7 +168,7 @@ class ProseAdapter(QObject):
             return
         self._capture()
         try:
-            local = self.session.type_text(text)
+            local = self.session.replace_input(text)
         except ValueError as error:
             self.rejected.emit(str(error))
             return
@@ -192,13 +192,17 @@ class ProseAdapter(QObject):
         else:
             self.insert(text)
 
-    def _delete(self, backward: bool) -> None:
+    def _delete(self, event: QKeyEvent) -> None:
+        backward = event.key() == Qt.Key.Key_Backspace
+        word = event.matches(
+            QKeySequence.StandardKey.DeleteStartOfWord
+        ) or event.matches(QKeySequence.StandardKey.DeleteEndOfWord)
         cursor = self.view.textCursor()
         if not cursor.hasSelection():
             if backward and cursor.atBlockStart() and self.session.view.rich:
                 self._capture()
                 block = self.session.view.run_at(self.session.selection.position).block
-                if block.quote or (block.depth and not cursor.block().text()):
+                if block.quote or block.depth:
                     self.command(self.session.leave_block)
                     return
             if cursor.currentTable() and (
@@ -206,12 +210,20 @@ class ProseAdapter(QObject):
             ):
                 return
             step = QTextCursor.MoveOperation
-            if not cursor.movePosition(
-                step.PreviousCharacter if backward else step.NextCharacter,
-                QTextCursor.MoveMode.KeepAnchor,
-            ):
+            if word:
+                move = step.PreviousWord if backward else step.NextWord
+            else:
+                move = step.PreviousCharacter if backward else step.NextCharacter
+            if not cursor.movePosition(move, QTextCursor.MoveMode.KeepAnchor):
                 return
-            self.view.setTextCursor(cursor)
+            offsets = self.session.view.offsets
+            span = Selection(
+                offsets.from_utf16(cursor.anchor()),
+                offsets.from_utf16(cursor.position()),
+            )
+            self.command(lambda: self.session.replace_range(span, ""))
+            self.view.ensureCursorVisible()
+            return
         self.insert("")
 
     def _key(self, event: QKeyEvent) -> bool:
@@ -229,7 +241,7 @@ class ProseAdapter(QObject):
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.insert("\n")
         elif event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
-            self._delete(event.key() == Qt.Key.Key_Backspace)
+            self._delete(event)
         elif (
             event.text()
             and event.text().isprintable()
@@ -241,6 +253,55 @@ class ProseAdapter(QObject):
             return False
         return True
 
+    def _preedit(self, event: QInputMethodEvent) -> None:
+        """Let Qt lay out candidates without consuming selected Markdown."""
+        cursor = self.view.textCursor()
+        with QSignalBlocker(self.view):
+            if cursor.hasSelection():
+                point = QTextCursor(cursor)
+                point.setPosition(cursor.selectionStart())
+                self.view.setTextCursor(point)
+            self.view.inputMethodEvent(event)
+            if cursor.hasSelection():
+                self.view.setTextCursor(cursor)
+
+    def _input_method(self, event: QInputMethodEvent) -> None:
+        """Commit a contiguous UTF-16 replacement, then display the next candidate."""
+        if not (
+            event.commitString()
+            or event.replacementLength()
+            or event.replacementStart()
+        ):
+            self._preedit(event)
+            return
+        self._preedit(QInputMethodEvent("", []))
+        self._capture()
+        self.session.document.group_typing(None)
+        try:
+            if event.replacementLength() < 0:
+                raise ValueError("Invalid composition range")
+            if event.replacementStart() or event.replacementLength():
+                cursor = self.view.textCursor()
+                start = cursor.selectionStart() + event.replacementStart()
+                end = start + event.replacementLength()
+                if cursor.hasSelection():
+                    # The IME counts relative to the gap left by the selection.
+                    if not start <= cursor.selectionStart() <= end:
+                        raise ValueError("Cannot replace separate composition ranges")
+                    end += cursor.selectionEnd() - cursor.selectionStart()
+                offsets = self.session.view.offsets
+                span = Selection(offsets.from_utf16(start), offsets.from_utf16(end))
+                self.session.replace_range(span, event.commitString())
+            else:
+                self.session.replace_input(event.commitString())
+        except ValueError as error:
+            self.rejected.emit(str(error))
+            return
+        self._render()
+        self.view.ensureCursorVisible()
+        if event.preeditString() or event.attributes():
+            self._preedit(QInputMethodEvent(event.preeditString(), event.attributes()))
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         """Retain Qt focus navigation and transient input method composition."""
         if (
@@ -251,15 +312,8 @@ class ProseAdapter(QObject):
             return False
         if event.type() == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             return self._key(event)
-        if isinstance(event, QInputMethodEvent) and event.commitString():
-            if (
-                event.replacementLength()
-                or event.replacementStart()
-                or event.preeditString()
-            ):
-                self.rejected.emit("Unsupported composition replacement")
-                return True
-            self.view.inputMethodEvent(QInputMethodEvent("", []))
-            self.insert(event.commitString())
+        if isinstance(event, QInputMethodEvent):
+            self._input_method(event)
+            event.accept()
             return True
         return False
