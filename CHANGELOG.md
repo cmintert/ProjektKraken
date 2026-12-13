@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-13
-**Commit:** 5eb74f3d
+**Commit:** db204284
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-13)* **Description layout (KRT-204)**. Removed overlapping
+  table grids, centered cell content vertically, tightened list spacing and
+  added a theme-aware rule beside quotations. Added light and dark rendering
+  checks for wide and narrow writing areas.
 - *(2026-12-13)* **Entity and Event descriptions (KRT-203)**. Rich and Source
   now edit the same Markdown document in both inspectors. Lists, quotations,
   inline code, links and tables can be edited without rewriting unrelated

@@ -1809,19 +1809,24 @@ class WikiTextEditView(QTextEdit):
         return self.link_presentation(target).resolved
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Override paintEvent to draw section color gutters.
-
-        This queries the SectionData from each visible block and draws
-        a 4px wide vertical line along its left edge.
-        """
+        """Draw quotation and section gutters after Qt paints the text and tables."""
         # First let the default text editor rendering happen
         super().paintEvent(event)
         from PySide6.QtGui import QPainter
 
-        if hasattr(self, "_tables"):
-            table_painter = QPainter(self.viewport())
-            self._tables.paint(table_painter)
-            table_painter.end()
+        if hasattr(self, "_tables") and self._view_mode == "rich":
+            from src.gui.widgets.prose_format import paint_quotes
+
+            if self.prose and self.prose.has_quotes:
+                with QPainter(self.viewport()) as decorations:
+                    paint_quotes(
+                        self,
+                        decorations,
+                        QColor(ThemeManager().get_theme()["text_dim"]),
+                    )
+            elif self.prose is None:
+                with QPainter(self.viewport()) as decorations:
+                    self._tables.paint(decorations)
 
         # We only draw gutters in rich mode to avoid clashes with markdown hashes
         if (

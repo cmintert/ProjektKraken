@@ -6,7 +6,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import (
     QColor,
     QKeyEvent,
+    QTextCharFormat,
     QTextCursor,
+    QTextFrameFormat,
     QTextLength,
     QTextTableFormat,
 )
@@ -33,10 +35,11 @@ def build_tables(cursor: QTextCursor, projection: ProseProjection) -> None:
         cursor.removeSelectedText()
         fmt = QTextTableFormat()
         fmt.setHeaderRowCount(1)
-        fmt.setCellPadding(6)
+        fmt.setCellPadding(8)
         fmt.setCellSpacing(0)
         fmt.setWidth(QTextLength(QTextLength.Type.PercentageLength, 100))
         fmt.setBorder(1)
+        fmt.setBorderStyle(QTextFrameFormat.BorderStyle.BorderStyle_Solid)
         fmt.setBorderCollapse(True)
         fmt.setBorderBrush(
             QColor(ThemeManager().get_theme()["action_secondary_normal_border"])
@@ -46,7 +49,11 @@ def build_tables(cursor: QTextCursor, projection: ProseProjection) -> None:
             assert cell
             parts = list(fragments)
             text = projection.text[parts[0].visual : parts[-1].stop]
-            table.cellAt(cell.row, cell.column).firstCursorPosition().insertText(text)
+            target = table.cellAt(cell.row, cell.column)
+            fmt_cell = target.format()
+            fmt_cell.setVerticalAlignment(QTextCharFormat.VerticalAlignment.AlignMiddle)
+            target.setFormat(fmt_cell)
+            target.firstCursorPosition().insertText(text)
 
 
 def navigate_cell(view: QTextEdit, event: QKeyEvent) -> bool:

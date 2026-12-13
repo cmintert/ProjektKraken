@@ -2,7 +2,7 @@
 
 import pytest
 from PySide6.QtCore import QMimeData, Qt
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QColor, QImage, QTextCharFormat, QTextCursor
 
 from src.gui.widgets.wiki_text_edit import WikiTextEdit
 
@@ -130,3 +130,58 @@ def test_start_emphasis_and_replace_whole_draft(writing, qtbot):
     assert writing.get_wiki_text() == ""
     view.undo()
     assert writing.get_wiki_text() == "**Word** next"
+
+
+def test_list_and_cell_metrics_keep_native_structure(writing):
+    source = "Body\n\n- One\n- Two\n\n| Key | Value |\n| --- | ---: |\n| A | 123 |"
+    writing.load_description("one", source)
+    view = writing.editor
+    doc = view.document()
+    item = doc.find("One")
+    assert item.currentList().count() == 2
+    assert (
+        item.blockFormat().bottomMargin()
+        < doc.find("Body").blockFormat().bottomMargin()
+    )
+    assert item.blockCharFormat().fontFamilies()
+    cell = doc.find("123")
+    table = cell.currentTable()
+    assert table.format().borderCollapse()
+    assert table.format().cellPadding() == 8
+    assert (
+        table.cellAt(cell).format().verticalAlignment()
+        == QTextCharFormat.VerticalAlignment.AlignMiddle
+    )
+    assert cell.blockFormat().bottomMargin() == 0
+    assert cell.blockFormat().alignment() == Qt.AlignmentFlag.AlignRight
+    assert writing.get_wiki_text() == source
+    assert not view._history.can_undo()
+
+
+@pytest.mark.parametrize("theme", ["light_mode", "dark_mode"])
+def test_quote_rules_follow_nesting_and_scroll(qtbot, isolated_theme_manager, theme):
+    isolated_theme_manager.set_theme(theme, persist=False)
+    writing = WikiTextEdit(source_first=True)
+    qtbot.addWidget(writing)
+    view = writing.editor
+    view.setFixedSize(352, 240)
+    source = "Before\n\n" * 12 + "> Outer\n> > Nested\n\nAfter"
+    writing.load_description("one", source)
+    writing.show()
+    view.setTextCursor(view.document().find("Nested"))
+    view.ensureCursorVisible()
+    writing.setReadOnly(True)
+    image = QImage(view.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    view.render(image)
+    doc = view.document()
+    assert view.verticalScrollBar().value() > 0
+    color = QColor(isolated_theme_manager.get_theme()["text_dim"])
+    for label, depth in (("Outer", 1), ("Nested", 2)):
+        y = view.cursorRect(doc.find(label)).center().y()
+        for level in range(depth):
+            x = round(doc.documentMargin() + (level + 0.5) * doc.indentWidth())
+            assert image.pixelColor(x, y) == color
+    assert writing.get_wiki_text() == source
+    assert view.textCursor().selectedText() == "Nested"
+    assert not view._history.can_undo()

@@ -144,6 +144,7 @@ class ProseAdapter(QObject):
                     # format unless their block format is explicitly reset.
                     cursor.setBlockCharFormat(fmt)
             cursor.endEditBlock()
+            self.has_quotes = formatter.has_quotes
             self._restore()
             self.view.verticalScrollBar().setValue(scroll)
         self._sync_navigation()
