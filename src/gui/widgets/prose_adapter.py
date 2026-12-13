@@ -15,6 +15,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QTextEdit
 
+from src.core.markdown_content import parse_content
 from src.core.markdown_document import Selection
 from src.core.markdown_html import is_safe_url
 from src.core.prose_session import ProseSession
@@ -23,6 +24,7 @@ from src.gui.editor_typography import EditorTypography
 from src.gui.utils.shortcut_manager import ShortcutManager
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.prose_format import ProseFormatter
+from src.gui.widgets.prose_table_view import build_tables, navigate_cell
 from src.gui.widgets.wiki_link_presentation import (
     LinkPresentation,
     WikiPresentationHighlighter,
@@ -74,9 +76,16 @@ class ProseAdapter(QObject):
             ),
         }
         self._render()
+        view.cursorPositionChanged.connect(self._sync_navigation)
         view.installEventFilter(self)
         view.textChanged.connect(self._unowned_change)
         connect_theme(view, self._theme_changed)
+
+    def _sync_navigation(self) -> None:
+        inside = (
+            self.session.view.rich and self.view.textCursor().currentTable() is not None
+        )
+        self.view.setProperty("descriptionTableNavigation", inside)
 
     def _theme_changed(self, *_: object) -> None:
         self._capture()
@@ -117,6 +126,7 @@ class ProseAdapter(QObject):
             self.view.setPlainText(projection.text)
             cursor = QTextCursor(self.view.document())
             cursor.beginEditBlock()
+            build_tables(cursor, projection)
             for run in projection.runs:
                 cursor.setPosition(projection.offsets.to_utf16(run.visual))
                 if cursor.atBlockStart():
@@ -135,6 +145,7 @@ class ProseAdapter(QObject):
             cursor.endEditBlock()
             self._restore()
             self.view.verticalScrollBar().setValue(scroll)
+        self._sync_navigation()
         self.projected.emit(projection.rich)
 
     def command(self, operation: Callable[[], None]) -> None:
@@ -167,9 +178,25 @@ class ProseAdapter(QObject):
             self._render()
         self.view.ensureCursorVisible()
 
+    def paste(self, text: str) -> None:
+        """Paste actual tables as blocks, flatten multiline input inside cells."""
+        if (
+            self.session.view.rich
+            and not self.view.textCursor().currentTable()
+            and "|" in text
+            and any(t.type == "table_open" for t in parse_content(text).tokens)
+        ):
+            self.command(lambda: self.session.tables.insert(text))
+        else:
+            self.insert(text)
+
     def _delete(self, backward: bool) -> None:
         cursor = self.view.textCursor()
         if not cursor.hasSelection():
+            if cursor.currentTable() and (
+                cursor.atBlockStart() if backward else cursor.atBlockEnd()
+            ):
+                return
             step = QTextCursor.MoveOperation
             if not cursor.movePosition(
                 step.PreviousCharacter if backward else step.NextCharacter,
@@ -180,6 +207,8 @@ class ProseAdapter(QObject):
         self.insert("")
 
     def _key(self, event: QKeyEvent) -> bool:
+        if navigate_cell(self.view, event):
+            return True
         shortcut = QKeySequence(event.keyCombination()).toString(
             QKeySequence.SequenceFormat.PortableText
         )
@@ -188,7 +217,7 @@ class ProseAdapter(QObject):
         elif event.matches(QKeySequence.StandardKey.Paste):
             text = QApplication.clipboard().text()
             if text:
-                self.insert(text)
+                self.paste(text)
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.insert("\n")
         elif event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):

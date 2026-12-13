@@ -12,6 +12,8 @@ from src.core.markdown_document import (
 from src.core.markdown_prose import ProseProjection, Run
 from src.core.prose_inline import Wrapper
 from src.core.prose_structure import StructureEdit, change_block, nest_item, split_block
+from src.core.prose_table_commands import TableCommands
+from src.core.prose_tables import escape_cell
 
 
 def _shift(span: Selection, delta: int) -> Selection:
@@ -24,6 +26,7 @@ class ProseSession:
     def __init__(self, source: str) -> None:
         """Start in Rich when every block has a supported representation."""
         self.document = MarkdownDocument(source)
+        self.tables = TableCommands(self)
         self.view = ProseProjection.build(self.document.current)
         self._prefer_rich = self.view.rich
         self.selection = Selection(0, 0)
@@ -74,6 +77,13 @@ class ProseSession:
         after: Selection,
         check: Callable[[ProseProjection], None] | None = None,
     ) -> None:
+        if (
+            not edit.text
+            and edit.start < edit.end
+            and self.view.run_at(self.selection.position).cell
+            and self.tables.clear_cell(edit.start, edit.end)
+        ):
+            return
         projected = self.view
 
         def validate(revision: Revision) -> None:
@@ -115,6 +125,16 @@ class ProseSession:
 
     def type_text(self, text: str) -> bool:
         """Return whether a proven local insertion avoided a full projection."""
+        active = self.view.run_at(min(self.selection.anchor, self.selection.position))
+        if active.cell:
+            text = re.sub(r"\r\n|[\r\n\t\u2028\u2029]", " ", text)
+        elif (
+            active.table_edge
+            and text
+            and self.selection.anchor == self.selection.position
+        ):
+            self._outside_table(active, text)
+            return False
         if self.view.rich and text == "\n":
             block = self.view.run_at(self.selection.position).block
             if block.depth or block.quote:
@@ -147,27 +167,41 @@ class ProseSession:
             return False
         if (
             not text
-            and (run.bold or run.italic)
+            and (run.bold or run.italic or run.strike)
             and (start, end) == (run.start, run.end)
         ):
             start, end = self._unwrap(run, start, end)
         if self.view.rich and text == "\n":
             text = "\r\n" if "\r\n" in self.view.revision.source else "\n"
             text *= 2
+        if run.cell:
+            text = escape_cell(text)
         caret = start + len(text)
         self._commit(Replacement(start, end, text), Selection(caret, caret))
         return False
 
+    def _outside_table(self, run: Run, text: str) -> None:
+        """Create a real paragraph when typing in Qt's empty frame boundary."""
+        source = self.view.revision.source
+        sep = "\r\n\r\n" if "\r\n" in source else "\n\n"
+        before = sep if run.start == len(source) and not source.endswith(sep) else ""
+        after = sep if run.end < len(source) else ""
+        point = run.start + len(before) + len(text)
+        self._commit(
+            Replacement(run.start, run.end, before + text + after),
+            Selection(point, point),
+        )
+
     def _unwrap(self, run: Run, a: int, b: int) -> tuple[int, int]:
         """Remove orphan delimiters only when they enclose exactly this run."""
         source = self.view.revision.source
-        count = 2 * int(run.bold) + int(run.italic)
+        count = 2 * int(run.bold) + int(run.italic) + 2 * int(run.strike)
         if count:
             left = source[max(0, a - count) : a]
             if (
                 len(left) != count
                 or source[b : b + count] != left[::-1]
-                or left.strip("*_")
+                or left.strip("*_~")
             ):
                 raise ValueError("Delete across emphasis boundaries in Source")
             return a - count, b + count
@@ -179,7 +213,10 @@ class ProseSession:
         if not self.view.rich or self.selection.anchor != pos or not text:
             return False
         run = self.view.run_at(pos, left=True)
-        if not (run.link or run.wrapper or run.bold or run.italic) or run.stop != pos:
+        if (
+            not (run.link or run.wrapper or run.bold or run.italic or run.strike)
+            or run.stop != pos
+        ):
             return False
         revision = self.view.revision
         if text.isalnum() and revision.selection == Selection(run.end, run.end):
@@ -188,8 +225,10 @@ class ProseSession:
             point = run.link.span[1] if run.link else run.end
             if run.wrapper:
                 point += len(run.wrapper.suffix)
-            while revision.source[point : point + 1] in ("*", "_"):
+            while revision.source[point : point + 1] in ("*", "_", "~"):
                 point += 1
+            if run.cell:
+                text = escape_cell(text)
             if text == "\n":
                 text = "\r\n\r\n" if "\r\n" in revision.source else "\n\n"
         else:
@@ -202,6 +241,8 @@ class ProseSession:
         a, b = sorted((self.selection.anchor, self.selection.position))
         if not self.view.rich or text or self.view.text[a:b] != "\n":
             return False
+        if self.view.run_at(a).cell or self.view.run_at(b).cell:
+            raise ValueError("Use table commands to change the grid")
         span = self.view.to_source(self.selection)
         start, end = sorted((span.anchor, span.position))
         if self.view.revision.source[start:end].strip("\r\n"):
@@ -220,7 +261,11 @@ class ProseSession:
             return
         if re.search(r"[\[\]\r\n]", label):
             raise ValueError("Invalid WikiLink label")
-        prefix = "" if link.explicit_label else source[run.start : run.end] + "|"
+        prefix = (
+            ""
+            if link.explicit_label
+            else source[run.start : run.end] + ("\\|" if run.cell else "|")
+        )
         caret = start + len(prefix) + len(text)
 
         def verify(view: ProseProjection) -> None:
@@ -251,7 +296,7 @@ class ProseSession:
         ):
             raise ValueError("Select plain prose and a valid target")
         label = self.view.revision.source[a:b]
-        prefix = "[[" + target + "|"
+        prefix = "[[" + target + ("\\|" if run.cell else "|")
 
         def verify(view: ProseProjection) -> None:
             if view.text != self.view.text or not any(
@@ -268,6 +313,15 @@ class ProseSession:
 
     def emphasis(self, *, bold: bool) -> None:
         """Toggle an exact emphasis span, wrapping complete links outside their syntax."""
+        self._mark("bold" if bold else "italic", "**" if bold else "*")
+
+    def strike(self) -> None:
+        """Toggle strikethrough on one selected cell span."""
+        if not self.view.run_at(self.selection.position).cell:
+            raise ValueError("Select text in a table cell")
+        self._mark("strike", "~~")
+
+    def _mark(self, attr: str, mark: str) -> None:
         run, a, b = self._range()
         if not self.view.rich or a == b:
             raise ValueError("Select prose to format")
@@ -281,12 +335,11 @@ class ProseSession:
             a -= len(run.wrapper.prefix)
             b += len(run.wrapper.suffix)
         source = self.view.revision.source
-        active = run.bold if bold else run.italic
-        mark = "**" if bold else "*"
+        active = getattr(run, attr)
         delta = len(mark)
         body = source[a:b]
         if active:
-            if source[:a].endswith("_"):
+            if attr != "strike" and source[:a].endswith("_"):
                 mark = "_" * delta
             if not source[:a].endswith(mark) or not source[b:].startswith(mark):
                 raise ValueError("Select the complete emphasis span")
@@ -299,14 +352,18 @@ class ProseSession:
             if not view.rich or view.text != self.view.text:
                 raise ValueError("Formatting would change the visible text")
             updated = view.run_at(min(self.selection.anchor, self.selection.position))
-            if (updated.bold if bold else updated.italic) == active:
+            if getattr(updated, attr) == active:
                 raise ValueError("Invalid emphasis boundary")
 
         self._commit(edit, _shift(self.view.to_source(self.selection), delta), verify)
 
     def heading(self, level: int) -> None:
         """Set ATX heading level 1–3 or restore body text for one line."""
-        if not self.view.rich or level not in range(4):
+        if (
+            not self.view.rich
+            or level not in range(4)
+            or self.view.run_at(self.selection.position).cell
+        ):
             raise ValueError("Unsupported heading")
         span = self.view.to_source(self.selection)
         source = self.view.revision.source
@@ -333,6 +390,8 @@ class ProseSession:
         )
 
     def _structure(self, plan: StructureEdit) -> None:
+        if self.view.run_at(self.selection.position).cell:
+            raise ValueError("Table cells cannot contain blocks")
         self._commit(plan.edit, plan.after, plan.validate)
 
     def set_block(self, marker: str) -> None:
@@ -386,6 +445,8 @@ class ProseSession:
         wrapper = run.wrapper
         assert wrapper
         source = self.view.revision.source
+        if run.cell:
+            text = text.replace("|", "\\|")
         body = source[run.start : a] + text + source[b : run.end]
         start = run.start - len(wrapper.prefix)
         end = run.end + len(wrapper.suffix)
@@ -406,7 +467,8 @@ class ProseSession:
             if not any(
                 r.wrapper == wrapper
                 and r.start == start + len(wrapper.prefix)
-                and view.text[r.visual : r.stop] == body
+                and view.text[r.visual : r.stop]
+                == (body.replace("\\|", "|") if run.cell else body)
                 for r in view.runs
             ):
                 raise ValueError("Edit would break the link or code span")

@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-12
-**Commit:** 322f2bdd
+**Last Updated:** 2026-12-13
+**Commit:** 3e250ca3
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-13)* **Markdown visual tables (KRT-202)**. The isolated Qt
+  adapter now edits GFM table cells, rows, columns and alignment directly
+  in Markdown. Undo restores the original spelling and selection. Entity
+  and Event inspectors continue to use the existing editor.
 - *(2026-12-12)* **Markdown structural editing (KRT-201)**. Extended the
   isolated editor with lists, quotations, ordinary links and inline code.
   Added parser position tracking for link destinations, native Qt formatting,

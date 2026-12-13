@@ -16,7 +16,7 @@ pytestmark = pytest.mark.ci_fast
         "> ~~~\n> code\n> ~~~",
         "#### deep",
         "`multiline\ncode`",
-        "| X |\n| --- |\n| cell |",
+        "| X |\n| --- |\n| cell | excess |",
         "[**a**](https://example.com)",
         "A &amp; B",
         "<b>tag</b>",

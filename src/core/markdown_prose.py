@@ -13,6 +13,7 @@ from src.core.markdown_document import Revision, Selection, Utf16Offsets
 from src.core.markdown_source import WikiLinkOccurrence, original_line_starts
 from src.core.prose_blocks import CONTAINERS, Block, block_lines
 from src.core.prose_inline import Wrapper, existing_code, existing_link
+from src.core.prose_tables import TABLE_TOKENS, Cell, cell_literal, mapped_cells
 
 
 @dataclass(frozen=True)
@@ -28,11 +29,54 @@ class Run:
     link: WikiLinkOccurrence | None = None
     block: Block = Block()
     wrapper: Wrapper | None = None
+    cell: Cell | None = None
+    table_edge: bool = False
+    strike: bool = False
+    literal: str | None = None
+    cuts: tuple[int, ...] = ()
 
     @property
     def stop(self) -> int:
         """Return the end in projected Python characters."""
-        return self.visual + self.end - self.start
+        return self.visual + (
+            len(self.literal) if self.literal is not None else self.end - self.start
+        )
+
+
+def _cell_text(
+    revision: Revision,
+    token: Token,
+    style: Run,
+    local: int,
+    text: str,
+    wrapper: Wrapper | None = None,
+) -> tuple[Run, int]:
+    offsets = token.meta["kraken_offsets"]
+    prefix, suffix = (wrapper.prefix, wrapper.suffix) if wrapper else ("", "")
+    body = local + len(prefix)
+    size = (
+        len(text)
+        if wrapper
+        else cell_literal(token.content[body:], text, partial=True)[-1]
+    )
+    stop = body + size + len(suffix)
+    if not size or stop > len(offsets):
+        raise ValueError("Invalid cell offsets")
+    start = offsets[local] + len(prefix)
+    end = offsets[stop - 1] + 1 - len(suffix)
+    if not prefix and revision.source[start - 1 : start + 1] == "\\|":
+        start -= 1
+    raw = revision.source[start:end]
+    cuts = cell_literal(raw, text, code=bool(wrapper and not wrapper.href))
+    if (
+        wrapper
+        and revision.source[start - len(prefix) : end + len(suffix)]
+        != prefix + raw + suffix
+    ):
+        raise ValueError("Unmapped cell wrapper")
+    return replace(
+        style, start=start, end=end, wrapper=wrapper, literal=text, cuts=cuts
+    ), stop
 
 
 def _literal(
@@ -46,6 +90,8 @@ def _literal(
         local = child.meta["end"] - 2 - len(child.content)
     elif child.type != "text":
         raise ValueError("Unsupported inline syntax")
+    elif style.cell:
+        return _cell_text(revision, token, style, local, child.content)
     stop = local + len(child.content)
     start, end = revision.parsed.inline_range(token, local, stop)
     if revision.source[start:end] != child.content:
@@ -62,6 +108,8 @@ def _wrapped(
         text, wrapper = existing_link(token.content, children, index, local)
     else:
         text, wrapper = existing_code(token.content, child, local)
+    if style.cell:
+        return _cell_text(revision, token, style, local, text, wrapper)
     stop = local + len(wrapper.prefix) + len(text) + len(wrapper.suffix)
     start, end = revision.parsed.inline_range(token, local, stop)
     if not text or revision.source[start:end] != wrapper.prefix + text + wrapper.suffix:
@@ -87,7 +135,12 @@ def _inline(revision: Revision, token: Token, style: Run) -> list[Run]:
             style = replace(style, visual=run.stop)
             skip = index + 3 if child.type == "link_open" else index + 1
             continue
-        if child.type in {"strong_open", "strong_close", "em_open", "em_close"}:
+        if style.cell and child.type in {"s_open", "s_close"}:
+            if not token.content.startswith("~~", local):
+                raise ValueError("Invalid strike")
+            style = replace(style, strike=child.nesting == 1)
+            local += 2
+        elif child.type in {"strong_open", "strong_close", "em_open", "em_close"}:
             if not token.content.startswith(child.markup, local):
                 raise ValueError("Unmapped emphasis")
             local += len(child.markup)
@@ -141,8 +194,33 @@ def _containers(revision: Revision, runs: list[Run]) -> list[Run]:
     for line in sorted(by_line):
         visual = result[-1].stop + 1 if result else 0
         for run in by_line[line]:
+            if (
+                run.cell
+                and result
+                and result[-1].cell != run.cell
+                and result[-1].stop == visual
+            ):
+                visual += 1
             result.append(replace(run, visual=visual))
             visual = result[-1].stop
+    return result
+
+
+def _table_edges(runs: list[Run], source: str) -> list[Run]:
+    """Qt frames have a paragraph on each side, even at document edges."""
+    result: list[Run] = []
+    shift = 0
+    for run in runs:
+        previous = result[-1].cell if result else None
+        if run.cell and (not result or previous and previous.table != run.cell.table):
+            point = 0 if not result else source.rfind("\n", 0, run.start) + 1
+            result.append(Run(point, point, run.visual + shift, table_edge=True))
+            shift += 1
+        result.append(replace(run, visual=run.visual + shift) if shift else run)
+    if result and result[-1].cell:
+        result.append(
+            Run(len(source), len(source), result[-1].stop + 1, table_edge=True)
+        )
     return result
 
 
@@ -157,6 +235,7 @@ def _rich_runs(revision: Revision) -> list[Run]:
     ):
         raise ValueError("Unsupported Markdown")
     runs: list[Run] = []
+    cells = mapped_cells(revision)
     level = 0
     for token in parsed.tokens:
         if token.type == "heading_open" and token.markup.startswith("#"):
@@ -165,12 +244,26 @@ def _rich_runs(revision: Revision) -> list[Run]:
             level = 0
         elif token.type == "inline":
             visual = runs[-1].stop + 1 if runs else 0
-            runs.extend(_inline(revision, token, Run(0, 0, visual, level)))
-        elif token.type not in CONTAINERS | {"paragraph_close", "heading_close"}:
+            if id(token) in cells:
+                cell, point = cells[id(token)]
+                style = Run(point, point, visual, cell=cell)
+                runs.extend(
+                    _inline(revision, token, style) if token.content else [style]
+                )
+            else:
+                runs.extend(_inline(revision, token, Run(0, 0, visual, level)))
+        elif token.type not in CONTAINERS | TABLE_TOKENS | {
+            "paragraph_close",
+            "heading_close",
+        }:
             raise ValueError("Unsupported block")
     runs = _containers(revision, runs)
     if not runs:
         raise ValueError("No visible prose")
+    if cells:
+        runs = _table_edges(runs, revision.source)
+        if runs[-1].table_edge:
+            return runs
     if revision.source.endswith(("\n\n", "\r\n\r\n")):
         runs.append(Run(len(revision.source), len(revision.source), runs[-1].stop + 1))
     end = len(revision.source.rstrip(" "))
@@ -211,7 +304,12 @@ class ProseProjection:
         cursor = 0
         for run in runs:
             parts.extend(
-                ("\n" * (run.visual - cursor), revision.source[run.start : run.end])
+                (
+                    "\n" * (run.visual - cursor),
+                    run.literal
+                    if run.literal is not None
+                    else revision.source[run.start : run.end],
+                )
             )
             cursor = run.stop
         return cls(revision, rich, "".join(parts), tuple(runs))
@@ -233,7 +331,8 @@ class ProseProjection:
 
         def locate(pos: int, other: int) -> int:
             run = self.run_at(pos, left=pos > other)
-            return run.start + pos - run.visual
+            offset = pos - run.visual
+            return run.start + (run.cuts[offset] if run.cuts else offset)
 
         return Selection(
             locate(span.anchor, span.position), locate(span.position, span.anchor)
@@ -245,7 +344,8 @@ class ProseProjection:
         def locate(pos: int) -> int:
             for run in self.runs:
                 if run.start <= pos <= run.end:
-                    return run.visual + pos - run.start
+                    offset = pos - run.start
+                    return run.visual + (run.cuts.index(offset) if run.cuts else offset)
             raise ValueError("Selection includes hidden syntax")
 
         return Selection(locate(span.anchor), locate(span.position))
@@ -261,6 +361,7 @@ class ProseProjection:
             and self.text[pos - 1].isalpha()
             and (pos == run.stop or self.text[pos].isalpha())
             and not run.link
+            and not run.cell
             and not run.wrapper
             and not run.block.depth
             and not run.block.quote

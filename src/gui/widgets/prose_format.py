@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import (
     QFont,
     QFontDatabase,
@@ -40,6 +41,13 @@ class ProseFormatter:
         top, bottom = self.typography.block_margins(run.level)
         block.setTopMargin(top)
         block.setBottomMargin(bottom)
+        if run.cell:
+            block.setAlignment(
+                {
+                    "center": Qt.AlignmentFlag.AlignHCenter,
+                    "right": Qt.AlignmentFlag.AlignRight,
+                }.get(run.cell.alignment, Qt.AlignmentFlag.AlignLeft)
+            )
         block.setLineHeight(
             self.typography.line_height_percent,
             QTextBlockFormat.LineHeightTypes.ProportionalHeight.value,
@@ -70,7 +78,8 @@ class ProseFormatter:
         fmt.setFontFamilies([self.typography.primary_font_family])
         fmt.setFontPointSize(self.typography.point_size(run.level))
         fmt.setFontItalic(run.italic)
-        if run.bold or run.level:
+        fmt.setFontStrikeOut(run.strike)
+        if run.bold or run.level or (run.cell and run.cell.row == 0):
             fmt.setFontWeight(QFont.Weight.Bold if run.bold else QFont.Weight.DemiBold)
         if run.link:
             fmt.setAnchor(True)
