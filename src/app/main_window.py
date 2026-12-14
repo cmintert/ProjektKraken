@@ -1125,6 +1125,9 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
 
+        focus = getattr(getattr(self, "ui_manager", None), "focus_writing", None)
+        if focus is not None and focus.active is not None:
+            focus.exit(restore_focus=False)
         save_shutdown_state(
             self.saveGeometry(),
             self.workspace_coordinator.flush,

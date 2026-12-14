@@ -10,6 +10,7 @@ from src.core.timeline_visibility import DEPENDENCY_VISIBILITY_KEY, DependencyVi
 
 Scope = Literal["kraken", "world"]
 DESCRIPTION_FONT_KEY = "writing/description_font"
+FOCUS_FULLSCREEN_KEY = "writing/focus_fullscreen"
 FOCUS_WRITING_WIDTH_KEY = "writing/focus_width"
 FOCUS_WRITING_WIDTHS = ("standard", "wide", "fill_pane")
 DEFAULT_FOCUS_WRITING_WIDTH = "wide"
@@ -119,6 +120,12 @@ def _definitions() -> tuple[SettingDefinition, ...]:
             "Focus writing width",
             "Writing",
             DEFAULT_FOCUS_WRITING_WIDTH,
+        ),
+        (
+            FOCUS_FULLSCREEN_KEY,
+            "Enter fullscreen when starting Focus writing",
+            "Writing",
+            False,
         ),
         ("longform_auto_refresh", "Auto-refresh Longform", "Writing", True),
         ("SpellCheck/enabled", "Spell & grammar checking", "Writing", False),

@@ -208,7 +208,11 @@ class FocusNavigationController(QObject):
             for child in self._children(widget):
                 visit(child)
 
-        visit(root)
+        if root is self._focus_surface() and hasattr(root, "focus_targets"):
+            for child in root.focus_targets():
+                visit(child)
+        else:
+            visit(root)
         return result
 
     def _scope(self, widget: QWidget) -> QWidget | None:

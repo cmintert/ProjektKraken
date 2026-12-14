@@ -168,11 +168,16 @@ class BaseEditorMixin:
         self.autosave_manager.stop_timer()
         return revision
 
-    def finish_save(self, revision: int, success: bool) -> bool:
+    def finish_save(
+        self, revision: int, success: bool, *, cancelled: bool = False
+    ) -> bool:
         """Acknowledge a save without declaring newer local edits persisted."""
         if getattr(self, "_pending_save_revision", None) != revision:
             return False
         self._pending_save_revision = None
+        focus = getattr(self, "_focus_controller", None)
+        if focus is not None and focus.active is self and not cancelled:
+            focus.show_save_result(success)
         if success:
             self._persisted_revision = max(
                 getattr(self, "_persisted_revision", 0), revision

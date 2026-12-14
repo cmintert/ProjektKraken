@@ -390,15 +390,19 @@ mentions <help-authoring-representations>`
 
 ## Focus on writing
 
-Focus writing gives the selected Event or Entity’s description a centered writing
-surface while dimming the surrounding workspace.
+Focus writing centers the selected Event or Entity’s description and hides the
+surrounding workspace. **Exit focus** stays in the upper-right corner.
 
 1. Select an Event or Entity.
 2. Choose **Focus writing** in the description toolbar, or press **F11**.
-3. Continue editing. Use **Formatting** and **Contents** when you need those tools.
+3. Start typing to hide the tools. Move the pointer to the top edge of the
+   writing area or press **F10** to bring them back. Use **Formatting** to
+   change the text or **Contents** to jump to a heading.
    Open **Writing options** to enable **Paragraph focus**, **Typewriter scrolling**,
    or both.
-4. Choose **Exit focus**, or press **F11** again, to return to the inspector.
+4. Choose **Exit focus** or press **F11** again to return to the inspector.
+   If a save fails, your changes remain in the editor. Exit focus and choose
+   **Save Changes** to retry.
 
 You are editing the same description, not a separate copy. Leaving Focus writing
 preserves your text, caret, selection and scroll position, and restores the normal
@@ -416,6 +420,11 @@ You can scroll to browse without moving the caret.
 To adjust the width, open **Settings → Kraken → Writing**, choose **Standard**,
 **Wide**, or **Fill pane** under **Focus writing width**, then select **Apply**.
 **Wide** is the default. Each setting adapts to the available space.
+
+To hide the Windows title bar and taskbar too, enable **Enter fullscreen when
+starting Focus writing** on the same settings page and choose **Apply**.
+The option is off by default. It takes effect the next time you enter Focus
+writing. Leaving restores the previous window state.
 
 **Example:** Open Ada’s biography in Focus writing to revise several paragraphs. Return
 to the inspector when you want to work on her attributes or connections.
@@ -1706,7 +1715,8 @@ same live description, caret and scroll position.
 
 (help-inspect-src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-toolbar-button)=
 
-**Writing toolbar** — Show or hide writing tools while staying in Focus writing.
+**Writing toolbar** — Show or hide formatting controls. To reveal the tools
+after typing, move the pointer to the top edge or press **F10**.
 
 (help-inspect-src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-toc-button)=
 

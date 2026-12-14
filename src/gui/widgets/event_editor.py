@@ -251,7 +251,7 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
                 self.autosave_manager.start_timer()
             complete = False
         else:
-            complete = super().finish_save(revision, success)
+            complete = super().finish_save(revision, success, cancelled=cancelled)
         self._pending_content_payload = None
         self._content_only_save = False
         if not success:

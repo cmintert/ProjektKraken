@@ -3,9 +3,9 @@
 from unittest.mock import MagicMock
 
 import pytest
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer
-from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QAbstractSlider, QMenu, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QSettings, Qt, QTimer
+from PySide6.QtGui import QMouseEvent, QTextCursor
+from PySide6.QtWidgets import QAbstractSlider, QApplication, QMainWindow, QWidget
 
 from src.core.entities import Entity
 from src.core.events import Event
@@ -19,12 +19,12 @@ from src.services.language_tool_service import LTMatch
 
 @pytest.fixture(params=["event", "entity"])
 def focus_setup(qtbot, request, tmp_path, monkeypatch):
-    window = QWidget()
+    window = QMainWindow()
     window.worker = MagicMock()
-    layout = QVBoxLayout(window)
+    window.statusBar()
     workspace = WorkspaceShell(window)
     window.workspace = workspace
-    layout.addWidget(workspace)
+    window.setCentralWidget(workspace)
     window.event_editor = EventEditorWidget(window)
     window.entity_editor = EntityEditorWidget(window)
     workspace.register_panel("project", "Project", QWidget(), "left")
@@ -42,7 +42,7 @@ def focus_setup(qtbot, request, tmp_path, monkeypatch):
         "src.gui.widgets.focus_writing.QSettings",
         lambda *_: QSettings(settings_path, QSettings.Format.IniFormat),
     )
-    controller = FocusWritingController(window, QMenu(window))
+    controller = FocusWritingController(window, window.menuBar().addMenu("View"))
     qtbot.addWidget(window)
     window.resize(1050, 750)
     window.show()
@@ -66,14 +66,16 @@ def test_focus_mode_preserves_live_document_and_state(focus_setup, qtbot):
     assert view.isAncestorOf(view.editor)
     assert not editor.has_unsaved_changes()
     assert not editor.header_widget.isVisible()
-    assert controller._tints["left"].testAttribute(
-        Qt.WidgetAttribute.WA_TransparentForMouseEvents
-    )
+    assert not window.menuBar().isVisible()
+    assert not window.statusBar().isVisible()
+    assert editor._focus_surface.geometry() == window.workspace.rect()
     qtbot.keyClicks(view.editor, " new")
     assert editor.has_unsaved_changes()
     assert " new" in view.editor.toPlainText()
     controller.exit()
     assert editor.description_field.indexOf(view) == 0
+    assert window.menuBar().isVisible()
+    assert window.statusBar().isVisible()
     assert view.editor.document() is document
     assert editor.inspector.main_tabs.currentIndex() == 2
     assert view.editor.textCursor().position() == 9
@@ -235,11 +237,16 @@ def test_focus_controls_fit_available_width(focus_setup, qtbot, width):
     window.resize(width, 650)
     controller.enter(editor)
     qtbot.wait(10)
-    assert editor._focus_surface.width() <= editor.width()
+    assert editor._focus_surface.width() == window.workspace.width()
     assert editor._focus_surface.exit_button.isVisible()
     assert editor._focus_surface.toc_button.isVisible()
     assert editor._focus_surface.toolbar_button.isVisible()
     assert editor._focus_surface.options_button.isVisible()
+    surface = editor._focus_surface
+    assert (
+        surface.options_button.mapTo(surface, QPoint(0, 0)).y()
+        > surface.exit_button.geometry().bottom()
+    )
 
 
 def test_width_presets_apply_to_live_editor(focus_setup, qtbot):
@@ -369,6 +376,35 @@ def test_paragraph_focus_keeps_both_cells_in_the_active_table_row(focus_setup, q
     dimmed = {item.cursor.selectedText() for item in text.extraSelections()}
     assert {"Cai", "Dee"} <= dimmed
     assert not ({"Ada", "Bea"} & dimmed)
+
+
+def test_focus_scrollbar_keeps_drag_target_and_ignores_auto_scroll(focus_setup, qtbot):
+    from PySide6.QtWidgets import QStyle, QStyleOptionSlider
+
+    _, editor, controller = focus_setup
+    view = editor.desc_edit
+    view.set_wiki_text("\n\n".join(f"Paragraph {i}" for i in range(80)))
+    bar = view.editor.verticalScrollBar()
+    original = bar.styleSheet()
+    controller.enter(editor)
+    qtbot.waitUntil(lambda: bar.isVisible() and bar.maximum() > 0)
+    effect = bar.graphicsEffect()
+    idle = effect.opacity()
+    bar.setValue(bar.maximum() // 2)
+    assert effect.opacity() == idle
+    option = QStyleOptionSlider()
+    bar.initStyleOption(option)
+    control = QStyle.ComplexControl.CC_ScrollBar
+    thumb = QStyle.SubControl.SC_ScrollBarSlider
+    rect = bar.style().subControlRect(control, option, thumb, bar)
+    for x in (1, bar.width() - 2):
+        point = QPoint(x, rect.center().y())
+        assert bar.style().hitTestComplexControl(control, option, point, bar) == thumb
+    bar.triggerAction(QAbstractSlider.SliderAction.SliderPageStepAdd)
+    assert idle < effect.opacity() < 1
+    controller.exit()
+    assert bar.graphicsEffect() is None
+    assert bar.styleSheet() == original
 
 
 def test_typewriter_centers_keyboard_edits_after_manual_positioning(focus_setup, qtbot):
@@ -529,11 +565,11 @@ def test_navigation_closes_focus_without_blocking_panel(focus_setup):
     window.workspace.show_panel("project")
     assert controller.active is None
     assert window.workspace.active_panel("left") == "project"
-    assert not controller._tints["left"].isVisible()
+    assert editor._focus_surface is None
 
 
 @pytest.mark.parametrize("zone", ["left", "center", "right", "bottom"])
-def test_focus_dims_every_visible_pane_except_its_own(focus_setup, qtbot, zone):
+def test_focus_covers_every_pane(focus_setup, qtbot, zone):
     window, editor, controller = focus_setup
     workspace = window.workspace
     panel_id = "event" if isinstance(editor, EventEditorWidget) else "entity"
@@ -544,35 +580,75 @@ def test_focus_dims_every_visible_pane_except_its_own(focus_setup, qtbot, zone):
 
     controller.enter(editor)
     assert controller.active is editor
-    for pane_zone, tint in controller._tints.items():
-        assert tint.isVisible() == (
-            pane_zone != zone and workspace.panes[pane_zone].isVisible()
-        )
-
+    assert editor._focus_surface.geometry() == workspace.rect()
     qtbot.mouseClick(editor.desc_edit.editor.viewport(), Qt.MouseButton.LeftButton)
     assert controller.active is editor
 
 
-def test_focus_tint_changes_rendered_pane(focus_setup, qtbot):
+def test_floating_controls_preserve_geometry(focus_setup, qtbot):
     window, editor, controller = focus_setup
-    pane = window.workspace.panes["left"]
-    qtbot.wait(10)
-    sample_x, sample_y = pane.width() // 2, pane.height() - 20
-    before = pane.grab().toImage().pixelColor(sample_x, sample_y)
-
+    window.activateWindow()
     controller.enter(editor)
-    qtbot.wait(10)
-    after = pane.grab().toImage().pixelColor(sample_x, sample_y)
-
-    assert controller._tints["left"].isVisible()
-    assert (
-        max(
-            abs(before.red() - after.red()),
-            abs(before.green() - after.green()),
-            abs(before.blue() - after.blue()),
-        )
-        >= 20
+    qtbot.wait(30)
+    surface = editor._focus_surface
+    view = editor.desc_edit
+    before = view.geometry()
+    qtbot.keyClicks(view.editor, "a")
+    assert not surface.panel.isVisible()
+    assert surface.exit_button.isVisible()
+    assert not view.link_toolbar.isVisible()
+    assert not view.toolbar_presentation.menu_row.isVisible()
+    # Deliver a local move without relying on the OS cursor or desktop focus.
+    point = QPoint(20, 6)
+    QApplication.sendEvent(
+        surface,
+        QMouseEvent(
+            QEvent.Type.MouseMove,
+            point.toPointF(),
+            surface.mapToGlobal(point).toPointF(),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        ),
     )
+    qtbot.waitUntil(surface.panel.isVisible, timeout=1000)
+    assert view.editor.hasFocus()
+    qtbot.keyClicks(view.editor, "b")
+    assert not surface.panel.isVisible()
+    qtbot.keyClick(view.editor, Qt.Key.Key_F10)
+    assert surface.toolbar_button.hasFocus()
+    assert surface.panel.isVisible()
+    assert view.geometry() == before
+    controller.exit()
+    assert view.link_toolbar.isVisible()
+    assert view.toolbar_presentation.menu_row.isVisible()
+
+
+@pytest.mark.parametrize("initial", ["normal", "maximized", "fullscreen"])
+def test_fullscreen_restores_window_state(focus_setup, qtbot, initial):
+    window, editor, controller = focus_setup
+    if initial == "maximized":
+        window.showMaximized()
+    elif initial == "fullscreen":
+        window.showFullScreen()
+    qtbot.wait(20)
+    original = window.windowState()
+    controller.fullscreen = True
+    controller.enter(editor)
+    qtbot.waitUntil(window.isFullScreen)
+    controller.exit()
+    qtbot.waitUntil(lambda: window.windowState() == original, timeout=1500)
+
+
+def test_failure_stays_visible_until_save_succeeds(focus_setup, qtbot):
+    _, editor, controller = focus_setup
+    controller.enter(editor)
+    qtbot.keyClicks(editor.desc_edit.editor, " text")
+    editor.finish_save(editor.begin_save(), False)
+    assert editor._focus_surface.failure.isVisible()
+    assert not editor._focus_surface.panel.isVisible()
+    editor.finish_save(editor.begin_save(), True)
+    assert not editor._focus_surface.failure.isVisible()
 
 
 def test_same_item_reload_keeps_focus_new_item_exits(focus_setup):

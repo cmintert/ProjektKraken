@@ -875,6 +875,24 @@ class StyleHelper:
         )
 
     @staticmethod
+    def get_focus_scrollbar_style() -> str:
+        """Inset the painted thumb within the editor's full drag target."""
+        return (
+            "QScrollBar:vertical, QScrollBar::add-page:vertical, "
+            "QScrollBar::sub-page:vertical { background: transparent; }"
+            "QScrollBar::handle:vertical { margin: 0 3px; border-radius: 2px; }"
+        )
+
+    @staticmethod
+    def get_writing_canvas_style() -> str:
+        """Match the manuscript and floating controls to the workspace background."""
+        theme = ThemeManager().get_theme()
+        return (
+            "QWidget#FocusWritingSurface, QWidget#WritingControls {"
+            f"background-color: {theme['app_bg']}; border: none; }}"
+        )
+
+    @staticmethod
     def get_transparent_input_style() -> str:
         """Returns QSS for transparent inner input widget.
 

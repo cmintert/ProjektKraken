@@ -13,6 +13,7 @@ from src.core.settings_registry import (
     BY_ID,
     DESCRIPTION_FONT_KEY,
     DUOSPACE_FONT_CHOICE,
+    FOCUS_FULLSCREEN_KEY,
     FOCUS_WRITING_WIDTH_KEY,
     SettingsDraft,
 )
@@ -1027,6 +1028,7 @@ def test_focus_writing_width_applies_and_persists(settings_coordinator, local, q
         lambda values: _refresh_local_consumers(window, values)
     )
     chooser = coordinator.view.controls[FOCUS_WRITING_WIDTH_KEY]
+    fullscreen = coordinator.view.controls[FOCUS_FULLSCREEN_KEY]
     coordinator.open_settings(FOCUS_WRITING_WIDTH_KEY, "kraken")
     qtbot.waitUntil(chooser.isVisible)
     assert [chooser.itemText(i) for i in range(chooser.count())] == [
@@ -1036,10 +1038,14 @@ def test_focus_writing_width_applies_and_persists(settings_coordinator, local, q
     ]
     assert chooser.currentData() == local.snapshot()[FOCUS_WRITING_WIDTH_KEY] == "wide"
     chooser.setCurrentIndex(chooser.findData("fill_pane"))
+    assert not fullscreen.isChecked()
+    fullscreen.setChecked(True)
     assert local.snapshot()[FOCUS_WRITING_WIDTH_KEY] == "wide"
     coordinator.apply()
     assert local.snapshot()[FOCUS_WRITING_WIDTH_KEY] == "fill_pane"
     window.ui_manager.focus_writing.set_width.assert_called_once_with("fill_pane")
+    assert local.snapshot()[FOCUS_FULLSCREEN_KEY] is True
+    assert window.ui_manager.focus_writing.fullscreen is True
 
 
 @pytest.mark.parametrize("already_blocked", [False, True])

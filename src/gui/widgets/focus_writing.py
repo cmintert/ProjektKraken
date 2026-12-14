@@ -6,7 +6,14 @@ from typing import Any
 
 import shiboken6
 from PySide6.QtCore import QEvent, QMetaObject, QObject, QPoint, QSettings, Qt, QTimer
-from PySide6.QtGui import QColor, QFontMetricsF, QKeySequence, QResizeEvent, QTextCursor
+from PySide6.QtGui import (
+    QFontMetricsF,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+    QResizeEvent,
+    QTextCursor,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -24,6 +31,7 @@ from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.editor_presentation import COMPACT_EDITOR_WIDTH
+from src.gui.widgets.focus_chrome import WritingControls, WritingWindow
 from src.gui.widgets.focus_writing_effects import FocusWritingEffects
 from src.gui.widgets.standard_buttons import LabelSizedToolButton as QToolButton
 from src.gui.widgets.standard_buttons import StandardButton as QPushButton
@@ -32,40 +40,15 @@ _PARAGRAPH_FOCUS_KEY = "writing/paragraph_focus"
 _TYPEWRITER_SCROLLING_KEY = "writing/typewriter_scrolling"
 
 
-class _PaneTint(QWidget):
-    """A purely visual tint that lets pointer events reach the pane below."""
-
-    def __init__(self, pane: QWidget) -> None:
-        super().__init__(pane)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        pane.installEventFilter(self)
-        self.apply_theme()
-        self.setGeometry(pane.rect())
-        self.hide()
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
-        if watched is self.parentWidget() and event.type() == QEvent.Type.Resize:
-            parent = self.parentWidget()
-            if parent is not None:
-                self.setGeometry(parent.rect())
-        return False
-
-    def apply_theme(self) -> None:
-        """Darken the pane enough to make the inactive area visible."""
-        color = QColor(ThemeManager().get_theme()["app_bg"]).darker(150)
-        self.setStyleSheet(
-            "background-color: rgba("
-            f"{color.red()}, {color.green()}, {color.blue()}, 60);"
-        )
-
-
 class _FocusSurface(QWidget):
     """Named controls kept in the temporary writing view."""
 
+    panel: QWidget
+    title_row: QHBoxLayout
+    controls: WritingControls
     title_label: QLabel
     status_label: QLabel
+    failure: QLabel
     toolbar_button: QToolButton
     toc_button: QToolButton
     options_button: QToolButton
@@ -82,9 +65,19 @@ class _FocusSurface(QWidget):
         self._restore_scroll.setSingleShot(True)
         self._restore_scroll.timeout.connect(self._restore_reading_position)
 
+    def focus_targets(self) -> list[QWidget]:
+        """Include floating controls in keyboard navigation order."""
+        return [self.panel, self.exit_button, self.writing_view]
+
     def reflow(self) -> None:
         """Fill compact panes and cap wide panes at the preferred reading width."""
         view = self.writing_view
+        # Leave room for the first line even before the floating rows fade.
+        # Typewriter mode already supplies its own space above the caret.
+        top = 48 if self.effects.scrolling_enabled else min(176, self.height() // 3)
+        layout = self.layout()
+        if layout is not None:
+            layout.setContentsMargins(12, top, 12, 48)
         available = max(1, self.contentsRect().width() - 24)
         document = view.editor.document()
         line_length = view.editor._typography.line_length
@@ -128,6 +121,7 @@ class _FocusSurface(QWidget):
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         """Recompute width from available space, never from a stale size hint."""
         super().resizeEvent(event)
+        self.controls.position()
         self.reflow()
 
 
@@ -145,14 +139,13 @@ class FocusWritingController(QObject):
         self._restoring = False
         self._settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
         self._width_choice = DEFAULT_FOCUS_WRITING_WIDTH
-        self._tints = {
-            zone: _PaneTint(self.workspace.panes[zone])
-            for zone in ("left", "center", "right", "bottom")
-        }
+        self.fullscreen = False
         self.action = declare_inspection(
             view_menu.addAction("Focus writing"),
             "src-gui-widgets-focus-writing-focuswritingcontroller-init-self-action|writing.focus|help-inspect-src-gui-widgets-focus-writing-focuswritingcontroller-init-self-action",
         )
+        # Both the window and View menu use F11. The controller owns its lifetime.
+        self.action.setParent(self)
         self.action.setCheckable(True)
         self.action.setShortcut(QKeySequence("F11"))
         self.action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
@@ -169,7 +162,7 @@ class FocusWritingController(QObject):
                 lambda _dirty, selected=editor: self._update_status(selected)
             )
         self.workspace.panel_activated.connect(self._on_panel_activated)
-        self.workspace.layout_changed.connect(self._sync_tints)
+        window.addAction(self.action)
         connect_theme(self, self._apply_theme)
         app = QApplication.instance()
         if isinstance(app, QApplication):
@@ -226,16 +219,21 @@ class FocusWritingController(QObject):
             self.enter(editor)
 
     def _make_surface(self, editor: Any) -> _FocusSurface:
-        surface = _FocusSurface(editor._content_widget, self._width_choice)
+        surface = _FocusSurface(self.workspace, self._width_choice)
         surface.writing_view = editor.desc_edit
         surface.effects = FocusWritingEffects(editor.desc_edit.editor, surface)
         surface.setObjectName("FocusWritingSurface")
         layout = QVBoxLayout(surface)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(12, 48, 12, 48)
         layout.setSpacing(8)
-        header = QVBoxLayout()
+        surface.panel = QWidget(surface)
+        surface.panel.setObjectName("WritingControls")
+        surface.panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        surface.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        header = QVBoxLayout(surface.panel)
         header.setSpacing(4)
         title_row = QHBoxLayout()
+        surface.title_row = title_row
         title = QLabel(editor.name_edit.text())
         title.setObjectName("FocusWritingTitle")
         title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -271,6 +269,8 @@ class FocusWritingController(QObject):
             "src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-exit-button|writing.focus|help-inspect-src-gui-widgets-focus-writing-focuswritingcontroller-make-surface-exit-button",
         )
         exit_button.setMinimumHeight(32)
+        exit_button.setParent(surface)
+        exit_button.setToolTip("Exit focus (F11)")
         exit_button.clicked.connect(self.exit)
         title_row.addWidget(title, 1)
         title_row.addWidget(status)
@@ -280,10 +280,9 @@ class FocusWritingController(QObject):
         controls = ActionFlowLayout()
         controls.setSpacing(8)
         controls.addStretch()
-        for widget in (toolbar_button, toc_button, options_button, exit_button):
+        for widget in (toolbar_button, toc_button, options_button):
             controls.addWidget(widget)
         header.addLayout(controls)
-        layout.addLayout(header)
         writing_row = QHBoxLayout()
         writing_row.setContentsMargins(0, 0, 0, 0)
         writing_row.addStretch(1)
@@ -292,10 +291,14 @@ class FocusWritingController(QObject):
         layout.addLayout(writing_row, 1)
         surface.title_label = title
         surface.status_label = status
+        surface.failure = QLabel("Save failed — changes retained", surface)
+        surface.failure.setWordWrap(True)
+        surface.failure.hide()
         surface.toolbar_button = toolbar_button
         surface.toc_button = toc_button
         surface.options_button = options_button
         surface.exit_button = exit_button
+        surface.controls = WritingControls(surface, editor._presentation.focus_button)
         return surface
 
     def _make_options_button(self, surface: _FocusSurface) -> QToolButton:
@@ -328,6 +331,8 @@ class FocusWritingController(QObject):
             action.setChecked(checked)
             apply(checked)
             action.toggled.connect(apply)
+            if key == _TYPEWRITER_SCROLLING_KEY:
+                action.toggled.connect(surface.reflow)
             action.toggled.connect(
                 lambda enabled, setting=key: self._settings.setValue(setting, enabled)
             )
@@ -358,6 +363,8 @@ class FocusWritingController(QObject):
         self._restoring = True
         try:
             self._enter_view(editor)
+            editor._focus_surface.setGeometry(self.workspace.rect())
+            editor._focus_surface.raise_()
         finally:
             self._restoring = False
 
@@ -378,6 +385,7 @@ class FocusWritingController(QObject):
         view.minimum_width_changed.disconnect(
             editor.description_field._reset_to_minimum_width
         )
+        self._window_session = WritingWindow(self.window, self.fullscreen)
         surface = self._make_surface(editor)
         editor._focus_surface = surface
         surface.view_connections = (
@@ -385,23 +393,19 @@ class FocusWritingController(QObject):
             view.editor.writing_font_changed.connect(surface.reflow),
             view.toc_widget.header_clicked.connect(surface.effects.follow_cursor),
         )
-        content_layout = editor._content_widget.layout()
-        content_layout.insertWidget(
-            content_layout.indexOf(editor.inspector), surface, 1
-        )
-        view.toolbar.hide()
+        surface.setGeometry(self.workspace.rect())
+        view.set_focus_presentation(True)
         view.toc_widget.hide()
         editor.header_widget.hide()
         editor._presentation.header_scroll.hide()
         editor.inspector.hide()
         view.editor.verticalScrollBar().setValue(editor._focus_return_state["scroll"])
         surface.show()
-        content_layout.activate()
+        surface.raise_()
         surface.reflow()
         self._apply_theme(ThemeManager().get_theme())
         self._update_status(editor)
         editor._presentation.focus_button.setChecked(True)
-        self._sync_tints()
         self._update_action()
         view.editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
@@ -422,7 +426,9 @@ class FocusWritingController(QObject):
                 QObject.disconnect(connection)
             focused_scroll = view.editor.verticalScrollBar().value()
             surface.hide()
-            editor._content_widget.layout().removeWidget(surface)
+            surface.controls.restore()
+            view.set_focus_presentation(False)
+            self._window_session.restore()
             view.setMinimumWidth(state["minimum_width"])
             view.setMaximumWidth(state["maximum_width"])
             editor.description_field.insertWidget(0, view)
@@ -452,8 +458,6 @@ class FocusWritingController(QObject):
             editor._presentation.focus_button.setText("Focus writing")
             editor._presentation.focus_button.setChecked(False)
             self.active = None
-            for tint in self._tints.values():
-                tint.hide()
             self._update_action()
         finally:
             self._restoring = False
@@ -462,6 +466,13 @@ class FocusWritingController(QObject):
         if self.active is editor:
             editor._focus_surface.title_label.setText(text)
 
+    def show_save_result(self, success: bool) -> None:
+        """Keep failed saves visible even with the writing controls hidden."""
+        if self.active is None:
+            return
+        self.active._focus_surface.failure.setVisible(not success)
+        self.active._focus_surface.controls.position()
+
     def _update_status(self, editor: Any) -> None:
         if self.active is editor:
             editor._focus_surface.status_label.setText(
@@ -469,11 +480,11 @@ class FocusWritingController(QObject):
             )
 
     def _apply_theme(self, _theme: dict) -> None:
-        for tint in self._tints.values():
-            tint.apply_theme()
         if self.active is not None:
             surface = self.active._focus_surface
             theme = ThemeManager().get_theme()
+            surface.setStyleSheet(StyleHelper.get_writing_canvas_style())
+            surface.failure.setStyleSheet(f"color: {theme['error']};")
             surface.title_label.setStyleSheet(
                 f"color: {theme['text_main']}; font-weight: 600;"
             )
@@ -496,16 +507,6 @@ class FocusWritingController(QObject):
             return None
         panel_id = "event" if self.active is self.editors["event"] else "entity"
         return self.workspace.panel_zone(panel_id)
-
-    def _sync_tints(self) -> None:
-        active_zone = self._active_zone()
-        for zone, tint in self._tints.items():
-            pane = self.workspace.panes[zone]
-            tint.setVisible(
-                active_zone is not None and zone != active_zone and pane.isVisible()
-            )
-            if tint.isVisible():
-                tint.raise_()
 
     def _on_panel_activated(self, panel_id: str) -> None:
         self._active_panel_id = panel_id
@@ -536,41 +537,63 @@ class FocusWritingController(QObject):
             )
             self._update_action()
 
+    def _key(self, watched: QWidget, event: QKeyEvent) -> bool:
+        if self.active is None:
+            return False
+        surface = self.active._focus_surface
+        if QApplication.activePopupWidget() or QApplication.activeModalWidget():
+            return False
+        if event.key() == Qt.Key.Key_F10:
+            surface.controls.reveal()
+            surface.toolbar_button.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            return True
+        if event.key() == Qt.Key.Key_Escape:
+            completer = self.active.desc_edit.editor._completer
+            popup = completer.popup() if completer is not None else None
+            if popup is None or not popup.isVisible():
+                self.exit()
+                return True
+        elif watched is surface.writing_view.editor and (
+            event.text().isprintable()
+            and event.text()
+            or event.key()
+            in (
+                Qt.Key.Key_Delete,
+                Qt.Key.Key_Backspace,
+                Qt.Key.Key_Return,
+                Qt.Key.Key_Enter,
+            )
+        ):
+            surface.controls.typing()
+        return False
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
-        """Exit on outside navigation while letting the event through."""
+        """Handle writing gestures without taking input from Help or popups."""
         if self.active is None or self._restoring:
             return False
-        if event.type() not in {QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress}:
+        surface = self.active._focus_surface
+        if watched is self.workspace and event.type() == QEvent.Type.Resize:
+            surface.setGeometry(self.workspace.rect())
+            surface.raise_()
+        if event.type() not in (
+            QEvent.Type.KeyPress,
+            QEvent.Type.MouseMove,
+            QEvent.Type.InputMethod,
+        ):
             return False
-
+        if not isinstance(watched, QWidget) or not shiboken6.isValid(self.window):
+            return False
+        if watched is not surface and not surface.isAncestorOf(watched):
+            return False
         from src.gui.utils.help_context import owns_assistance_input
 
         if owns_assistance_input(watched):
             return False
-        if not shiboken6.isValid(self.window):
-            return False
-        if not isinstance(watched, QWidget) or not (
-            watched is self.window or self.window.isAncestorOf(watched)
-        ):
-            return False
-        if event.type() == QEvent.Type.KeyPress and hasattr(event, "key"):
-            if event.key() == Qt.Key.Key_Escape:
-                app = QApplication.instance()
-                if isinstance(app, QApplication) and (
-                    app.activePopupWidget() is not None
-                    or app.activeModalWidget() is not None
-                ):
-                    return False
-                completer = self.active.desc_edit.editor._completer
-                popup = completer.popup() if completer is not None else None
-                if popup is None or not popup.isVisible():
-                    self.exit()
-                    return True
-        if event.type() == QEvent.Type.MouseButtonPress:
-            if any(
-                pane is watched or pane.isAncestorOf(watched)
-                for zone, pane in self.workspace.panes.items()
-                if zone != (self._active_zone() or "center")
-            ):
-                self.exit(restore_focus=False)
+        if isinstance(event, QMouseEvent):
+            point = watched.mapTo(surface, event.position().toPoint())
+            surface.controls.pointer(point.y())
+        elif isinstance(event, QKeyEvent):
+            return self._key(watched, event)
+        elif watched is surface.writing_view.editor:
+            surface.controls.typing()
         return False

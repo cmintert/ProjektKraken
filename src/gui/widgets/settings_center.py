@@ -24,6 +24,7 @@ from src.core.settings_registry import (
     BY_ID,
     DESCRIPTION_FONT_KEY,
     DUOSPACE_FONT_CHOICE,
+    FOCUS_FULLSCREEN_KEY,
     FOCUS_WRITING_WIDTH_KEY,
     FOCUS_WRITING_WIDTHS,
     SETTINGS,
@@ -286,6 +287,7 @@ class SettingsCenter(QDialog):
         width_choice = cast(QComboBox, self.controls[FOCUS_WRITING_WIDTH_KEY])
         width_choice.setItemText(2, "Fill pane")
         width_label.setBuddy(width_choice)
+        self._field(writing, FOCUS_FULLSCREEN_KEY)
         for key in (
             "longform_auto_refresh",
             "SpellCheck/enabled",

@@ -19,6 +19,7 @@ from src.core.paths import get_backup_directory
 from src.core.settings_registry import (
     DEFAULT_FOCUS_WRITING_WIDTH,
     DESCRIPTION_FONT_KEY,
+    FOCUS_FULLSCREEN_KEY,
     FOCUS_WRITING_WIDTH_KEY,
 )
 from src.core.theme_manager import ThemeManager
@@ -104,6 +105,9 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
     coordinator.world_changed.connect(world_changed)
     _apply_description_font(
         window, str(coordinator.local.settings.value(DESCRIPTION_FONT_KEY, ""))
+    )
+    window.ui_manager.focus_writing.fullscreen = bool(
+        coordinator.local.settings.value(FOCUS_FULLSCREEN_KEY, False, type=bool)
     )
     window.ui_manager.focus_writing.set_width(
         str(
@@ -294,6 +298,8 @@ def _apply_effective_theme(coordinator: SettingsCoordinator) -> None:
 def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None:
     if DESCRIPTION_FONT_KEY in values:
         _apply_description_font(window, str(values[DESCRIPTION_FONT_KEY]))
+    if FOCUS_FULLSCREEN_KEY in values:
+        window.ui_manager.focus_writing.fullscreen = bool(values[FOCUS_FULLSCREEN_KEY])
     if FOCUS_WRITING_WIDTH_KEY in values:
         window.ui_manager.focus_writing.set_width(str(values[FOCUS_WRITING_WIDTH_KEY]))
     if "longform_auto_refresh" in values:

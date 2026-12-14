@@ -2200,6 +2200,7 @@ class WikiTextEdit(QFrame):
             WikiTextEditView(self),
             "src-gui-widgets-wiki-text-edit-wikitextedit-init-self-editor|writing.edit|help-inspect-src-gui-widgets-wiki-text-edit-wikitextedit-init-self-editor",
         )
+        self._focus_presentation = False
         self._adaptive_width = False
 
         # Toolbar
@@ -2486,9 +2487,14 @@ class WikiTextEdit(QFrame):
         """Apply the current theme styling to the widget."""
         from src.gui.utils.style_helper import StyleHelper
 
+        field = (
+            StyleHelper.get_transparent_input_style()
+            if self._focus_presentation
+            else StyleHelper.get_input_field_style()
+        )
         style = (
             "QFrame#WikiTextEditWrapper {\n"
-            f"    {StyleHelper.get_input_field_style()}\n"
+            f"    {field}\n"
             "}\n"
             f"{StyleHelper.get_editor_toolbar_style()}"
         )
@@ -2497,6 +2503,11 @@ class WikiTextEdit(QFrame):
             StyleHelper.get_temporal_snapshot_banner_style()
         )
         self.rendered_button.setStyleSheet(StyleHelper.get_secondary_button_style())
+
+    def set_focus_presentation(self, enabled: bool) -> None:
+        """Remove the field frame while mounted on the writing canvas."""
+        self._focus_presentation = enabled
+        self._apply_style()
 
     def _on_theme_changed(self, theme: dict) -> None:
         """Handle theme change event by reapplying styles.

@@ -13587,8 +13587,8 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController.__init__",
-      "sha256": "7b5e8165b2eb70bd29f876c57f285817a896c7da30ccace876ed24b257a7e270",
-      "review_note": "KRT-196: device preferences extend the same F11 entry action and retain its existing navigation behavior."
+      "sha256": "355379a9279cdaf746be9e3a596048deee9180a892d29ede5f322a77eefd59b1",
+      "review_note": "KRT-211: the controller owns the F11 action shared by the window and View menu, so Help can release its references while the menu is hidden."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -13599,8 +13599,8 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._apply_theme",
-      "sha256": "1c188f629f873f3de2d5880b9336bc7c21df27e4784a798b322c40eee49acf99",
-      "review_note": "KRT-196: theme refresh now styles Writing options and updates the responsive writing presentation."
+      "sha256": "0aa17cbcda74e107f761d50120c80f424163b8c9de610c49b8aafdf76cd927d8",
+      "review_note": "KRT-211: The workspace is covered by a theme canvas. Removed dimming from the guide."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -13611,20 +13611,20 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._enter_view",
-      "sha256": "1462976358ac72f76563aa0cba978661d112a1c540f09faa06a3b3ca3178cd94",
-      "review_note": "KRT-196: font, view mode and Contents updates refresh the single live editor while Focus writing is active. KRT-196 review: retain connection handles for this session; Contents navigation centers the heading when Typewriter scrolling is active."
+      "sha256": "7d397e65bd775065516f4743d3cf202c8a5dc5962b1871d3e5a571d60eaca5e0",
+      "review_note": "KRT-211: The same live description moves into a workspace overlay with optional fullscreen."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._make_surface",
-      "sha256": "27031da313eb631498954f01e00d02ea9ee31d648a8c077ff8860c9fdca9e48b",
-      "review_note": "KRT-196: Writing options joins Formatting and Contents in the existing responsive control row. The Focus writing task describes the new route."
+      "sha256": "874ac60d1f1fe952133b09c1e6424c7800c08876aafe3845761a7f146f9e824e",
+      "review_note": "KRT-211: Documented the top edge, F10 and persistent Exit focus."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._make_options_button",
-      "sha256": "bf5173a861a01dcab9201b525ab33a7aa88916f15cd4ebf65eb421eb5fbe6a05",
-      "review_note": "KRT-196: the menu and both independently checkable writing actions have task links and canonical excerpts."
+      "sha256": "89dacc247add9550f9abb592dffc84b6e82a9f56e90b0bc31272cf9d7e19bb23",
+      "review_note": "KRT-211: typewriter scrolling now also adjusts the top inset. The existing caret centering explanation still applies."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -13636,12 +13636,6 @@
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController._on_panel_activated",
       "sha256": "5271b302826c910067a2a1f306d883cd36386c21e7ef8a96f5f425055190ac82",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
-    },
-    {
-      "source": "src/gui/widgets/focus_writing.py",
-      "symbol": "FocusWritingController._sync_tints",
-      "sha256": "5cb3ccbc832f728f3826e4c5cb84c2a4205560cb5f3b7bd0c419be8e58d39f86",
       "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
     },
     {
@@ -13665,14 +13659,14 @@
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController.enter",
-      "sha256": "1ab45698afd30e17406db5e6e4b059c8e72dd3b2fcce7181478d3ec48d577c5e",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "66edf092cd80d6c3285fd1cca6aef5e5ca5a5c4b49d0eea5501552b79ec2936b",
+      "review_note": "KRT-211: size the canvas after the menu and status bar disappear. F11 remains the entry route."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
       "symbol": "FocusWritingController.exit",
-      "sha256": "b0b4a2965029805e2b7b26226755be9c51214b68eea7a5bb1aba205b82bd46a0",
-      "review_note": "KRT-196: leaving clears transient effects and detaches input observers before restoring the live inspector field. KRT-196 review: disconnect by handle so an already-detached observer does not interrupt inspector restoration."
+      "sha256": "0cbec41092e310da727f93f6eb8d11663d98d567724668191a14037577decd6b",
+      "review_note": "KRT-211: Exit restores borrowed controls and the previous window state."
     },
     {
       "source": "src/gui/widgets/focus_writing.py",
@@ -17271,8 +17265,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit.__init__",
-      "sha256": "4c1cde3a61fa8a27bc64c1d7dde011923c8c38212b5c9d46a416d8471b82a770",
-      "review_note": "KRT-209. Writing Help now covers the Source banner button and its shared View menu action."
+      "sha256": "6e46f7efd5c4a91639ea9eed621bf5e004fd0c16c6932fc838daf47c0f3b85ab",
+      "review_note": "KRT-211: The field starts framed. Its editing and link actions are unchanged."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17283,8 +17277,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit._apply_style",
-      "sha256": "779a641d352cec84f674ed26577708f9f152ec264eb8591d1cd9fb813a74c36d",
-      "review_note": "KRT-209. The secondary button shares the theme refresh of the mode banner and retains the View command's Help destination."
+      "sha256": "8f5c124a9793c26f6285d80e690e232159e60181b8689e1f9e5322b904fc6b6e",
+      "review_note": "KRT-211: Only the focus presentation drops the input frame. Source recovery remains available."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",

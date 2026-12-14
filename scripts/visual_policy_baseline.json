@@ -717,20 +717,6 @@
       "source": "shadow.setColor(QColor(0, 0, 0, 76))"
     },
     {
-      "key": "src/gui/widgets/focus_writing.py|_PaneTint.apply_theme|literal-color|5cc01d430143c34a",
-      "count": 1,
-      "category": "legacy",
-      "reason": "KRT-54 legacy presentation in _PaneTint.apply_theme; migrate this expression when its presentation path is next touched.",
-      "source": "\"background-color: rgba(\""
-    },
-    {
-      "key": "src/gui/widgets/focus_writing.py|_PaneTint.apply_theme|local-color-derivation|7b4527c04ed1b3c1",
-      "count": 1,
-      "category": "legacy",
-      "reason": "KRT-54 legacy presentation in _PaneTint.apply_theme; migrate this expression when its presentation path is next touched.",
-      "source": "color = QColor(ThemeManager().get_theme()[\"app_bg\"]).darker(150)"
-    },
-    {
       "key": "src/gui/widgets/graph_view/graph_builder.py|GraphBuilder.build_empty_html|literal-color|4f6666232a525634",
       "count": 1,
       "category": "legacy",

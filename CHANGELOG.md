@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-13
-**Commit:** 3bb5d4c6
+**Last Updated:** 2026-12-14
+**Commit:** a2368967
 ---
 
 # Changelog
@@ -22,6 +22,12 @@ All notable changes to this project will be documented in this file.
   for draft anchors, uncertainty and queued delivery.
 
 ### Changed
+
+- *(2026-12-14)* **Focus writing (KRT-211)**. F11 hides the workspace
+  while you write. Reveal tools with F10 or the top edge. Exit focus
+  stays visible. Added optional fullscreen and a finer scrollbar with
+  the same drag area. Updated Help, visual policy and regression tests
+  for navigation, window restoration and scrolling.
 
 - *(2026-12-13)* **Inspector history tests**. Verify that Undo and Redo
   restore the exact description after splitting, resetting and resizing
