@@ -7,14 +7,29 @@ functionality for undo/redo support.
 import logging
 import shutil
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Tuple
 
 from PIL import Image
 
-from src.services.command_transactions import preserve_files, record_file_changes
+from src.services.command_transactions import (
+    asset_operation,
+    preserve_files,
+    record_file_changes,
+)
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ImportedImage:
+    """Identity and managed files created by an image import."""
+
+    attachment_id: str
+    image_rel_path: str
+    thumb_rel_path: str | None
+    resolution: tuple[int, int]
 
 
 class AssetStore:
@@ -148,9 +163,10 @@ class AssetStore:
             type_segment = f"{owner_type}s"
         return base_dir / type_segment / owner_id
 
+    @asset_operation()
     def import_image(
         self, owner_type: str, owner_id: str, source_path: str
-    ) -> Tuple[str, Optional[str], Tuple[int, int]]:
+    ) -> ImportedImage:
         """Imports an image file:
         1. Generates a unique ID (the attachment ID).
         2. Converts/optimizes the image (e.g. to WebP or keeping original if efficient).
@@ -158,7 +174,7 @@ class AssetStore:
         4. Saves both to the project assets folder.
 
         Returns:
-            (image_rel_path, thumb_rel_path, (width, height))
+            The generated ID, managed paths and original dimensions.
 
         """
         image_id = str(uuid.uuid4())
@@ -171,6 +187,13 @@ class AssetStore:
         owner_img_dir = self.get_owner_dir(owner_type, owner_id, is_thumbnail=False)
         owner_thumb_dir = self.get_owner_dir(owner_type, owner_id, is_thumbnail=True)
 
+        for directory, root in (
+            (owner_img_dir, self.images_dir),
+            (owner_thumb_dir, self.thumbs_dir),
+        ):
+            self._resolve_stored_path(
+                directory.relative_to(self.project_root).as_posix(), root, "Owner path"
+            )
         owner_img_dir.mkdir(parents=True, exist_ok=True)
         owner_thumb_dir.mkdir(parents=True, exist_ok=True)
 
@@ -180,45 +203,44 @@ class AssetStore:
         target_thumb_path = owner_thumb_dir / filename
         preserve_files(target_img_path, target_thumb_path)
 
-        try:
-            with Image.open(source) as opened_image:
-                # Normalize orientation (EXIF)
-                from PIL import ImageOps
+        with Image.open(source) as opened_image:
+            # Normalize orientation (EXIF)
+            from PIL import ImageOps
 
-                img: Image.Image = ImageOps.exif_transpose(opened_image)
+            img: Image.Image = ImageOps.exif_transpose(opened_image)
 
-                # Convert to RGB if necessary (e.g. for RGBA -> JPEG,
-                # though WebP supports alpha)
-                if img.mode not in ("RGB", "RGBA"):
-                    img = img.convert("RGB")
+            # Convert to RGB if necessary (e.g. for RGBA -> JPEG,
+            # though WebP supports alpha)
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGB")
 
-                # Save main image
-                # We can set quality to something high but reasonable, e.g. 90
-                img.save(target_img_path, "WEBP", quality=90)
+            # Save main image
+            # We can set quality to something high but reasonable, e.g. 90
+            self._save_image(img, target_img_path, 90)
 
-                width, height = img.size
+            width, height = img.size
 
-                # Generate thumbnail
-                # Max dimension 256px
-                img.thumbnail((256, 256))
-                img.save(target_thumb_path, "WEBP", quality=80)
-                record_file_changes(target_img_path, target_thumb_path)
+            # Generate thumbnail
+            # Max dimension 256px
+            img.thumbnail((256, 256))
+            self._save_image(img, target_thumb_path, 80)
 
-                # Return relative paths
-                rel_img = target_img_path.relative_to(self.project_root).as_posix()
-                rel_thumb = target_thumb_path.relative_to(self.project_root).as_posix()
+            # Return relative paths
+            rel_img = target_img_path.relative_to(self.project_root).as_posix()
+            rel_thumb = target_thumb_path.relative_to(self.project_root).as_posix()
 
-                return rel_img, rel_thumb, (width, height)
+            return ImportedImage(image_id, rel_img, rel_thumb, (width, height))
 
-        except Exception as e:
-            logger.error(f"Failed to import image {source_path}: {e}")
-            # Cleanup if partial write occurred
-            if target_img_path.exists():
-                target_img_path.unlink()
-            if target_thumb_path.exists():
-                target_thumb_path.unlink()
-            raise
+    @staticmethod
+    def _save_image(image: Image.Image, path: Path, quality: int) -> None:
+        with path.open("xb") as stream:
+            try:
+                image.save(stream, "WEBP", quality=quality)
+            finally:
+                stream.flush()
+                record_file_changes(path)
 
+    @asset_operation()
     def delete_files(
         self, image_rel_path: str, thumb_rel_path: Optional[str] = None
     ) -> Tuple[Optional[str], Optional[str]]:
@@ -242,7 +264,11 @@ class AssetStore:
             trash_root = self._resolve_managed_root(self.trash_dir)
 
             timestamp = int(time.time())
-            trash_subdir = trash_root / str(timestamp)
+            trash_subdir = self._resolve_stored_path(
+                (trash_root / str(timestamp)).relative_to(self.project_root).as_posix(),
+                self.trash_dir,
+                "Trash path",
+            )
             trash_subdir.mkdir(exist_ok=True)
 
             img_trash_rel = None
@@ -251,6 +277,8 @@ class AssetStore:
             if full_img_path.exists():
                 # Prefix with 'img_' to avoid collision with thumbnail (same UUID name)
                 trash_img = trash_subdir / f"img_{full_img_path.name}"
+                if trash_img.exists() or trash_img.is_symlink():
+                    raise FileExistsError(str(trash_img))
                 preserve_files(full_img_path, trash_img)
                 shutil.move(str(full_img_path), str(trash_img))
                 record_file_changes(full_img_path, trash_img)
@@ -260,6 +288,8 @@ class AssetStore:
                 if full_thumb_path.exists():
                     # Prefix with 'thumb_' to avoid collision with image
                     trash_thumb = trash_subdir / f"thumb_{full_thumb_path.name}"
+                    if trash_thumb.exists() or trash_thumb.is_symlink():
+                        raise FileExistsError(str(trash_thumb))
                     preserve_files(full_thumb_path, trash_thumb)
                     shutil.move(str(full_thumb_path), str(trash_thumb))
                     record_file_changes(full_thumb_path, trash_thumb)
@@ -274,12 +304,15 @@ class AssetStore:
             logger.error(f"Error moving files to trash: {e}")
             raise
 
+    @asset_operation()
     def restore_files(
         self,
         img_trash_rel: Optional[str],
         img_target_rel: str,
         thumb_trash_rel: Optional[str],
         thumb_target_rel: Optional[str],
+        *,
+        require_image: bool = False,
     ) -> None:
         """Restores files from trash to their original location."""
         try:
@@ -307,6 +340,20 @@ class AssetStore:
                 if thumb_target_rel
                 else None
             )
+
+            if require_image:
+                if img_target_path.exists():
+                    raise FileExistsError(str(img_target_path))
+                if not img_trash_path or not img_trash_path.is_file():
+                    raise FileNotFoundError(
+                        f"Missing trashed image for {img_target_rel}"
+                    )
+                if (
+                    thumb_trash_path
+                    and thumb_target_path
+                    and thumb_target_path.exists()
+                ):
+                    raise FileExistsError(str(thumb_target_path))
 
             if img_trash_path:
                 # Ensure target dir exists

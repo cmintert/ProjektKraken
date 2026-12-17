@@ -9,7 +9,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.core.image_attachment import ImageAttachment
 from src.services.asset_store import AssetStore
-from src.services.repositories.attachment_repository import AttachmentRepository
+from src.services.command_transactions import AssetRecoveryError, asset_operation
+from src.services.repositories.attachment_repository import (
+    AttachmentRepository,
+    AttachmentRollbackError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,35 +77,21 @@ class AttachmentService:
 
         for path in source_paths:
             try:
-                # 1. Import to filesystem
-                img_rel, thumb_rel, size = self._store.import_image(
-                    owner_type, owner_id, path
-                )
-
-                # 2. Create Domain Object
-                # UUIDs on file are used as attachment IDs (from AssetStore)
-                # But AssetStore returns paths, we need the ID.
-                # But AssetStore returns paths, we need the ID.
-                # In current AssetStore implementation, filename IS the ID + extension.
-                import os
-
-                filename = os.path.basename(img_rel)
-                attachment_id = os.path.splitext(filename)[0]
-
-                attachment = ImageAttachment(
-                    id=attachment_id,
-                    owner_type=owner_type,
-                    owner_id=owner_id,
-                    image_rel_path=img_rel,
-                    thumb_rel_path=thumb_rel,
-                    caption=None,
-                    order_index=current_index,
-                    resolution=size,
-                    source=path,  # Store original source
-                )
-
-                # 3. Persist to DB
-                self._repo.insert(attachment)
+                with asset_operation():
+                    imported = self._store.import_image(owner_type, owner_id, path)
+                    attachment = ImageAttachment(
+                        id=imported.attachment_id,
+                        owner_type=owner_type,
+                        owner_id=owner_id,
+                        image_rel_path=imported.image_rel_path,
+                        thumb_rel_path=imported.thumb_rel_path,
+                        caption=None,
+                        order_index=current_index,
+                        resolution=imported.resolution,
+                        source=path,
+                    )
+                    with self._repo.import_item():
+                        self._repo.insert(attachment)
 
                 created_attachments.append(attachment)
                 current_index += 1
@@ -110,6 +100,8 @@ class AttachmentService:
                     f"Added attachment {attachment.id} to {owner_type}/{owner_id}"
                 )
 
+            except (AssetRecoveryError, AttachmentRollbackError):
+                raise
             except Exception as e:
                 logger.error(f"Failed to add image {path}: {e}")
                 failures[path] = str(e)
@@ -117,6 +109,7 @@ class AttachmentService:
 
         return created_attachments, failures
 
+    @asset_operation()
     def remove_image(self, attachment_id: str) -> Tuple[bool, Optional[Dict[str, Any]]]:
         """Removes an image attachment. Moves files to trash and deletes DB record.
 
@@ -153,6 +146,7 @@ class AttachmentService:
             logger.error(f"Failed to remove attachment {attachment_id}: {e}")
             raise
 
+    @asset_operation()
     def restore_image(self, trash_info: Dict[str, Any]) -> None:
         """Restores an image from trash and re-inserts into DB."""
         attachment: ImageAttachment = trash_info["attachment_data"]
@@ -166,6 +160,7 @@ class AttachmentService:
                 attachment.image_rel_path,
                 thumb_trash,
                 attachment.thumb_rel_path,
+                require_image=True,
             )
 
             # 2. Restore DB

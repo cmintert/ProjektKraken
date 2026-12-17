@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-14
-**Commit:** a2368967
+**Last Updated:** 2026-12-17
+**Commit:** e14c9064
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-17)* **Image attachments (KRT-212)**. Recover files and records
+  after failed imports, removals and restores. Keep successful images in mixed
+  batches and protect replacement files during undo. Return generated IDs
+  directly from storage and test SQLite, filesystem and history failures.
 
 - *(2026-12-13)* **World Context Help (KRT-210)**. Document draft timing
   for Event-bound relationships and record the inspection review.

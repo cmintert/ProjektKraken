@@ -776,10 +776,8 @@ def test_legacy_attachment_repair_is_previewed_and_backed_up(cli_world, tmp_path
     )["id"]
     source = tmp_path / "old.png"
     Image.new("RGB", (4, 4), "white").save(source)
-    image_rel, thumb_rel, size = AssetStore(str(world.path)).import_image(
-        "entities", owner, str(source)
-    )
-    legacy_id = Path(image_rel).stem
+    imported = AssetStore(str(world.path)).import_image("entities", owner, str(source))
+    legacy_id = imported.attachment_id
     service = DatabaseService(db)
     service.connect()
     service.get_attachment_repo().insert(
@@ -787,9 +785,9 @@ def test_legacy_attachment_repair_is_previewed_and_backed_up(cli_world, tmp_path
             id=legacy_id,
             owner_type="entities",
             owner_id=owner,
-            image_rel_path=image_rel,
-            thumb_rel_path=thumb_rel,
-            resolution=size,
+            image_rel_path=imported.image_rel_path,
+            thumb_rel_path=imported.thumb_rel_path,
+            resolution=imported.resolution,
         )
     )
     service.close()
@@ -810,7 +808,7 @@ def test_legacy_attachment_repair_is_previewed_and_backed_up(cli_world, tmp_path
         "--json",
     )
     assert json.loads(before.stdout) == []
-    asset_path = world.path / image_rel
+    asset_path = world.path / imported.image_rel_path
     hidden = asset_path.with_suffix(".hidden")
     asset_path.rename(hidden)
     refused = invoke(

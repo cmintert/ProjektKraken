@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.core.image_attachment import ImageAttachment
+from src.services.asset_store import ImportedImage
 from src.services.attachment_service import AttachmentService
 
 pytestmark = pytest.mark.ci_fast
@@ -24,7 +25,8 @@ def service(mock_repo, mock_store):
 
 
 def test_add_images(service, mock_repo, mock_store):
-    mock_store.import_image.return_value = (
+    mock_store.import_image.return_value = ImportedImage(
+        "independent-id",
         "rel/path.webp",
         "rel/thumb.webp",
         (100, 100),
@@ -35,6 +37,7 @@ def test_add_images(service, mock_repo, mock_store):
 
     created = service.add_images("event", "evt-1", source_paths)
 
+    assert created[0].id == "independent-id"
     assert len(created) == 2
     assert mock_store.import_image.call_count == 2
     assert mock_repo.insert.call_count == 2
@@ -79,5 +82,7 @@ def test_restore_image(service, mock_repo, mock_store):
 
     service.restore_image(trash_info)
 
-    mock_store.restore_files.assert_called_with("trash/p", "p", "trash/t", None)
+    mock_store.restore_files.assert_called_with(
+        "trash/p", "p", "trash/t", None, require_image=True
+    )
     mock_repo.insert.assert_called_with(att)

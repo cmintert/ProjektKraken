@@ -4,6 +4,8 @@ Provides database persistence layer for image attachments using the repository p
 """
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, List, Optional
 
 from src.core.image_attachment import ImageAttachment
@@ -14,8 +16,32 @@ logger = logging.getLogger(__name__)
 _RESOLUTION_COMPONENT_COUNT = 2
 
 
+class AttachmentRollbackError(RuntimeError):
+    """The batch cannot continue safely after a failed item."""
+
+
 class AttachmentRepository(BaseRepository):
     """Repository for managing ImageAttachment persistence in SQLite."""
+
+    @contextmanager
+    def import_item(self) -> Iterator[None]:
+        """Isolate a failed insert even inside a partially successful command."""
+        conn = self._require_connection()
+        if not conn.in_transaction:
+            with self.transaction():
+                yield
+            return
+        conn.execute("SAVEPOINT attachment_import")
+        try:
+            yield
+            conn.execute("RELEASE attachment_import")
+        except Exception:
+            try:
+                conn.execute("ROLLBACK TO attachment_import")
+                conn.execute("RELEASE attachment_import")
+            except Exception as error:
+                raise AttachmentRollbackError("Attachment rollback failed") from error
+            raise
 
     def insert(self, attachment: ImageAttachment) -> None:
         """Inserts a new image attachment record."""

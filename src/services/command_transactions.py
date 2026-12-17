@@ -59,11 +59,46 @@ def command_transaction(
                 logger.warning("Temporary command files retained at %s", current.backup)
 
 
+class AssetRecoveryError(RuntimeError):
+    """Local recovery failed and the enclosing command must abort."""
+
+
+_local_files: ContextVar[_Scope | None] = ContextVar("local_files", default=None)
+
+
+@contextmanager
+def asset_operation() -> Iterator[None]:
+    """Recover one operation even when the command commits other successful items."""
+    if _local_files.get() is not None:
+        yield
+        return
+    local = _Scope(None)
+    token = _local_files.set(local)
+    try:
+        yield
+    except Exception as original:
+        try:
+            _rollback(local)
+        except Exception as recovery:
+            paths = ", ".join(map(str, local.files))
+            raise AssetRecoveryError(
+                f"{original}. Recovery failed for {paths}: {recovery}"
+            ) from recovery
+        raise
+    finally:
+        _local_files.reset(token)
+        if local.backup is not None and not local.retain_backup:
+            shutil.rmtree(local.backup, ignore_errors=True)
+
+
 def preserve_files(*paths: Path) -> None:
     """Journal touched assets only; callers must validate their managed paths first."""
-    active = _scope.get()
-    if active is None:
-        return
+    for active in (_scope.get(), _local_files.get()):
+        if active is not None:
+            _preserve(active, paths)
+
+
+def _preserve(active: _Scope, paths: tuple[Path, ...]) -> None:
     for supplied in paths:
         path = supplied.resolve()
         if path in active.files:
@@ -89,13 +124,16 @@ def _file_digest(path: Path) -> str | None:
 
 def record_file_changes(*paths: Path) -> None:
     """Record managed writes so rollback can distinguish independent replacements."""
-    active = _scope.get()
-    if active is None:
-        return
+    scopes = [scope for scope in (_scope.get(), _local_files.get()) if scope]
     for supplied in paths:
+        if not scopes:
+            return
         path = supplied.resolve()
-        if path in active.files:
-            active.expected_files[path] = _file_digest(path)
+        tracked = [scope for scope in scopes if path in scope.files]
+        if tracked:
+            digest = _file_digest(path)
+            for scope in tracked:
+                scope.expected_files[path] = digest
 
 
 def _rollback(active: _Scope) -> None:

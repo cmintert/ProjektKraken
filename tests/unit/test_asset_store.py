@@ -92,10 +92,12 @@ def test_get_owner_dir_pluralizes_owner_type(asset_store):
 
 def test_import_image_success(asset_store, test_image):
     """Test importing an image successfully."""
-    image_rel, thumb_rel, (width, height) = asset_store.import_image(
-        "event", "event-123", test_image
-    )
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
+    thumb_rel = imported.thumb_rel_path
+    (width, height) = imported.resolution
 
+    assert imported.attachment_id == Path(image_rel).stem
     # Check that paths are relative and use forward slashes
     assert image_rel.startswith("assets/images/events/event-123/")
     assert thumb_rel.startswith("assets/thumbnails/events/event-123/")
@@ -128,7 +130,8 @@ def test_import_image_creates_owner_directories(asset_store, test_image):
 
 def test_import_image_generates_thumbnail(asset_store, test_image):
     """Test import_image generates thumbnail with correct size."""
-    _, thumb_rel, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    thumb_rel = imported.thumb_rel_path
 
     thumb_path = asset_store.project_root / thumb_rel
     with Image.open(thumb_path) as thumb:
@@ -149,9 +152,9 @@ def test_import_image_handles_rgba(asset_store):
         img = Image.new("RGBA", (400, 300), color=(255, 0, 0, 128))
         img.save(tmp_path, "PNG")
 
-        image_rel, thumb_rel, (width, height) = asset_store.import_image(
-            "event", "event-123", tmp_path
-        )
+        imported = asset_store.import_image("event", "event-123", tmp_path)
+        image_rel = imported.image_rel_path
+        (width, height) = imported.resolution
 
         assert width == 400
         assert height == 300
@@ -199,7 +202,9 @@ def test_import_image_cleanup_on_error(asset_store, temp_project_root):
 def test_delete_files_moves_to_trash(asset_store, test_image):
     """Test delete_files moves files to trash instead of deleting."""
     # Import image first
-    image_rel, thumb_rel, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
+    thumb_rel = imported.thumb_rel_path
 
     # Verify files exist
     image_path = asset_store.project_root / image_rel
@@ -225,7 +230,8 @@ def test_delete_files_moves_to_trash(asset_store, test_image):
 
 def test_delete_files_only_image(asset_store, test_image):
     """Test delete_files works with only image (no thumbnail)."""
-    image_rel, _, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
 
     trash_img_rel, trash_thumb_rel = asset_store.delete_files(image_rel, None)
 
@@ -279,7 +285,8 @@ def test_delete_files_rejects_escaped_thumbnail_before_moving_image(
     asset_store, test_image, tmp_path
 ):
     """A malicious thumbnail path cannot create a partial attachment delete."""
-    image_rel, _, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
     image_path = asset_store.project_root / image_rel
     sentinel = tmp_path / "sentinel.webp"
     sentinel.write_bytes(b"keep")
@@ -294,7 +301,9 @@ def test_delete_files_rejects_escaped_thumbnail_before_moving_image(
 def test_restore_files_success(asset_store, test_image):
     """Test restore_files moves files back from trash."""
     # Import and delete image
-    image_rel, thumb_rel, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
+    thumb_rel = imported.thumb_rel_path
     trash_img_rel, trash_thumb_rel = asset_store.delete_files(image_rel, thumb_rel)
 
     # Verify files are in trash
@@ -341,7 +350,8 @@ def test_restore_files_creates_target_directories(asset_store):
 def test_restore_files_skips_if_target_exists(asset_store, test_image):
     """Test restore_files doesn't overwrite existing target files."""
     # Import image
-    image_rel, thumb_rel, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
     original_path = asset_store.project_root / image_rel
     original_content = original_path.read_bytes()
 
@@ -434,7 +444,8 @@ def test_asset_store_rejects_managed_root_symlink_escape(tmp_path):
 
 def test_asset_store_webp_format(asset_store, test_image):
     """Test that AssetStore converts images to WebP format."""
-    image_rel, _, _ = asset_store.import_image("event", "event-123", test_image)
+    imported = asset_store.import_image("event", "event-123", test_image)
+    image_rel = imported.image_rel_path
 
     image_path = asset_store.project_root / image_rel
 
