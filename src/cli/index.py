@@ -75,7 +75,7 @@ def rebuild_index(args: argparse.Namespace) -> int:
         for obj_type, counts in result.per_type.items():
             print(
                 f"  {obj_type}: {counts.indexed} indexed, "
-                f"{counts.unchanged} unchanged, {counts.failed} failed"
+                f"{counts.unchanged + counts.missing} unchanged, {counts.failed} failed"
             )
 
         return 1 if result.failed else 0

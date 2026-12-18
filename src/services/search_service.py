@@ -39,6 +39,11 @@ if TYPE_CHECKING:
 
 from src.core.environment import env_bool
 from src.services.providers.diagnostic_error import safe_error
+from src.services.semantic_index_contracts import (
+    IndexDocument,
+    PreparationResult,
+    PreparationStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +61,12 @@ class IndexRebuildCounts:
     indexed: int = 0
     unchanged: int = 0
     failed: int = 0
+    missing: int = 0
 
     @property
     def processed(self) -> int:
         """Return the number of objects considered by the rebuild."""
-        return self.indexed + self.unchanged + self.failed
+        return self.indexed + self.unchanged + self.missing + self.failed
 
 
 @dataclass(frozen=True)
@@ -78,6 +84,11 @@ class IndexRebuildResult:
     def unchanged(self) -> int:
         """Return the number of objects whose existing index was current."""
         return sum(counts.unchanged for counts in self.per_type.values())
+
+    @property
+    def missing(self) -> int:
+        """Return the number of records gone before preparation."""
+        return sum(counts.missing for counts in self.per_type.values())
 
     @property
     def failed(self) -> int:
@@ -722,32 +733,19 @@ class SearchIndexStorage:
         cursor = self.conn.execute(sql, (object_id,))
         return [{"name": row[0]} for row in cursor.fetchall()]
 
-    def _prepare_item_for_batch(
+    def prepare_document(
         self,
         obj_type: str,
         object_id: str,
         excluded_attributes: Optional[List[str]] = None,
-    ) -> Optional[Tuple[str, str, str, Dict[str, str]]]:
-        """Prepare a single item for batch embedding.
-
-        Fetches the object from the database, builds text, checks hash to skip
-        unchanged items.
-
-        Args:
-            obj_type: 'entity' or 'event'.
-            object_id: Object UUID.
-            excluded_attributes: Attribute keys to exclude.
-
-        Returns:
-            Tuple of (object_id, text, text_hash, metadata) or None if unchanged.
-
-        """
+    ) -> PreparationResult:
+        """Distinguish missing records from current and embeddable documents."""
         if obj_type == "entity":
             row = self.conn.execute(
                 "SELECT * FROM entities WHERE id = ?", (object_id,)
             ).fetchone()
             if not row:
-                return None
+                return PreparationResult(PreparationStatus.MISSING)
             entity_data = dict(row)
             if entity_data.get("attributes"):
                 entity_data["attributes"] = json.loads(entity_data["attributes"])
@@ -756,13 +754,13 @@ class SearchIndexStorage:
             entity = Entity.from_dict(entity_data)
             tags = self._get_tags_for_object("entity", object_id)
             text = build_text_for_entity(entity, tags, excluded_attributes)
-            metadata = {"name": entity.name, "type": entity.type}
+            name, record_type = entity.name, entity.type
         elif obj_type == "event":
             row = self.conn.execute(
                 "SELECT * FROM events WHERE id = ?", (object_id,)
             ).fetchone()
             if not row:
-                return None
+                return PreparationResult(PreparationStatus.MISSING)
             event_data = dict(row)
             if event_data.get("attributes"):
                 event_data["attributes"] = json.loads(event_data["attributes"])
@@ -771,9 +769,9 @@ class SearchIndexStorage:
             event = Event.from_dict(event_data)
             tags = self._get_tags_for_object("event", object_id)
             text = build_text_for_event(event, tags, excluded_attributes)
-            metadata = {"name": event.name, "type": event.type}
+            name, record_type = event.name, event.type
         else:
-            return None
+            raise ValueError(f"Unknown object type: {obj_type}")
 
         text_hash_val = text_sha256(text)
 
@@ -784,14 +782,17 @@ class SearchIndexStorage:
             (obj_type, object_id, self.model),
         ).fetchone()
         if existing and existing[0] == text_hash_val:
-            return None
+            return PreparationResult(PreparationStatus.UNCHANGED)
 
-        return (object_id, text, text_hash_val, metadata)
+        return PreparationResult(
+            PreparationStatus.READY,
+            IndexDocument(object_id, text, text_hash_val, name, record_type),
+        )
 
     def store_vectors(
         self,
         object_type: str,
-        items: List[Tuple[str, str, str, Dict[str, str]]],
+        items: List[IndexDocument],
         embeddings: np.ndarray,
     ) -> Tuple[int, int]:
         """Store validated vectors inside the caller's transaction."""
@@ -799,7 +800,7 @@ class SearchIndexStorage:
             raise ValueError("Embedding dimensions do not match the batch")
         if not np.isfinite(embeddings).all():
             raise ValueError("Embedding batch contains non-finite values")
-        for idx, (object_id, text, text_hash_val, metadata) in enumerate(items):
+        for idx, document in enumerate(items):
             normalized = normalize_vector(embeddings[idx])
             serialized = serialize_vector(normalized)
             embedding_id = str(uuid.uuid4())
@@ -820,13 +821,13 @@ class SearchIndexStorage:
                 (
                     embedding_id,
                     object_type,
-                    object_id,
+                    document.object_id,
                     self.model,
                     serialized,
                     self.dimension,
-                    text,
-                    text_hash_val,
-                    json.dumps(metadata),
+                    document.text,
+                    document.text_hash,
+                    json.dumps({"name": document.name, "type": document.object_type}),
                     time.time(),
                 ),
             )
@@ -874,17 +875,13 @@ class SearchService(SearchIndexStorage):
         self, kind: str, identifier: str, exclusions: Optional[List[str]]
     ) -> None:
         """Compose shared preparation, inference and storage for synchronous callers."""
-        table = "entities" if kind == "entity" else "events"
-        exists = self.conn.execute(
-            f"SELECT 1 FROM {table} WHERE id = ?",
-            (identifier,),  # noqa: S608
-        ).fetchone()
-        if not exists:
+        result = self.prepare_document(kind, identifier, exclusions)
+        if result.status is PreparationStatus.MISSING:
             raise ValueError(f"{kind.capitalize()} {identifier} not found")
-        item = self._prepare_item_for_batch(kind, identifier, exclusions)
+        item = result.document
         if item is None:
             return
-        vectors = self.provider.embed([item[1]])
+        vectors = self.provider.embed([item.text])
         try:
             self.store_vectors(kind, [item], vectors)
             self.conn.commit()
@@ -895,13 +892,13 @@ class SearchService(SearchIndexStorage):
     def _batch_upsert(
         self,
         object_type: str,
-        items: List[Tuple[str, str, str, Dict[str, str]]],
+        items: List[IndexDocument],
     ) -> Tuple[int, int]:
         """Embed and upsert a batch of items.
 
         Args:
             object_type: 'entity' or 'event'.
-            items: List of (object_id, text, text_hash, metadata) tuples.
+            items: Prepared documents in provider input order.
 
         Returns:
             Tuple of (succeeded, failed) counts.
@@ -910,7 +907,7 @@ class SearchService(SearchIndexStorage):
         if not items:
             return (0, 0)
 
-        texts = [item[1] for item in items]
+        texts = [item.text for item in items]
         try:
             embeddings = self.provider.embed(texts)
         except Exception as e:
@@ -969,21 +966,24 @@ class SearchService(SearchIndexStorage):
     ) -> Tuple[IndexRebuildCounts, int]:
         """Rebuild one object type and return its counts and processed total."""
         indexed = 0
-        unchanged = 0
+        unchanged = missing = 0
         failed = 0
-        batch: List[Tuple[str, str, str, Dict[str, str]]] = []
+        batch: List[IndexDocument] = []
 
         for object_id in ids:
             try:
-                prepared = self._prepare_item_for_batch(
+                prepared = self.prepare_document(
                     obj_type,
                     object_id,
                     excluded_attributes,
                 )
-                if prepared is not None:
-                    batch.append(prepared)
+                if prepared.document is not None:
+                    batch.append(prepared.document)
                 else:
-                    unchanged += 1
+                    if prepared.status is PreparationStatus.MISSING:
+                        missing += 1
+                    else:
+                        unchanged += 1
                     processed += 1
                     self._report_rebuild_progress(
                         progress_callback,
@@ -1030,10 +1030,12 @@ class SearchService(SearchIndexStorage):
                 total,
             )
 
+        logger.debug("Rebuild %s missing records: %d", obj_type, missing)
         return (
             IndexRebuildCounts(
                 indexed=indexed,
                 unchanged=unchanged,
+                missing=missing,
                 failed=failed,
             ),
             processed,
@@ -1060,7 +1062,7 @@ class SearchService(SearchIndexStorage):
             progress_callback: Optional callback receiving ``(processed, total)``.
 
         Returns:
-            Per-type indexed, unchanged, and failed counts.
+            Per-type indexed, unchanged, missing and failed counts.
 
         """
         if object_types is None:

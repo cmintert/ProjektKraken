@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from src.core.entities import Entity
+from src.services.search_service import deserialize_vector
 from src.services.worker import DatabaseWorker
 
 
@@ -216,4 +217,103 @@ def test_tag_changes_during_inference_retry_current_text(qtbot, indexing):
     )
     assert "New tag" in row[0]
     assert provider.embed.call_count == 2
+    assert errors == []
+
+
+def test_rebuild_keeps_vector_positions_and_distinguishes_skips(qtbot, indexing):
+    worker, db, provider, _, errors, finished = indexing
+    entities = sorted(
+        [Entity(name=f"Subject {i}", type="Person") for i in range(4)],
+        key=lambda entity: entity.id,
+    )
+    for entity in entities:
+        db.insert_entity(entity)
+    unchanged, deleted, edited, valid = entities
+    worker.index_object("entity", unchanged.id)
+    qtbot.waitUntil(lambda: count(db) == 1)
+    entered, release = Event(), Event()
+
+    def embed(texts):
+        if len(texts) == 3:
+            entered.set()
+            assert release.wait(5)
+            return np.eye(3)
+        return np.array([[0, 1, 0]])
+
+    provider.embed.side_effect = embed
+    progress = []
+    worker.index_rebuild_progress.connect(lambda *args: progress.append(args))
+    worker.rebuild_search_index("entity")
+    conn = db.require_connection()
+    try:
+        qtbot.waitUntil(entered.is_set)
+        job = worker._semantic_index._task.active
+        conn.execute("DELETE FROM entities WHERE id = ?", (deleted.id,))
+        conn.execute("UPDATE entities SET name = 'Revised' WHERE id = ?", (edited.id,))
+        conn.commit()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: bool(finished))
+    assert errors == []
+    assert (job.indexed, job.unchanged, job.missing, job.failed) == (2, 1, 1, 0)
+    assert finished == [(2, 2, 0)]
+    assert progress[-1] == (4, 4, 100)
+    assert progress == sorted(progress)
+    rows = {
+        row[0]: row
+        for row in conn.execute("SELECT object_id,vector,text_snippet FROM embeddings")
+    }
+    assert set(rows) == {unchanged.id, edited.id, valid.id}
+    np.testing.assert_array_equal(deserialize_vector(rows[valid.id][1], 3), [0, 0, 1])
+    assert "Revised" in rows[edited.id][2]
+
+
+def test_refresh_cancels_both_jobs_and_reloads_model(qtbot, indexing, monkeypatch):
+    worker, db, provider, create, errors, finished = indexing
+    service = worker._semantic_index
+    service._search_service = MagicMock()
+    db.insert_entity(Entity(name="Subject", type="Person"))
+    entered, release = Event(), Event()
+
+    def blocked(texts):
+        entered.set()
+        assert release.wait(5)
+        return np.ones((len(texts), 3))
+
+    provider.embed.side_effect = blocked
+    states = []
+    worker.index_job_state.connect(states.append)
+    worker.rebuild_search_index("entity")
+    try:
+        qtbot.waitUntil(entered.is_set)
+        worker.rebuild_search_index("all")
+        old = service._task
+        settings = dict(
+            old.runner.settings, provider="lmstudio", lm_model="replacement"
+        )
+        monkeypatch.setattr(
+            "src.services.semantic_index_task.get_llm_settings_from_qsettings",
+            lambda: settings,
+        )
+        worker.refresh_ai_settings()
+        assert service._search_service is service._task is None
+        assert len({s["job_id"] for s in states if s["state"] == "cancelled"}) == 2
+    finally:
+        release.set()
+    old.executor.shutdown(wait=True)
+    assert count(db) == 0
+    assert finished == []
+    replacement = MagicMock()
+    replacement.get_dimension.return_value = 3
+    replacement.get_model_name.return_value = "replacement"
+    replacement.embed.return_value = np.ones((1, 3))
+    create.return_value = replacement
+    worker.rebuild_search_index("all")
+    qtbot.waitUntil(lambda: bool(finished))
+    assert create.call_args.kwargs["model"] == "replacement"
+    assert finished == [(1, 0, 0)]
+    assert [
+        row[0]
+        for row in db.require_connection().execute("SELECT model FROM embeddings")
+    ] == ["replacement"]
     assert errors == []

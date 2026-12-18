@@ -9,7 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import islice
 from threading import Event
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from PySide6.QtCore import QObject, Qt, Signal, Slot
@@ -20,6 +20,12 @@ from src.services.search_service import (
     create_provider,
     get_llm_settings_from_qsettings,
 )
+from src.services.semantic_index_contracts import (
+    BatchEmbedded,
+    IndexDocument,
+    InferenceResult,
+    PreparationStatus,
+)
 
 if TYPE_CHECKING:
     from src.services.db_service import DatabaseService
@@ -27,7 +33,16 @@ if TYPE_CHECKING:
     from src.services.worker_semantic_index_service import SemanticIndexNotifications
 
 logger = logging.getLogger(__name__)
-Document = tuple[str, str, str, dict[str, str]]
+
+
+@dataclass(frozen=True, slots=True)
+class BatchContext:
+    """Database-worker state for the single outstanding embedding request."""
+
+    kind: str
+    items: tuple[IndexDocument, ...]
+    exclusions: tuple[str, ...]
+    job_id: str | None
 
 
 @dataclass
@@ -44,6 +59,12 @@ class RebuildJob:
     indexed: int = 0
     unchanged: int = 0
     failed: int = 0
+    missing: int = 0
+
+    @property
+    def skipped(self) -> int:
+        """Combine skips only for legacy progress and completion signals."""
+        return self.unchanged + self.missing
 
 
 class EmbeddingRunner:
@@ -55,10 +76,10 @@ class EmbeddingRunner:
         self.cancelled = cancelled
         self.provider: EmbeddingProvider | None = None
 
-    def run(self, texts: list[str]) -> dict[str, Any]:
-        """Initialize or embed without touching the application database."""
+    def initialize(self) -> InferenceResult:
+        """Initialize without touching the application database."""
         if self.cancelled.is_set():
-            return {"cancelled": True}
+            return {"kind": "cancelled"}
         if self.provider is None:
             settings = self.settings
             local = settings["provider"] == "sentence-transformers"
@@ -72,11 +93,25 @@ class EmbeddingRunner:
             )
         # Dimension discovery can itself invoke inference. Keep it here too.
         dimension = self.provider.get_dimension()
-        vectors = self.provider.embed(texts) if texts else None
+        return {
+            "kind": "initialized",
+            "model": self.provider.get_model_name(),
+            "dimension": dimension,
+        }
+
+    def embed(self, texts: list[str]) -> InferenceResult:
+        """Embed detached text using the initialized executor-owned provider."""
+        if self.cancelled.is_set():
+            return {"kind": "cancelled"}
+        if self.provider is None or not texts:
+            raise ValueError("Expected initialized provider and nonempty batch")
+        dimension = self.provider.get_dimension()
+        vectors = self.provider.embed(texts)
         return {
             "model": self.provider.get_model_name(),
             "dimension": dimension,
-            "vectors": vectors,
+            "kind": "embedded",
+            "vectors": vectors.tolist(),
         }
 
 
@@ -102,6 +137,7 @@ class SemanticIndexTask(QObject):
         self.pending: dict[tuple[str, str], list[str]] = {}
         self.rebuilds: deque[RebuildJob] = deque()
         self.active: RebuildJob | None = None
+        self.batch: BatchContext | None = None
         self.busy = False
         self._scheduled = False
         self._next.connect(self.step, Qt.ConnectionType.QueuedConnection)
@@ -153,6 +189,7 @@ class SemanticIndexTask(QObject):
     def close(self) -> None:
         """Invalidate work before database cleanup without waiting for inference."""
         self.cancelled.set()
+        self.batch = None
         self.pending.clear()
         jobs = list(self.rebuilds)
         if self.active is not None:
@@ -163,19 +200,31 @@ class SemanticIndexTask(QObject):
         self.active = None
         self.executor.shutdown(wait=False, cancel_futures=True)
 
-    def submit(self, texts: list[str], context: dict[str, Any]) -> None:
-        """Submit only detached text and receive completion through Qt's queue."""
+    def submit(self, batch: BatchContext | None = None) -> None:
+        """Retain the batch locally and send only text to the executor."""
+        self.batch = batch
         self.busy = True
-        future = self.executor.submit(self.runner.run, texts)
+        operation: Literal["initialize", "embed"]
+        if batch is None:
+            operation = "initialize"
+            future = self.executor.submit(self.runner.initialize)
+        else:
+            operation = "embed"
+            future = self.executor.submit(
+                self.runner.embed, [item.text for item in batch.items]
+            )
 
-        def completed(result: Future[dict[str, Any]]) -> None:
+        def completed(result: Future[InferenceResult]) -> None:
             if self.cancelled.is_set():
                 return
             try:
-                payload = {**context, **result.result()}
-            except Exception:
-                logger.exception("Semantic indexing inference failed")
-                payload = {**context, "error": True}
+                payload = result.result()
+            except Exception as exc:
+                payload = {
+                    "kind": "failed",
+                    "operation": operation,
+                    "error": type(exc).__name__,
+                }
             try:
                 self._ready.emit(payload)
             except RuntimeError:
@@ -194,7 +243,7 @@ class SemanticIndexTask(QObject):
             return
         try:
             if self.storage is None:
-                self.submit([], {})
+                self.submit()
                 return
             if self.pending:
                 kind, identifier = next(iter(self.pending))
@@ -274,37 +323,47 @@ class SemanticIndexTask(QObject):
         assert self.storage is not None
         items = []
         for identifier in identifiers:
-            item = self.storage._prepare_item_for_batch(kind, identifier, exclusions)
-            if item is None:
-                if job is not None:
+            result = self.storage.prepare_document(kind, identifier, exclusions)
+            if result.document is not None:
+                items.append(result.document)
+            elif job is not None:
+                if result.status is PreparationStatus.MISSING:
+                    job.missing += 1
+                else:
                     job.unchanged += 1
-            else:
-                items.append(item)
         if items:
             self.submit(
-                [item[1] for item in items],
-                {
-                    "kind": kind,
-                    "items": items,
-                    "exclusions": exclusions,
-                    "rebuild": job is not None,
-                },
+                BatchContext(
+                    kind,
+                    tuple(items),
+                    tuple(exclusions),
+                    job.identifier if job else None,
+                )
             )
         else:
             self.progress()
             self.schedule()
 
     @Slot(dict)
-    def receive(self, result: dict[str, Any]) -> None:
-        """Validate and commit results exclusively on the database worker."""
-        self.busy = False
-        if self.cancelled.is_set():
+    def receive(self, result: InferenceResult) -> None:
+        """Dispatch typed results exclusively on the database worker."""
+        if self.cancelled.is_set() or not self.busy:
             return
-        if result.get("error"):
+        self.busy = False
+        batch, self.batch = self.batch, None
+        if result["kind"] == "cancelled":
+            self.close()
+            return
+        if result["kind"] == "failed":
+            logger.error(
+                "Semantic indexing %s failed (%s)", result["operation"], result["error"]
+            )
             self.fail()
             return
         try:
-            if self.storage is None:
+            if result["kind"] == "initialized":
+                if batch is not None or self.storage is not None:
+                    raise ValueError("Unexpected provider initialization")
                 if not result["model"] or result["dimension"] <= 0:
                     raise ValueError("Invalid provider metadata")
                 self.storage = SearchIndexStorage(
@@ -312,15 +371,17 @@ class SemanticIndexTask(QObject):
                     result["model"],
                     result["dimension"],
                 )
+            elif result["kind"] == "embedded" and batch is not None:
+                self.persist(batch, result)
             else:
-                self.persist(result)
+                raise ValueError("Unexpected inference result")
             self.progress()
             self.schedule()
         except Exception:
             logger.exception("Semantic indexing persistence failed")
             self.fail()
 
-    def persist(self, result: dict[str, Any]) -> None:
+    def persist(self, batch: BatchContext, result: BatchEmbedded) -> None:
         """Reject changed/deleted objects and atomically store accepted vectors."""
         assert self.storage is not None
         if (result["model"], result["dimension"]) != (
@@ -328,47 +389,54 @@ class SemanticIndexTask(QObject):
             self.storage.dimension,
         ):
             raise ValueError("Provider metadata changed during indexing")
-        items: list[Document] = result["items"]
+        items = batch.items
+        job = self.active if batch.job_id is not None else None
+        if batch.job_id is not None and (job is None or job.identifier != batch.job_id):
+            raise ValueError("Unexpected rebuild identity")
         vectors = np.asarray(result["vectors"], dtype=np.float32)
         if vectors.shape != (len(items), self.storage.dimension):
             raise ValueError("Unexpected embedding batch shape")
         if not np.isfinite(vectors).all():
             raise ValueError("Non-finite embedding batch")
-        kind, exclusions = result["kind"], result["exclusions"]
+        kind, exclusions = batch.kind, list(batch.exclusions)
         accepted, positions = [], []
-        unchanged = 0
+        unchanged = missing = 0
+        retries = []
         connection = self.database.require_connection()
         connection.execute("BEGIN IMMEDIATE")
         try:
             for position, item in enumerate(items):
-                current = self.storage._prepare_item_for_batch(
-                    kind, item[0], exclusions
+                current = self.storage.prepare_document(
+                    kind, item.object_id, exclusions
                 )
-                if current is None:
+                if current.status is PreparationStatus.MISSING:
+                    missing += 1
+                elif current.document is None:
                     unchanged += 1
-                    continue
-                if current[2] != item[2]:
-                    if result["rebuild"] and self.active is not None:
-                        self.active.retries.append((kind, item[0]))
-                    else:
-                        self.pending.setdefault((kind, item[0]), exclusions)
-                    continue
-                accepted.append(current)
-                positions.append(position)
+                elif current.document.text_hash != item.text_hash:
+                    retries.append((kind, item.object_id))
+                else:
+                    accepted.append(current.document)
+                    positions.append(position)
             indexed, _ = self.storage.store_vectors(kind, accepted, vectors[positions])
             connection.commit()
         except Exception:
             connection.rollback()
             raise
-        if result["rebuild"] and self.active is not None:
-            self.active.indexed += indexed
-            self.active.unchanged += unchanged
+        if job is not None:
+            job.indexed += indexed
+            job.unchanged += unchanged
+            job.missing += missing
+            job.retries.extend(retries)
+        else:
+            for identity in retries:
+                self.pending.setdefault(identity, exclusions)
 
     def progress(self) -> None:
         """Report completed work against the scanned candidate count."""
         if self.active is not None:
             job = self.active
-            done = job.indexed + job.unchanged + job.failed
+            done = job.indexed + job.skipped + job.failed
             total = max(job.total, done)
             percentage = min(99, int(done * 100 / total)) if total else 0
             self.notifications.rebuild_progress(done, total, percentage)
@@ -377,13 +445,16 @@ class SemanticIndexTask(QObject):
         """Publish one terminal result for the active rebuild."""
         assert self.active is not None
         job, self.active = self.active, None
-        done = job.indexed + job.unchanged + job.failed
+        done = job.indexed + job.skipped + job.failed
         self.notifications.rebuild_progress(done, done, 100)
+        logger.debug("Rebuild %s missing records: %d", job.identifier, job.missing)
         self.state(job, "completed")
-        self.notifications.rebuild_finished(job.indexed, job.unchanged, job.failed)
+        self.notifications.rebuild_finished(job.indexed, job.skipped, job.failed)
 
     def fail(self) -> None:
         """Stop this session's queued jobs after one provider/storage failure."""
+        self.busy = False
+        self.batch = None
         self.notifications.error_occurred(
             "Semantic indexing failed. Check diagnostics."
         )
@@ -393,7 +464,7 @@ class SemanticIndexTask(QObject):
         for job in jobs:
             self.state(job, "failed")
             self.notifications.rebuild_finished(
-                job.indexed, job.unchanged, job.failed + 1
+                job.indexed, job.skipped, job.failed + 1
             )
         self.active = None
         self.rebuilds.clear()

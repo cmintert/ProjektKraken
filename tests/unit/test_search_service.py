@@ -340,6 +340,21 @@ def search_service(search_db, mock_provider):
     return SearchService(search_db, mock_provider)
 
 
+def test_missing_record_is_a_skip_only_for_rebuilds(search_service):
+    """Missing IDs count as processed, while explicit indexing still fails."""
+    counts, processed = search_service._rebuild_object_type(
+        "entity", ["gone"], None, 0, 1, None
+    )
+    assert counts.missing == counts.processed == processed == 1
+    assert counts.unchanged == counts.failed == counts.indexed == 0
+    with pytest.raises(ValueError, match="Entity gone not found"):
+        search_service.index_entity("gone")
+    with pytest.raises(ValueError, match="Event gone not found"):
+        search_service.index_event("gone")
+    with pytest.raises(ValueError, match="Unknown object type"):
+        search_service.prepare_document("unknown", "gone")
+
+
 def test_index_entity(search_service, search_db):
     """Test indexing an entity."""
     # Insert an entity

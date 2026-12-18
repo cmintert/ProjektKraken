@@ -508,7 +508,12 @@ def test_index_action_usage_and_dispatch(cli_world):
 def test_index_handlers_run_from_both_parsers(cli_world, monkeypatch, capsys):
     world, _ = cli_world
     provider = MagicMock()
-    provider.rebuild_index.return_value = SimpleNamespace(per_type={}, failed=0)
+    provider.rebuild_index.return_value = SimpleNamespace(
+        per_type={
+            "entity": SimpleNamespace(indexed=2, unchanged=1, missing=1, failed=0)
+        },
+        failed=0,
+    )
     provider.query.return_value = []
     monkeypatch.setattr(index_cli, "create_search_service", lambda *a, **k: provider)
     actions = (
@@ -532,6 +537,8 @@ def test_index_handlers_run_from_both_parsers(cli_world, monkeypatch, capsys):
             else:
                 assert index_cli.main() == 0
             output = capsys.readouterr().out
+            if action == "rebuild":
+                assert "entity: 2 indexed, 2 unchanged, 0 failed" in output
             if action == "query":
                 assert json.loads(output) == []
     assert provider.rebuild_index.call_count == 2

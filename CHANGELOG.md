@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-18
-**Commit:** 07d46998
+**Commit:** 2748de2f
 ---
 
 # Changelog
@@ -116,6 +116,11 @@ All notable changes to this project will be documented in this file.
   keyboard navigation, narrow layouts, undo, redo and reopening the world.
 
 ### Maintenance
+
+- *(2026-12-18)* **Semantic indexing (KRT-214)**. Made inference results
+  explicit and tracked missing records separately from unchanged records
+  while preserving desktop and CLI totals. Added regression tests for mixed
+  batches and cancellation during provider changes.
 
 - *(2026-12-18)* **Backup tests (KRT-213)**. Removed the obsolete optional
   verification checkbox test from the collection inventory.

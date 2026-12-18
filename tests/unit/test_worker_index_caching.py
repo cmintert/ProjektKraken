@@ -24,8 +24,14 @@ def test_runner_reuses_provider_and_captured_configuration(monkeypatch):
         "lm_timeout": 10,
     }
     runner = EmbeddingRunner(settings, Event())
-    assert runner.run([])["dimension"] == 3
-    assert runner.run(["Text"])["model"] == "test:model"
+    assert runner.initialize() == {
+        "kind": "initialized",
+        "dimension": 3,
+        "model": "test:model",
+    }
+    result = runner.embed(["Text"])
+    assert result["kind"] == "embedded"
+    assert result["vectors"] == [[1, 1, 1]]
     create.assert_called_once()
     assert create.call_args.kwargs["model"] == "saved-model"
     assert create.call_args.kwargs["settings"] == settings
@@ -37,5 +43,6 @@ def test_cancelled_runner_never_loads_model(monkeypatch):
     monkeypatch.setattr("src.services.semantic_index_task.create_provider", create)
     cancelled = Event()
     cancelled.set()
-    assert EmbeddingRunner({}, cancelled).run(["ignored"]) == {"cancelled": True}
+    runner = EmbeddingRunner({}, cancelled)
+    assert runner.initialize() == runner.embed(["ignored"]) == {"kind": "cancelled"}
     create.assert_not_called()
