@@ -224,7 +224,18 @@ Use **File → Backup & Restore** or the shortcuts in **World Transfer &
 Backups** to create, restore, locate, and configure backups.
 
 Open **Settings → Kraken → Backups & storage**. Change the policy or locations, then choose **Apply** to save.
-Applying a policy does not create or restore a backup.
+Applying a policy does not create or restore a backup. Kraken checks every
+database snapshot before saving it. Retention limits apply separately to
+each world and backup type. Only the newest successful daily or weekly
+snapshot for each period counts toward the limit.
+
+Moving or renaming the database starts a separate backup history. Use
+**Show Backup Location** to find earlier copies. The command
+`python -m src.cli.backup list --all` lists all worlds in the default backup
+folder. Use `list --database PATH` for one database. Both lists include
+unassigned copies. Kraken keeps legacy and recovered backups and files
+with checksum mismatches outside automatic cleanup. Check the source
+before restoring any unassigned copy.
 
 1. Choose **File → Backup & Restore → Create Backup…**.
 2. Enter an optional description and confirm. Wait for the success message.
@@ -358,7 +369,7 @@ not restore or replace the currently open world.
 
 (help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-verify)=
 
-**Verify backup integrity after creation** — Check backup integrity after creation.
+Kraken always verifies database snapshots. Earlier verification preferences are ignored.
 Verification does not add asset files to a database backup.
 
 (help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-vacuum)=
@@ -380,7 +391,8 @@ slow for large DBs).
 
 (help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-retention-section-self-spin-manual-retention)=
 
-**Manual backups:** — Number of manual backups to keep (-1 = unlimited).
+**Manual backups:** — Choose **Unlimited** to keep every manual backup.
+A limit of zero still keeps the newest successful manual backup.
 
 (help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-location-section-btn-open)=
 

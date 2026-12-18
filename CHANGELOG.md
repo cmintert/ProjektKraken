@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-17
-**Commit:** e14c9064
+**Last Updated:** 2026-12-18
+**Commit:** c3d0d49f
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-18)* **Backup retention (KRT-213)**. Isolate retention by
+  world and backup type, verify snapshots, and recover interrupted
+  publications without automatically deleting unassigned copies. Updated
+  backup settings, CLI, Help, and regression coverage.
 
 - *(2026-12-17)* **Image attachments (KRT-212)**. Recover files and records
   after failed imports, removals and restores. Keep successful images in mixed

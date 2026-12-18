@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from src.app.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.app.coordinators.base_coordinator import BaseCoordinator
+from src.core.backup_config import BackupConfig
 from src.core.paths import get_backup_directory
 from src.services.backup_service import BackupType
 from src.services.database_restore_service import DatabaseRestoreService
@@ -355,7 +356,12 @@ class BackupCoordinator(BaseCoordinator):
 
     def apply_backup_settings(self) -> None:
         """Refresh the existing backup service from acknowledged local preferences."""
-        from src.core.backup_config import BackupConfig
+        if self.backup_service is not None:
+            self.backup_service.update_config(self.saved_config())
+
+    @staticmethod
+    def saved_config() -> BackupConfig:
+        """Read the same policy at startup and after Settings Apply."""
         from src.gui.dialogs.backup_settings_dialog import (
             BACKUP_AUTO_SAVE_INTERVAL_KEY,
             BACKUP_AUTO_SAVE_RETENTION_KEY,
@@ -365,65 +371,37 @@ class BackupCoordinator(BaseCoordinator):
             BACKUP_EXTERNAL_PATH_KEY,
             BACKUP_MANUAL_RETENTION_KEY,
             BACKUP_VACUUM_BEFORE_KEY,
-            BACKUP_VERIFY_AFTER_KEY,
             BACKUP_WEEKLY_RETENTION_KEY,
         )
-
-        if self.backup_service is None:
-            return
+        from src.gui.utils.settings_reader import (
+            read_bool_setting,
+            read_int_setting,
+            read_str_setting,
+        )
 
         settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-
-        # Build config from QSettings
-        custom_dir = cast(str, settings.value(BACKUP_CUSTOM_DIR_KEY, ""))
-        external_path = cast(str, settings.value(BACKUP_EXTERNAL_PATH_KEY, ""))
-
-        config = BackupConfig(
-            enabled=cast(
-                bool,
-                settings.value(BACKUP_ENABLED_KEY, True, type=bool),
+        custom_dir = read_str_setting(settings, BACKUP_CUSTOM_DIR_KEY, "")
+        external_path = read_str_setting(settings, BACKUP_EXTERNAL_PATH_KEY, "")
+        return BackupConfig(
+            enabled=read_bool_setting(settings, BACKUP_ENABLED_KEY, True),
+            auto_save_interval_minutes=read_int_setting(
+                settings, BACKUP_AUTO_SAVE_INTERVAL_KEY, 5
             ),
-            auto_save_interval_minutes=int(
-                cast(
-                    int | str,
-                    settings.value(BACKUP_AUTO_SAVE_INTERVAL_KEY, 5),
-                )
+            auto_save_retention_count=read_int_setting(
+                settings, BACKUP_AUTO_SAVE_RETENTION_KEY, 12
             ),
-            auto_save_retention_count=int(
-                cast(
-                    int | str,
-                    settings.value(BACKUP_AUTO_SAVE_RETENTION_KEY, 12),
-                )
+            daily_retention_count=read_int_setting(
+                settings, BACKUP_DAILY_RETENTION_KEY, 7
             ),
-            daily_retention_count=int(
-                cast(
-                    int | str,
-                    settings.value(BACKUP_DAILY_RETENTION_KEY, 7),
-                )
+            weekly_retention_count=read_int_setting(
+                settings, BACKUP_WEEKLY_RETENTION_KEY, 4
             ),
-            weekly_retention_count=int(
-                cast(
-                    int | str,
-                    settings.value(BACKUP_WEEKLY_RETENTION_KEY, 4),
-                )
+            manual_retention_count=read_int_setting(
+                settings, BACKUP_MANUAL_RETENTION_KEY, -1
             ),
-            manual_retention_count=int(
-                cast(
-                    int | str,
-                    settings.value(BACKUP_MANUAL_RETENTION_KEY, -1),
-                )
-            ),
-            verify_after_backup=cast(
-                bool,
-                settings.value(BACKUP_VERIFY_AFTER_KEY, True, type=bool),
-            ),
-            vacuum_before_backup=cast(
-                bool,
-                settings.value(BACKUP_VACUUM_BEFORE_KEY, False, type=bool),
+            vacuum_before_backup=read_bool_setting(
+                settings, BACKUP_VACUUM_BEFORE_KEY, False
             ),
             backup_dir=Path(custom_dir) if custom_dir else None,
             external_backup_path=Path(external_path) if external_path else None,
         )
-
-        self.backup_service.update_config(config)
-        logger.info("Backup settings applied to service")

@@ -739,6 +739,9 @@ def test_backup_create_list_and_restore_new_target(cli_world, tmp_path):
     listed = invoke(env, "src.cli.backup", "list", "-d", db)
     assert listed.returncode == 0, listed.stderr
     assert backups[0].name in listed.stdout
+    all_worlds = invoke(env, "src.cli.cli", "backup", "list", "--all")
+    assert all_worlds.returncode == 0, all_worlds.stderr
+    assert backups[0].name in all_worlds.stdout
     target = tmp_path / "restored.kraken"
     restored = invoke(
         env,

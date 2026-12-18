@@ -17,7 +17,6 @@ from src.gui.dialogs.backup_settings_dialog import (
     BACKUP_EXTERNAL_PATH_KEY,
     BACKUP_MANUAL_RETENTION_KEY,
     BACKUP_VACUUM_BEFORE_KEY,
-    BACKUP_VERIFY_AFTER_KEY,
     BACKUP_WEEKLY_RETENTION_KEY,
     BackupSettingsDialog,
 )
@@ -66,7 +65,6 @@ class TestBackupSettingsDialogInit:
         # General section
         assert dialog.chk_enabled is not None
         assert dialog.spin_interval is not None
-        assert dialog.chk_verify is not None
         assert dialog.chk_vacuum is not None
 
         # Retention section
@@ -109,10 +107,6 @@ class TestBackupSettingsDialogDefaults:
         """Default manual retention should be -1 (unlimited)."""
         assert dialog.spin_manual_retention.value() == -1
 
-    def test_default_verify(self, dialog):
-        """Verify after backup should be enabled by default."""
-        assert dialog.chk_verify.isChecked() is True
-
     def test_default_vacuum(self, dialog):
         """Vacuum before backup should be disabled by default."""
         assert dialog.chk_vacuum.isChecked() is False
@@ -127,7 +121,6 @@ class TestBackupSettingsDialogSaveLoad:
         dialog.chk_enabled.setChecked(False)
         dialog.spin_interval.setValue(10)
         dialog.spin_auto_retention.setValue(24)
-        dialog.chk_verify.setChecked(False)
         dialog.edit_custom_dir.setText("/custom/path")
 
         with patch.object(QSettings, "setValue") as mock_set:
@@ -138,7 +131,6 @@ class TestBackupSettingsDialogSaveLoad:
             assert calls[BACKUP_ENABLED_KEY] is False
             assert calls[BACKUP_AUTO_SAVE_INTERVAL_KEY] == 10
             assert calls[BACKUP_AUTO_SAVE_RETENTION_KEY] == 24
-            assert calls[BACKUP_VERIFY_AFTER_KEY] is False
             assert calls[BACKUP_CUSTOM_DIR_KEY] == "/custom/path"
 
     def test_load_settings(self, qapp):
@@ -176,7 +168,6 @@ class TestBackupSettingsDialogSaveLoad:
             BACKUP_DAILY_RETENTION_KEY: [],
             BACKUP_WEEKLY_RETENTION_KEY: True,
             BACKUP_MANUAL_RETENTION_KEY: object(),
-            BACKUP_VERIFY_AFTER_KEY: "unknown",
             BACKUP_VACUUM_BEFORE_KEY: 7,
             BACKUP_CUSTOM_DIR_KEY: 42,
             BACKUP_EXTERNAL_PATH_KEY: None,
@@ -194,7 +185,6 @@ class TestBackupSettingsDialogSaveLoad:
         assert dlg.spin_daily_retention.value() == 7
         assert dlg.spin_weekly_retention.value() == 4
         assert dlg.spin_manual_retention.value() == -1
-        assert dlg.chk_verify.isChecked() is True
         assert dlg.chk_vacuum.isChecked() is False
         assert dlg.edit_custom_dir.text() == ""
         assert dlg.edit_external_path.text() == ""

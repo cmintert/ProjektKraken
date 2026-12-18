@@ -23,7 +23,6 @@ def test_backup_config_defaults():
     assert config.manual_retention_count == -1
     assert config.backup_dir is None
     assert config.external_backup_path is None
-    assert config.verify_after_backup is True
     assert config.vacuum_before_backup is False
 
 
@@ -41,7 +40,6 @@ def test_backup_config_custom_values():
         manual_retention_count=10,
         backup_dir=backup_dir,
         external_backup_path=external_path,
-        verify_after_backup=False,
         vacuum_before_backup=True,
     )
 
@@ -53,7 +51,6 @@ def test_backup_config_custom_values():
     assert config.manual_retention_count == 10
     assert config.backup_dir == backup_dir
     assert config.external_backup_path == external_path
-    assert config.verify_after_backup is False
     assert config.vacuum_before_backup is True
 
 
@@ -79,7 +76,6 @@ def test_backup_config_to_dict():
     assert result["manual_retention_count"] == -1
     assert result["backup_dir"] == str(backup_dir)
     assert result["external_backup_path"] == str(external_path)
-    assert result["verify_after_backup"] is True
     assert result["vacuum_before_backup"] is False
 
 
@@ -104,7 +100,6 @@ def test_backup_config_from_dict():
         "manual_retention_count": 20,
         "backup_dir": "/test/backup",
         "external_backup_path": "/external/path",
-        "verify_after_backup": False,
         "vacuum_before_backup": True,
     }
 
@@ -118,7 +113,6 @@ def test_backup_config_from_dict():
     assert config.manual_retention_count == 20
     assert config.backup_dir == Path("/test/backup")
     assert config.external_backup_path == Path("/external/path")
-    assert config.verify_after_backup is False
     assert config.vacuum_before_backup is True
 
 
@@ -136,7 +130,6 @@ def test_backup_config_from_dict_with_defaults():
     assert config.manual_retention_count == -1
     assert config.backup_dir is None
     assert config.external_backup_path is None
-    assert config.verify_after_backup is True
     assert config.vacuum_before_backup is False
 
 
@@ -164,7 +157,6 @@ def test_backup_config_roundtrip():
         manual_retention_count=15,
         backup_dir=Path("/test/backup"),
         external_backup_path=Path("/external"),
-        verify_after_backup=False,
         vacuum_before_backup=True,
     )
 
@@ -179,7 +171,6 @@ def test_backup_config_roundtrip():
     assert restored.manual_retention_count == original.manual_retention_count
     assert restored.backup_dir == original.backup_dir
     assert restored.external_backup_path == original.external_backup_path
-    assert restored.verify_after_backup == original.verify_after_backup
     assert restored.vacuum_before_backup == original.vacuum_before_backup
 
 
@@ -206,3 +197,10 @@ def test_backup_config_retention_logic():
 
     # Should have roughly a month of weekly backups
     assert config.weekly_retention_count == 4
+
+
+def test_legacy_verification_flag_is_ignored():
+    assert (
+        "verify_after_backup"
+        not in BackupConfig.from_dict({"verify_after_backup": False}).to_dict()
+    )

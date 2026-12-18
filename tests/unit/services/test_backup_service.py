@@ -41,7 +41,6 @@ def backup_service(tmp_path):
         auto_save_retention_count=3,
         daily_retention_count=2,
         weekly_retention_count=2,
-        verify_after_backup=True,
     )
     service = BackupService(config)
     return service
@@ -435,5 +434,4 @@ def test_backup_config_defaults():
     assert config.daily_retention_count == 7
     assert config.weekly_retention_count == 4
     assert config.manual_retention_count == -1  # Unlimited
-    assert config.verify_after_backup is True
     assert config.vacuum_before_backup is False

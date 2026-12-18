@@ -1090,3 +1090,30 @@ def test_local_snap_and_editorial_apply_without_resaving(
             save.reset_mock()
     finally:
         navigation.contextual_changed.disconnect(save)
+
+
+def test_backup_policy_after_restart(settings_coordinator, local, qtbot, monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from src.app.coordinators.backup_coordinator import BackupCoordinator
+
+    monkeypatch.setattr(
+        "src.app.coordinators.backup_coordinator.QSettings", lambda *_: local.settings
+    )
+    coordinator, _ = settings_coordinator
+    view = coordinator.view
+    view.resize(600, 540)
+    view.activateWindow()
+    qtbot.waitUntil(view.isActiveWindow)
+    view.navigate("backup_auto_save_interval")
+    interval = view.controls["backup_auto_save_interval"]
+    assert interval.isVisible()
+    assert "backup_verify_after" not in view.controls
+    interval.setValue(17)
+    view.controls["backup_daily_retention"].setValue(3)
+    qtbot.keyClick(interval, Qt.Key.Key_Tab)
+    assert view.controls["backup_vacuum_before"].hasFocus()
+    coordinator.apply()
+    policy = BackupCoordinator.saved_config()
+    assert policy.auto_save_interval_minutes == 17
+    assert policy.daily_retention_count == 3

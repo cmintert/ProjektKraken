@@ -21,7 +21,6 @@ class BackupConfig:
         manual_retention_count: Number of manual backups to keep (-1 = unlimited).
         backup_dir: Custom backup directory (None = use default).
         external_backup_path: Optional external location for additional copies.
-        verify_after_backup: Whether to verify backup integrity after creation.
         vacuum_before_backup: Whether to run VACUUM before creating backup.
 
     """
@@ -34,7 +33,6 @@ class BackupConfig:
     manual_retention_count: int = -1  # Unlimited
     backup_dir: Optional[Path] = None  # Defaults to user_data/backups
     external_backup_path: Optional[Path] = None  # Optional external location
-    verify_after_backup: bool = True
     vacuum_before_backup: bool = False  # Can be slow for large DBs
 
     def to_dict(self) -> Dict[str, Any]:
@@ -57,7 +55,6 @@ class BackupConfig:
             "external_backup_path": (
                 str(self.external_backup_path) if self.external_backup_path else None
             ),
-            "verify_after_backup": self.verify_after_backup,
             "vacuum_before_backup": self.vacuum_before_backup,
         }
 
@@ -88,6 +85,5 @@ class BackupConfig:
             manual_retention_count=data.get("manual_retention_count", -1),
             backup_dir=backup_dir,
             external_backup_path=external_backup_path,
-            verify_after_backup=data.get("verify_after_backup", True),
             vacuum_before_backup=data.get("vacuum_before_backup", False),
         )

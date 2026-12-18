@@ -49,9 +49,10 @@ def list_backups(args: argparse.Namespace) -> int:
     """List available backups."""
     try:
         service = BackupService()
-        service.set_database_path(args.database)
-
-        backups = service.list_backups()
+        database = getattr(args, "database", None)
+        if database:
+            service.set_database_path(database)
+        backups = service.list_backups(current_only=bool(database))
 
         if not backups:
             print("No backups found.")
@@ -67,6 +68,7 @@ def list_backups(args: argparse.Namespace) -> int:
             print(
                 f"{backup.backup_type.value:<10} {date_text:<20} "
                 f"{size_mb:>6.2f} MB  {backup.backup_path.name}"
+                f"  [{backup.status or backup.source_id[:12] or 'unassigned'}]"
             )
         print()
         return 0
@@ -128,7 +130,9 @@ def register_commands(subparsers: argparse._SubParsersAction) -> None:  # type: 
 
     # List
     list_p = subparsers.add_parser("list", help="List available backups")
-    list_p.add_argument("--database", "-d", required=True)
+    scope = list_p.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--database", "-d", default=argparse.SUPPRESS)
+    scope.add_argument("--all", action="store_true", help="List backups for all worlds")
     list_p.set_defaults(func=list_backups)
 
     # Restore
@@ -156,7 +160,7 @@ def main() -> None:
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
-    if hasattr(args, "database"):
+    if getattr(args, "database", None):
         # Only restore may target a database that does not exist yet.
         if not validate_database_path(
             args.database, allow_create=args.command == "restore"

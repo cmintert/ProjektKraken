@@ -45,7 +45,6 @@ BACKUP_AUTO_SAVE_RETENTION_KEY = "backup_auto_save_retention"
 BACKUP_DAILY_RETENTION_KEY = "backup_daily_retention"
 BACKUP_WEEKLY_RETENTION_KEY = "backup_weekly_retention"
 BACKUP_MANUAL_RETENTION_KEY = "backup_manual_retention"
-BACKUP_VERIFY_AFTER_KEY = "backup_verify_after"
 BACKUP_VACUUM_BEFORE_KEY = "backup_vacuum_before"
 BACKUP_CUSTOM_DIR_KEY = "backup_custom_dir"
 BACKUP_EXTERNAL_PATH_KEY = "backup_external_path"
@@ -128,16 +127,6 @@ class BackupSettingsDialog(QDialog):
         self.spin_interval.setSuffix(" minutes")
         self.spin_interval.setToolTip("How often to create auto-save backups")
         layout.addRow("Auto-save interval:", self.spin_interval)
-
-        # Verify after backup
-        self.chk_verify = declare_inspection(
-            QCheckBox("Verify backup integrity after creation"),
-            "src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-verify|world.backups|help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-verify",
-        )
-        self.chk_verify.setToolTip(
-            "Ensures backup files are valid by checking their integrity"
-        )
-        layout.addRow(self.chk_verify)
 
         # Vacuum before backup
         self.chk_vacuum = declare_inspection(
@@ -368,7 +357,6 @@ class BackupSettingsDialog(QDialog):
         settings.setValue(
             BACKUP_MANUAL_RETENTION_KEY, self.spin_manual_retention.value()
         )
-        settings.setValue(BACKUP_VERIFY_AFTER_KEY, self.chk_verify.isChecked())
         settings.setValue(BACKUP_VACUUM_BEFORE_KEY, self.chk_vacuum.isChecked())
         settings.setValue(BACKUP_CUSTOM_DIR_KEY, self.edit_custom_dir.text().strip())
         settings.setValue(
@@ -401,9 +389,6 @@ class BackupSettingsDialog(QDialog):
         )
         self.spin_manual_retention.setValue(
             read_int_setting(settings, BACKUP_MANUAL_RETENTION_KEY, -1)
-        )
-        self.chk_verify.setChecked(
-            read_bool_setting(settings, BACKUP_VERIFY_AFTER_KEY, True)
         )
         self.chk_vacuum.setChecked(
             read_bool_setting(settings, BACKUP_VACUUM_BEFORE_KEY, False)

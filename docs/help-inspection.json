@@ -642,16 +642,6 @@
       "kind": "ScrollSafeSpinBox"
     },
     {
-      "id": "src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-verify",
-      "topic_id": "world.backups",
-      "target": "help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-verify",
-      "source": "src/gui/dialogs/backup_settings_dialog.py",
-      "symbol": "BackupSettingsDialog._create_general_section",
-      "binding": "self.chk_verify",
-      "label": "Verify backup integrity after creation",
-      "kind": "QCheckBox"
-    },
-    {
       "id": "src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-vacuum",
       "topic_id": "world.backups",
       "target": "help-inspect-src-gui-dialogs-backup-settings-dialog-backupsettingsdialog-create-general-section-self-chk-vacuum",
@@ -11423,8 +11413,8 @@
     {
       "source": "src/gui/dialogs/backup_settings_dialog.py",
       "symbol": "BackupSettingsDialog._create_general_section",
-      "sha256": "c6d1717c7e190847f147d4e731b5eaf7ee7462767ab9b6b9faa1535cf60c94f0",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "c104383f124f0e04f54677e53f114251257cba81130b719aa09182935193a5dd",
+      "review_note": "KRT-213 removed the verification checkbox. The backups topic explains automatic verification and retains its previous anchor."
     },
     {
       "source": "src/gui/dialogs/backup_settings_dialog.py",
@@ -11471,8 +11461,8 @@
     {
       "source": "src/gui/dialogs/backup_settings_dialog.py",
       "symbol": "BackupSettingsDialog.save_settings",
-      "sha256": "ddfa6a6d93e8db6c7a3b19b5e98e6c5211411c5a0ec1d4904c44d1619ae88f5c",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "0a54aaf2b3901c084238593c6e3f69a98adcfd35121b0fcef6cdc8cd6da3a703",
+      "review_note": "KRT-213 stops saving the obsolete verification preference. Apply still saves the remaining policy and locations."
     },
     {
       "source": "src/gui/dialogs/calendar_config_dialog.py",

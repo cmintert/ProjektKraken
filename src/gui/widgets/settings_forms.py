@@ -72,7 +72,6 @@ BACKUP_BINDINGS = {
     "backup_daily_retention": "spin_daily_retention",
     "backup_weekly_retention": "spin_weekly_retention",
     "backup_manual_retention": "spin_manual_retention",
-    "backup_verify_after": "chk_verify",
     "backup_vacuum_before": "chk_vacuum",
     "backup_custom_dir": "edit_custom_dir",
     "backup_external_path": "edit_external_path",

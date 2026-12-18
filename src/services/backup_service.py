@@ -3,16 +3,14 @@
 Handles automated backup operations, restoration, and retention policies.
 """
 
-import hashlib
-import json
 import logging
 import shutil
 import sqlite3
-from dataclasses import dataclass
+import uuid
 from datetime import datetime
-from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from tempfile import TemporaryDirectory
+from typing import Any, List, Optional
 
 try:
     from PySide6.QtCore import QThread, QTimer, Signal
@@ -25,86 +23,21 @@ except ImportError:
 
 from src.core.backup_config import BackupConfig
 from src.core.paths import get_backup_directory
+from src.services import backup_catalog as catalog
+from src.services.backup_catalog import (
+    BackupMetadata as BackupMetadata,
+)
+from src.services.backup_catalog import (
+    BackupType as BackupType,
+)
 from src.services.database_restore_service import (
     DatabaseRestoreService,
     RestoreResult,
     snapshot_database,
+    verify_database,
 )
 
 logger = logging.getLogger(__name__)
-
-
-class BackupType(Enum):
-    """Types of backups supported by the system."""
-
-    AUTO_SAVE = "auto"
-    DAILY = "daily"
-    WEEKLY = "weekly"
-    MANUAL = "manual"
-
-
-@dataclass
-class BackupMetadata:
-    """Metadata information for a backup file.
-
-    Attributes:
-        backup_path: Path to the backup file.
-        backup_type: Type of backup (auto, daily, weekly, manual).
-        timestamp: When the backup was created.
-        size: Size of the backup file in bytes.
-        checksum: SHA256 checksum of the backup file.
-        description: Optional user description for manual backups.
-
-    """
-
-    backup_path: Path
-    backup_type: BackupType
-    timestamp: datetime
-    size: int
-    checksum: str
-    description: str = ""
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Converts metadata to dictionary for serialization.
-
-        Returns:
-            Dict[str, Any]: Dictionary containing backup metadata with keys:
-                - 'backup_path' (str): Path to the backup file
-                - 'backup_type' (str): Type of backup (auto/daily/weekly/manual)
-                - 'timestamp' (str): ISO format creation timestamp
-                - 'size' (int): File size in bytes
-                - 'checksum' (str): SHA256 checksum
-                - 'description' (str): Optional user description
-
-        """
-        return {
-            "backup_path": str(self.backup_path),
-            "backup_type": self.backup_type.value,
-            "timestamp": self.timestamp.isoformat(),
-            "size": self.size,
-            "checksum": self.checksum,
-            "description": self.description,
-        }
-
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "BackupMetadata":
-        """Creates BackupMetadata from a dictionary.
-
-        Args:
-            data: Dictionary containing metadata values.
-
-        Returns:
-            BackupMetadata: A new BackupMetadata instance.
-
-        """
-        return cls(
-            backup_path=Path(data["backup_path"]),
-            backup_type=BackupType(data["backup_type"]),
-            timestamp=datetime.fromisoformat(data["timestamp"]),
-            size=data["size"],
-            checksum=data["checksum"],
-            description=data.get("description", ""),
-        )
 
 
 if HAS_QT:
@@ -181,11 +114,14 @@ if HAS_QT:
             result = DatabaseRestoreService().restore(
                 self.backup_path, self.db_path, self.backup_path.parent
             )
-            self.backup_completed.emit(result.success, result.error or "Restore completed")
+            self.backup_completed.emit(
+                result.success, result.error or "Restore completed"
+            )
 
     BackupWorker: Any = QtBackupWorker
 
 else:
+
     class UnavailableBackupWorker:
         """Unavailable worker placeholder for installations without Qt."""
 
@@ -212,7 +148,7 @@ class BackupService:
         """
         self.config = config or BackupConfig()
         self._auto_backup_timer: Optional[QTimer] = None
-        self._metadata_cache: List[BackupMetadata] = []
+        self._world_id = ""
         self._current_db_path: Optional[Path] = None
         self.last_restore_result = RestoreResult()
 
@@ -245,13 +181,14 @@ class BackupService:
             except OSError as e:
                 logger.error(f"Failed to create backup subdirectory {subdir_path}: {e}")
 
-    def set_database_path(self, db_path: str) -> None:
+    def set_database_path(self, db_path: str, world_id: str = "") -> None:
         """Sets the current database path for backup operations.
 
         Args:
             db_path: Path to the database file.
 
         """
+        self._world_id = world_id
         self._current_db_path = Path(db_path) if db_path != ":memory:" else None
         logger.debug(f"Database path set to: {self._current_db_path}")
 
@@ -308,57 +245,70 @@ class BackupService:
             return None
 
         try:
-            # Generate backup filename
-            backup_path = self._generate_backup_path(db_path, backup_type, description)
-
-            # Ensure backup directory exists
-            backup_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Create temporary file
-            temp_path = backup_path.parent / f".{backup_path.name}.tmp"
-
-            # Copy database file
-            snapshot_database(db_path, temp_path)
-
-            # Verify backup integrity
-            if self.config.verify_after_backup:
-                if not self._verify_backup_file(temp_path):
-                    temp_path.unlink()
-                    logger.error("Backup verification failed")
-                    return None
-
-            # Calculate checksum
-            checksum = self._calculate_checksum(temp_path)
-
-            # Atomically rename to final path
-            temp_path.replace(backup_path)
-
-            # Create metadata
-            metadata = BackupMetadata(
-                backup_path=backup_path,
-                backup_type=backup_type,
-                timestamp=datetime.now(),
-                size=backup_path.stat().st_size,
-                checksum=checksum,
-                description=description,
-            )
-
-            # Save metadata
-            self._save_metadata(metadata)
-
-            # Enforce retention policy
-            self.cleanup_old_backups()
-
-            # Copy to external location if configured
-            if self.config.external_backup_path:
-                self._copy_to_external(backup_path, backup_type)
-
-            logger.info(f"Backup created: {backup_path}")
-            return metadata
-
-        except Exception as e:
-            logger.error(f"Failed to create backup: {e}", exc_info=True)
+            with catalog.locked(self._root):
+                return self._publish(db_path, backup_type, description)
+        except Exception:
+            logger.exception("Failed to publish backup of %s", db_path)
             return None
+
+    @property
+    def _root(self) -> Path:
+        return self.config.backup_dir or get_backup_directory()
+
+    def _source(self, path: Path) -> str:
+        return catalog.source_key(
+            path, self._world_id if path == self._current_db_path else ""
+        )
+
+    def _limit(self, kind: BackupType) -> int:
+        return {
+            BackupType.AUTO_SAVE: self.config.auto_save_retention_count,
+            BackupType.DAILY: self.config.daily_retention_count,
+            BackupType.WEEKLY: self.config.weekly_retention_count,
+            BackupType.MANUAL: self.config.manual_retention_count,
+        }[kind]
+
+    def _publish(
+        self, database: Path, kind: BackupType, description: str
+    ) -> BackupMetadata:
+        source = self._source(database)
+        folder = catalog.directory(self._root, kind)
+        unlimited = kind == BackupType.MANUAL and self._limit(kind) == -1
+        # Unlimited manual history can be large. Only duplicates need hashing
+        # during publication when there is no expiry decision to make.
+        rows = catalog.read_index(
+            folder, kind, source=source, duplicates_only=unlimited
+        )
+        now = datetime.now()
+        label = "".join(c for c in description if c.isalnum() or c in "_ -")[:30]
+        name = f"{database.stem[:48]}_{kind.value}_{now:%Y%m%d_%H%M%S}"
+        if label and kind == BackupType.MANUAL:
+            name += f"_{label}"
+        path = folder / f"{name}_{source[:12]}_{uuid.uuid4().hex}.kraken"
+        with TemporaryDirectory(dir=folder) as stage:
+            temp = Path(stage) / "snapshot"
+            snapshot_database(database, temp)
+            row = BackupMetadata(
+                path,
+                kind,
+                now,
+                temp.stat().st_size,
+                catalog.checksum(temp),
+                description,
+                source,
+            )
+            if path.exists() or path.is_symlink():
+                raise FileExistsError(str(path))
+            temp.replace(path)
+        rows.append(row)
+        catalog.write_index(folder, rows)
+        if self.config.external_backup_path:
+            self._copy_to_external(path, kind)
+        try:
+            catalog.prune(folder, rows, source, self._limit(kind), row)
+        except OSError:
+            logger.exception("Backup published but retention cleanup failed")
+        return row
 
     def restore_backup(
         self, backup_path: Path, target_path: Optional[Path] = None
@@ -402,46 +352,47 @@ class BackupService:
         return self.last_restore_result.success
 
     def list_backups(
-        self, backup_type: Optional[BackupType] = None
+        self, backup_type: Optional[BackupType] = None, *, current_only: bool = False
     ) -> List[BackupMetadata]:
-        """Lists available backups, optionally filtered by type.
-
-        Args:
-            backup_type: Filter backups by type (None = all types).
-
-        Returns:
-            List[BackupMetadata]: List of backup metadata, sorted by timestamp.
-
-        """
-        backups = self._load_all_metadata()
-
-        if backup_type is not None:
-            backups = [b for b in backups if b.backup_type == backup_type]
-
-        # Sort by timestamp, most recent first
-        backups.sort(key=lambda x: x.timestamp, reverse=True)
-
-        return backups
+        """List all snapshots, optionally limiting known sources to the selected world."""
+        if current_only and self._current_db_path is None:
+            raise ValueError("Select a database before filtering backups")
+        source = (
+            self._source(self._current_db_path)
+            if current_only and self._current_db_path
+            else ""
+        )
+        with catalog.locked(self._root):
+            rows = [
+                row
+                for kind in BackupType
+                if backup_type is None or backup_type == kind
+                for row in catalog.read_index(
+                    catalog.directory(self._root, kind), kind, strict=False
+                )
+                if not source or not row.source_id or row.source_id == source
+            ]
+        return sorted(rows, key=lambda row: row.timestamp, reverse=True)
 
     def verify_backup(self, backup_path: Path) -> bool:
-        """Verifies the integrity of a backup file.
-
-        Args:
-            backup_path: Path to the backup file to verify.
-
-        Returns:
-            bool: True if backup is valid, False otherwise.
-
-        """
-        return self._verify_backup_file(backup_path)
+        """Check an existing snapshot without creating or changing it."""
+        try:
+            verify_database(backup_path)
+            return True
+        except (sqlite3.Error, ValueError, OSError):
+            logger.exception("Backup verification failed for %s", backup_path)
+            return False
 
     def cleanup_old_backups(self) -> None:
-        """Enforces retention policy by deleting old backups.
-
-        Respects retention counts configured for each backup type.
-        """
-        for backup_type in BackupType:
-            self._cleanup_by_type(backup_type)
+        """Apply retention only to the selected world."""
+        if self._current_db_path is None:
+            return
+        source = self._source(self._current_db_path)
+        with catalog.locked(self._root):
+            for kind in BackupType:
+                folder = catalog.directory(self._root, kind)
+                rows = catalog.read_index(folder, kind, source=source)
+                catalog.prune(folder, rows, source, self._limit(kind))
 
     def start_auto_backup(self, interval_minutes: Optional[int] = None) -> None:
         """Starts the automated backup timer.
@@ -484,213 +435,6 @@ class BackupService:
         if self._current_db_path:
             self.create_backup(backup_type=BackupType.AUTO_SAVE)
 
-    def _generate_backup_path(
-        self, db_path: Path, backup_type: BackupType, description: str = ""
-    ) -> Path:
-        """Generates a backup file path based on naming convention.
-
-        Args:
-            db_path: Path to the database file.
-            backup_type: Type of backup.
-            description: Optional description for manual backups.
-
-        Returns:
-            Path: Path where backup should be saved.
-
-        """
-        # Get backup directory
-        if self.config.backup_dir:
-            backup_dir = self.config.backup_dir
-        else:
-            backup_dir = get_backup_directory()
-
-        # Create subdirectory for backup type
-        type_dir = backup_dir / backup_type.value
-        type_dir.mkdir(parents=True, exist_ok=True)
-
-        # Generate filename
-        db_name = db_path.stem  # e.g., "world" from "world.kraken"
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-        if backup_type == BackupType.WEEKLY:
-            # Use week number for weekly backups
-            week = datetime.now().strftime("%Y_W%V")
-            filename = f"{db_name}_weekly_{week}.kraken"
-        elif backup_type == BackupType.DAILY:
-            date = datetime.now().strftime("%Y%m%d")
-            filename = f"{db_name}_daily_{date}.kraken"
-        elif backup_type == BackupType.MANUAL and description:
-            # Sanitize description for filename
-            safe_desc = "".join(c for c in description if c.isalnum() or c in "_ -")
-            safe_desc = safe_desc[:30]  # Limit length
-            filename = f"{db_name}_manual_{timestamp}_{safe_desc}.kraken"
-        else:
-            filename = f"{db_name}_{backup_type.value}_{timestamp}.kraken"
-
-        return type_dir / filename
-
-    def _verify_backup_file(self, backup_path: Path) -> bool:
-        """Verifies that a backup file is a valid SQLite database.
-
-        Performs two checks:
-        1. SQLite's internal PRAGMA integrity_check
-        2. File size matches expected size (page_count * page_size)
-
-        The file size check detects corruption from appended data, which
-        SQLite's integrity_check doesn't catch because SQLite ignores
-        data beyond its expected page boundaries.
-
-        Args:
-            backup_path: Path to backup file to verify.
-
-        Returns:
-            bool: True if valid, False otherwise.
-
-        """
-        try:
-            conn = sqlite3.connect(str(backup_path))
-            cursor = conn.cursor()
-
-            # Check internal SQLite integrity
-            result = cursor.execute("PRAGMA integrity_check").fetchone()
-            if result[0] != "ok":
-                conn.close()
-                logger.error(f"Backup integrity check failed: {result[0]}")
-                return False
-
-            # Check file size matches expected size
-            # SQLite ignores data appended beyond its pages, so we must verify
-            page_count = cursor.execute("PRAGMA page_count").fetchone()[0]
-            page_size = cursor.execute("PRAGMA page_size").fetchone()[0]
-            expected_size = page_count * page_size
-            actual_size = backup_path.stat().st_size
-
-            conn.close()
-
-            if actual_size != expected_size:
-                logger.error(
-                    f"Backup file size mismatch: expected {expected_size}, "
-                    f"actual {actual_size}"
-                )
-                return False
-
-            return True
-        except Exception as e:
-            logger.error(f"Backup verification failed: {e}")
-            return False
-
-    def _calculate_checksum(self, file_path: Path) -> str:
-        """Calculates SHA256 checksum of a file.
-
-        Args:
-            file_path: Path to file.
-
-        Returns:
-            str: Hexadecimal checksum string.
-
-        """
-        # Security: Resolve path and check existence
-        # (though usually called on internal paths)
-        file_path = file_path.resolve()
-
-        sha256_hash = hashlib.sha256()
-        with open(file_path, "rb") as f:
-            for byte_block in iter(lambda: f.read(4096), b""):
-                sha256_hash.update(byte_block)
-        return sha256_hash.hexdigest()
-
-    def _save_metadata(self, metadata: BackupMetadata) -> None:
-        """Saves backup metadata to index file.
-
-        Args:
-            metadata: Backup metadata to save.
-
-        """
-        metadata_file = metadata.backup_path.parent / ".backup_index.json"
-
-        # Load existing metadata
-        if metadata_file.exists():
-            with open(metadata_file, "r") as f:
-                data = json.load(f)
-        else:
-            data = []
-
-        # Add new metadata
-        data.append(metadata.to_dict())
-
-        # Save updated metadata
-        with open(metadata_file, "w") as f:
-            json.dump(data, f, indent=2)
-
-    def _load_all_metadata(self) -> List[BackupMetadata]:
-        """Loads all backup metadata from index files.
-
-        Returns:
-            List[BackupMetadata]: List of all backup metadata.
-
-        """
-        backups = []
-
-        # Get backup directory
-        if self.config.backup_dir:
-            backup_dir = self.config.backup_dir
-        else:
-            backup_dir = get_backup_directory()
-
-        # Scan all backup type subdirectories
-        for backup_type in BackupType:
-            type_dir = backup_dir / backup_type.value
-            metadata_file = type_dir / ".backup_index.json"
-
-            if metadata_file.exists():
-                try:
-                    with open(metadata_file, "r") as f:
-                        data = json.load(f)
-                        for item in data:
-                            # Verify the backup file still exists
-                            backup_path = Path(item["backup_path"])
-                            if backup_path.exists():
-                                backups.append(BackupMetadata.from_dict(item))
-                except Exception as e:
-                    logger.error(f"Failed to load metadata from {metadata_file}: {e}")
-
-        return backups
-
-    def _cleanup_by_type(self, backup_type: BackupType) -> None:
-        """Cleans up old backups for a specific backup type.
-
-        Args:
-            backup_type: Type of backup to clean up.
-
-        """
-        # Get retention count for this type
-        if backup_type == BackupType.AUTO_SAVE:
-            retention_count = self.config.auto_save_retention_count
-        elif backup_type == BackupType.DAILY:
-            retention_count = self.config.daily_retention_count
-        elif backup_type == BackupType.WEEKLY:
-            retention_count = self.config.weekly_retention_count
-        elif backup_type == BackupType.MANUAL:
-            retention_count = self.config.manual_retention_count
-        else:
-            return
-
-        # Skip if unlimited retention
-        if retention_count == -1:
-            return
-
-        # Get backups of this type
-        backups = self.list_backups(backup_type)
-
-        # Delete old backups beyond retention count
-        if len(backups) > retention_count:
-            for backup in backups[retention_count:]:
-                try:
-                    backup.backup_path.unlink()
-                    logger.debug(f"Deleted old backup: {backup.backup_path}")
-                except Exception as e:
-                    logger.error(f"Failed to delete backup {backup.backup_path}: {e}")
-
     def _copy_to_external(self, backup_path: Path, backup_type: BackupType) -> None:
         """Copies a backup to an external location if configured.
 
@@ -707,7 +451,14 @@ class BackupService:
             external_dir.mkdir(parents=True, exist_ok=True)
 
             external_path = external_dir / backup_path.name
-            shutil.copy2(backup_path, external_path)
+            if external_path.resolve() == backup_path.resolve():
+                return
+            with TemporaryDirectory(dir=external_dir) as stage:
+                temp = Path(stage) / "snapshot"
+                shutil.copy2(backup_path, temp)
+                if external_path.exists() or external_path.is_symlink():
+                    raise FileExistsError(str(external_path))
+                temp.replace(external_path)
 
             logger.info(f"Copied backup to external location: {external_path}")
         except Exception as e:

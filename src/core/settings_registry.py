@@ -165,7 +165,6 @@ def _definitions() -> tuple[SettingDefinition, ...]:
         ("backup_daily_retention", "Daily backups to keep", "Backups & storage", 7),
         ("backup_weekly_retention", "Weekly backups to keep", "Backups & storage", 4),
         ("backup_manual_retention", "Manual backups to keep", "Backups & storage", -1),
-        ("backup_verify_after", "Verify backups", "Backups & storage", True),
         ("backup_vacuum_before", "Compact before backup", "Backups & storage", False),
         ("backup_custom_dir", "Backup directory", "Backups & storage", ""),
         ("backup_external_path", "External backup copy", "Backups & storage", ""),

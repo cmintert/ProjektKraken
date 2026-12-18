@@ -478,15 +478,18 @@ class WorkerManager(QObject):
 
             # Initialize backup service
             try:
-                from src.core.backup_config import BackupConfig
+                from src.app.coordinators.backup_coordinator import BackupCoordinator
                 from src.services.backup_service import BackupService
 
                 # Load backup config from settings or use defaults
-                backup_config = BackupConfig()
+                backup_config = BackupCoordinator.saved_config()
 
                 # Initialize backup service
                 self.window.backup_service = BackupService(backup_config)
-                self.window.backup_service.set_database_path(self.window.db_path)
+                world = self.window.current_world
+                self.window.backup_service.set_database_path(
+                    self.window.db_path, world.id if world else ""
+                )
 
                 logger.info("Backup service initialized successfully")
 
@@ -495,7 +498,9 @@ class WorkerManager(QObject):
                     backup_config.enabled
                     and backup_config.auto_save_interval_minutes > 0
                 ):
-                    self.window.backup_service.start_auto_backup()
+                    self.window.backup_service.start_auto_backup(
+                        backup_config.auto_save_interval_minutes
+                    )
                     logger.info(
                         f"Auto-backup enabled with {backup_config.auto_save_interval_minutes} minute interval"
                     )
