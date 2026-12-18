@@ -3171,7 +3171,6 @@
     "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogDefaults::test_default_interval": [],
     "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogDefaults::test_default_manual_retention": [],
     "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogDefaults::test_default_vacuum": [],
-    "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogDefaults::test_default_verify": [],
     "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogDefaults::test_default_weekly_retention": [],
     "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogInit::test_dialog_has_all_controls": [],
     "tests/unit/test_backup_settings_dialog.py::TestBackupSettingsDialogInit::test_dialog_opens_without_error": [],

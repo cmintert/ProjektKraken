@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-18
-**Commit:** c3d0d49f
+**Commit:** 07d46998
 ---
 
 # Changelog
@@ -116,6 +116,9 @@ All notable changes to this project will be documented in this file.
   keyboard navigation, narrow layouts, undo, redo and reopening the world.
 
 ### Maintenance
+
+- *(2026-12-18)* **Backup tests (KRT-213)**. Removed the obsolete optional
+  verification checkbox test from the collection inventory.
 
 - *(2026-12-11)* **AI preview test inventory**. Record the prepared Event and
   fallback preview cases in the reviewed test inventory.
