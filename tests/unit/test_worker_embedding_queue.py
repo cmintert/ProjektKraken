@@ -151,11 +151,27 @@ def test_unavailable_database_does_not_start_executor(indexing):
     worker, _, _, create, errors, finished = indexing
     worker.db_service = None
     worker.index_object("entity", "missing")
-    worker.rebuild_search_index("all")
+    states = []
+    worker.index_job_state.connect(states.append)
+    worker.rebuild_search_index("all", [], {"request_id": "one", "database": "world"})
+    assert states == [{"request_ids": ["one"], "database": "world", "state": "failed"}]
     assert worker._semantic_index._task is None
     create.assert_not_called()
     assert errors == ["Database not ready for index rebuild."]
     assert finished == []
+
+
+def test_coalesced_rebuild_reports_all_requests(qtbot, indexing):
+    worker, _, _, _, _, finished = indexing
+    states = []
+    worker.index_job_state.connect(states.append)
+    for identifier in ("first", "second"):
+        worker.rebuild_search_index("all", [], {"request_id": identifier})
+    qtbot.waitUntil(lambda: bool(finished))
+    assert len(finished) == 1
+    assert states[-1]["request_ids"] == ["first", "second"]
+    assert states[-1]["state"] == "completed"
+    assert states[0]["request_ids"] == ["first"]
 
 
 def test_failed_batch_rolls_back_all_vectors(qtbot, indexing):
@@ -286,7 +302,7 @@ def test_refresh_cancels_both_jobs_and_reloads_model(qtbot, indexing, monkeypatc
     worker.rebuild_search_index("entity")
     try:
         qtbot.waitUntil(entered.is_set)
-        worker.rebuild_search_index("all")
+        worker.rebuild_search_index("all", [], {"request_id": "queued"})
         old = service._task
         settings = dict(
             old.runner.settings, provider="lmstudio", lm_model="replacement"
@@ -298,6 +314,9 @@ def test_refresh_cancels_both_jobs_and_reloads_model(qtbot, indexing, monkeypatc
         worker.refresh_ai_settings()
         assert service._search_service is service._task is None
         assert len({s["job_id"] for s in states if s["state"] == "cancelled"}) == 2
+        assert any(
+            s["request_ids"] == ["queued"] and s["state"] == "cancelled" for s in states
+        )
     finally:
         release.set()
     old.executor.shutdown(wait=True)

@@ -3,11 +3,17 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event, Thread
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 from PySide6.QtCore import QObject, Qt, QThread, Signal
+from PySide6.QtWidgets import QWidget
 
+from src.app.ai_search_manager import AISearchManager
+from src.app.coordinators.settings_coordinator import SettingsCoordinator
+from src.app.settings_composition import _operation, _refresh_local_consumers
+from src.app.worker_manager import WorkerManager
 from src.commands.entity_commands import UpdateEntityCommand
 from src.core.entities import Entity
 from src.core.events import Event as LoreEvent
@@ -90,6 +96,48 @@ def running_worker(qapp, qtbot, db_service, tmp_path, monkeypatch):
         finally:
             thread.quit()
             assert thread.wait(5000)
+
+
+def test_settings_retry_after_refresh(qtbot, running_worker, init_theme_manager):
+    worker, _, provider, path, *_ = running_worker
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    window = Mock(worker=worker, db_path=str(path))
+    window.worker_manager = WorkerManager(window)
+    window.worker_manager.rebuild_index_requested.connect(
+        worker.rebuild_search_index, Qt.ConnectionType.QueuedConnection
+    )
+    manager = window.ai_search_manager = AISearchManager(window)
+    coordinator = SettingsCoordinator(lambda: {"database": str(path)}, Mock(), parent)
+    window.app_coordinator.settings = coordinator
+    coordinator.open_settings("ai_embedding_provider")
+    form = coordinator.view.ai
+    form.rebuild_combo.setCurrentText("All")
+    worker.index_job_state.connect(
+        coordinator.on_rebuild_state, Qt.ConnectionType.QueuedConnection
+    )
+    coordinator.operation_requested.connect(
+        lambda scope: _operation(window, coordinator, scope)
+    )
+    marked = []
+    coordinator.index_rebuilt.connect(marked.append)
+    states = []
+    worker.index_job_state.connect(states.append)
+    form.btn_rebuild.click()
+    qtbot.waitUntil(provider.entered.is_set)
+    assert not form.btn_rebuild.isEnabled()
+    _refresh_local_consumers(window, {"ai_st_model": "new-model"})
+    qtbot.waitUntil(lambda: any(s["state"] == "cancelled" for s in states))
+    qtbot.waitUntil(lambda: coordinator.rebuild_request is None, timeout=1000)
+    assert form.btn_rebuild.isEnabled()
+    assert not marked
+    provider.release.set()
+    form.btn_rebuild.click()
+    qtbot.waitUntil(lambda: len(marked) == 1)
+    assert coordinator.rebuild_request is None
+    assert marked[0]["database"] == str(path)
+    assert form.btn_rebuild.isEnabled()
+    manager.shutdown()
 
 
 @pytest.mark.parametrize("mode", ["automatic", "rebuild"])

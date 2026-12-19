@@ -134,13 +134,8 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
         lambda operation: _operation(window, coordinator, operation)
     )
 
-    def rebuild_finished(_indexed: int, _unchanged: int, failed: int) -> None:
-        request, coordinator.rebuild_request = coordinator.rebuild_request, None
-        if request is not None and not failed and request["full"]:
-            coordinator.index_rebuilt.emit(request)
-
-    window.worker.index_rebuild_finished.connect(
-        rebuild_finished, Qt.ConnectionType.QueuedConnection
+    window.worker.index_job_state.connect(
+        coordinator.on_rebuild_state, Qt.ConnectionType.QueuedConnection
     )
     coordinator.connection_requested.connect(
         lambda request: _probe(coordinator, request)
@@ -350,16 +345,11 @@ def _operation(
     if operation == "index-status":
         window.ai_search_manager.refresh_search_index_status()
     else:
-        if coordinator.rebuild_request is not None:
-            return
-        coordinator.rebuild_request = {
-            "database": str(window.db_path),
-            "full": operation == "all",
-            "excluded_attributes": list(
-                coordinator.world_values.get("world.excluded_attributes", [])
-            ),
-        }
-        window.ai_search_manager.rebuild_search_index(operation)
+        request = coordinator.begin_rebuild(operation)
+        if request and not window.ai_search_manager.rebuild_search_index(
+            operation, request
+        ):
+            coordinator.rebuild_request = None
 
 
 def _probe(coordinator: SettingsCoordinator, request: dict[str, Any]) -> None:

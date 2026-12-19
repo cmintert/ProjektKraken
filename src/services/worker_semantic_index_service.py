@@ -100,12 +100,30 @@ class WorkerSemanticIndexService:
         db_service: DatabaseService | None,
         object_type: str,
         excluded_attributes: list[str] | None = None,
+        request: dict[str, str] | None = None,
     ) -> None:
         """Queue a yielding rebuild with the existing completion signals."""
-        if db_service is None:
-            self._notifications.error_occurred("Database not ready for index rebuild.")
-            return
-        self._index_task(db_service).rebuild(object_type, excluded_attributes or [])
+        request = request or {}
+        request_id = request.get("request_id", "")
+        database = request.get("database", "")
+        if db_service is None or (database and database != str(db_service.db_path)):
+            message = "Database not ready for index rebuild."
+        elif request_id and object_type not in {"all", "entity", "event"}:
+            message = f"Unknown object type: {object_type}"
+        else:
+            try:
+                self._index_task(db_service).rebuild(
+                    object_type, excluded_attributes or [], request_id
+                )
+                return
+            except Exception:
+                logger.exception("Could not queue semantic rebuild")
+                message = "Could not start index rebuild."
+        self._notifications.error_occurred(message)
+        if request_id:
+            self._notifications.job_state(
+                {"request_ids": [request_id], "database": database, "state": "failed"}
+            )
 
     def query_semantic_suggestions(
         self,

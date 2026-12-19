@@ -53,6 +53,7 @@ class RebuildJob:
     exclusions: list[str]
     types: deque[str]
     identifier: str = field(default_factory=lambda: str(uuid.uuid4()))
+    request_ids: list[str] = field(default_factory=list)
     after: str = ""
     retries: deque[tuple[str, str]] = field(default_factory=deque)
     total: int = 0
@@ -152,7 +153,7 @@ class SemanticIndexTask(QObject):
             self.pending[kind, identifier] = list(exclusions)
         self.schedule()
 
-    def rebuild(self, scope: str, exclusions: list[str]) -> None:
+    def rebuild(self, scope: str, exclusions: list[str], request_id: str = "") -> None:
         """Coalesce identical rebuilds and serialize different scopes."""
         if scope not in {"all", "entity", "event"}:
             self.notifications.error_occurred(f"Unknown object type: {scope}")
@@ -161,10 +162,18 @@ class SemanticIndexTask(QObject):
         jobs = list(self.rebuilds)
         if self.active is not None:
             jobs.append(self.active)
-        if any(j.scope == scope and j.exclusions == exclusions for j in jobs):
-            return
+        for existing in jobs:
+            if existing.scope == scope and existing.exclusions == exclusions:
+                if request_id and request_id not in existing.request_ids:
+                    existing.request_ids.append(request_id)
+                    self.state(
+                        existing, "running" if existing is self.active else "queued"
+                    )
+                return
         types = deque(["entity", "event"] if scope == "all" else [scope])
         job = RebuildJob(scope, list(exclusions), types)
+        if request_id:
+            job.request_ids.append(request_id)
         self.rebuilds.append(job)
         self.state(job, "queued")
         self.schedule()
@@ -180,6 +189,8 @@ class SemanticIndexTask(QObject):
         snapshot = {
             "session": self.session,
             "job_id": job.identifier,
+            "request_ids": list(job.request_ids),
+            "failed": job.failed,
             "state": state,
             "database": str(self.database.db_path),
         }

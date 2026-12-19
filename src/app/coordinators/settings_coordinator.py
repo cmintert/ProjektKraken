@@ -7,7 +7,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from src.commands.settings_commands import ApplyWorldSettingsCommand
@@ -109,11 +109,60 @@ class SettingsCoordinator(QObject):
         self._capture()
         return any(name.startswith("world.") for name in self.draft.changes())
 
+    def begin_rebuild(self, scope: str) -> dict[str, Any] | None:
+        """Capture the exact policy sent to the worker before queued dispatch."""
+        if self.rebuild_request is not None:
+            return None
+        self.rebuild_request = {
+            "request_id": str(uuid.uuid4()),
+            "database": str(self._context()["database"]),
+            "full": scope == "all",
+            "excluded_attributes": list(
+                self.world_values.get("world.excluded_attributes", [])
+            ),
+        }
+        return self.rebuild_request
+
+    @Slot(dict)
+    def on_rebuild_state(self, snapshot: dict[str, Any]) -> None:
+        """Only the job accepting this request may acknowledge its policy."""
+        request = self.rebuild_request
+        if (
+            not request
+            or request["request_id"] not in snapshot.get("request_ids", [])
+            or request["database"] != snapshot.get("database")
+        ):
+            return
+        state = snapshot["state"]
+        identity = (snapshot.get("session"), snapshot.get("job_id"))
+        if "job" in request and request["job"] != identity:
+            return
+        if state in {"queued", "running"}:
+            request["job"] = identity
+            return
+        if state not in {"completed", "failed", "cancelled"}:
+            return
+        self.rebuild_request = None
+        if (
+            state == "completed"
+            and "job" in request
+            and request["full"]
+            and snapshot.get("failed") == 0
+            and request["database"] == self._context()["database"]
+        ):
+            self.index_rebuilt.emit(
+                {
+                    key: request[key]
+                    for key in ("database", "full", "excluded_attributes")
+                }
+            )
+
     def refresh_world(self) -> None:
         """Request only snapshots for the active database and request generation."""
         context = self._context()
         database = context.get("database", "")
         if database != self._database:
+            self.rebuild_request = None
             self.relation_vocabulary_changed.emit({})
             self._database = database
             self._ai_writable = False

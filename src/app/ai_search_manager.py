@@ -137,6 +137,9 @@ class AISearchManager(QObject):
     @Slot()
     def reset_world_preferences(self) -> None:
         """Drop queued values when the settings context changes worlds."""
+        self._index_jobs.clear()
+        if (form := self._settings_form()) is not None:
+            form.set_rebuild_in_progress(False)
         self._preference_save_timer.stop()
         self._saved_ai = None
         self._ai_edits.clear()
@@ -430,7 +433,9 @@ class AISearchManager(QObject):
             thread.wait()
 
     @Slot(str)
-    def rebuild_search_index(self, object_type: str) -> None:
+    def rebuild_search_index(
+        self, object_type: str, request: dict[str, Any] | None = None
+    ) -> bool:
         """Dispatch index rebuild to the worker thread.
 
         Args:
@@ -439,9 +444,12 @@ class AISearchManager(QObject):
         """
         try:
             worker = getattr(self.window, "worker", None)
-            if worker is None:
-                logger.warning("Worker not ready for rebuild.")
-                return
+            if (
+                worker is None
+                or not self.window.db_path
+                or not worker.thread().isRunning()
+            ):
+                raise RuntimeError("Worker not ready for rebuild.")
 
             self.window.ai_search_panel.set_status(f"Rebuilding {object_type} index...")
 
@@ -450,16 +458,28 @@ class AISearchManager(QObject):
             if dlg is not None:
                 dlg.set_rebuild_in_progress(True)
 
-            excluded = list(getattr(self, "index_excluded_attributes", []))
+            request = request or {}
+            excluded = list(
+                request.get("excluded_attributes", self.index_excluded_attributes)
+            )
+            identity = {
+                key: request[key]
+                for key in ("request_id", "database")
+                if key in request
+            }
 
             # Dispatch to worker thread via WorkerManager signal
             self.window.worker_manager.rebuild_index_requested.emit(
-                object_type, excluded
+                object_type, excluded, identity
             )
+            return True
 
         except Exception as e:
             logger.error(f"Failed to dispatch index rebuild: {e}")
-            self._set_status(f"Rebuild failed: {e}")
+            self.window.ai_search_panel.set_status(f"Rebuild failed: {e}")
+            if (form := self._settings_form()) is not None:
+                form.set_rebuild_in_progress(bool(self._index_jobs))
+            return False
 
     @Slot(int, int, int)
     def on_index_rebuild_progress(self, done: int, total: int, pct: int) -> None:
@@ -509,13 +529,23 @@ class AISearchManager(QObject):
     def on_index_job_state(self, snapshot: dict[str, object]) -> None:
         """Track session-scoped jobs so old cancellation cannot clear a new job."""
         session, identifier = snapshot.get("session"), snapshot.get("job_id")
+        if "database" in snapshot and snapshot["database"] != str(self.window.db_path):
+            return
         if not isinstance(session, str) or not isinstance(identifier, str):
+            if snapshot.get("state") == "failed" and not self._index_jobs:
+                self.window.ai_search_panel.set_status("Could not start index rebuild.")
+                if (form := self._settings_form()) is not None:
+                    form.set_rebuild_in_progress(False)
             return
         key = (session, identifier)
         if snapshot.get("state") in {"queued", "running"}:
             self._index_jobs.add(key)
+        elif key in self._index_jobs:
+            self._index_jobs.remove(key)
+            if snapshot.get("state") == "cancelled" and not self._index_jobs:
+                self.window.ai_search_panel.set_status("Index rebuild cancelled.")
         else:
-            self._index_jobs.discard(key)
+            return
         dlg = self._settings_form()
         if dlg is not None:
             dlg.set_rebuild_in_progress(bool(self._index_jobs))

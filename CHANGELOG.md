@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-18
-**Commit:** 2748de2f
+**Last Updated:** 2026-12-19
+**Commit:** 9ba37b60
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-19)* **Semantic indexing (KRT-215)**. Settings Center accepts a
+  new rebuild after cancellation or failure. Added coverage for retries,
+  stale job notifications and the full-rebuild warning.
 
 - *(2026-12-18)* **Backup retention (KRT-213)**. Isolate retention by
   world and backup type, verify snapshots, and recover interrupted

@@ -336,6 +336,93 @@ def settings_coordinator(qtbot, init_theme_manager, local, db_service):
     return coordinator, submitted
 
 
+@pytest.mark.parametrize(
+    "scope,state,failed",
+    [
+        ("entity", "completed", 0),
+        ("all", "failed", 1),
+        ("all", "cancelled", 0),
+        ("all", "completed", 1),
+        ("all", "completed", 0),
+    ],
+)
+def test_only_matching_successful_full_job_marks_policy(
+    settings_coordinator, scope, state, failed
+):
+    coordinator, _ = settings_coordinator
+    marked = []
+    coordinator.index_rebuilt.connect(marked.append)
+    request = coordinator.begin_rebuild(scope)
+    assert coordinator.begin_rebuild(scope) is None
+    snapshot = dict(
+        database=request["database"],
+        request_ids=[request["request_id"]],
+        session="current",
+        job_id="job",
+        state="queued",
+    )
+    coordinator.on_rebuild_state(snapshot)
+    for stale in (
+        dict(session="old"),
+        dict(job_id="other"),
+        dict(request_ids=["other"]),
+        dict(database="different"),
+    ):
+        coordinator.on_rebuild_state(dict(snapshot, state="cancelled", **stale))
+        assert coordinator.rebuild_request is request
+    coordinator.on_rebuild_state(dict(snapshot, state=state, failed=failed))
+    assert coordinator.rebuild_request is None
+    assert bool(marked) == (scope == "all" and state == "completed" and not failed)
+
+
+def test_rejected_dispatch_allows_retry_before_job_creation(settings_coordinator):
+    coordinator, _ = settings_coordinator
+    request = coordinator.begin_rebuild("all")
+    coordinator.on_rebuild_state(
+        {
+            "request_ids": [request["request_id"]],
+            "database": request["database"],
+            "state": "failed",
+        }
+    )
+    retry = coordinator.begin_rebuild("all")
+    assert retry["request_id"] != request["request_id"]
+
+
+def test_world_switch_drops_pending_rebuild(settings_coordinator, monkeypatch):
+    coordinator, _ = settings_coordinator
+    request = coordinator.begin_rebuild("all")
+    monkeypatch.setattr(coordinator, "_context", lambda: {"database": ""})
+    coordinator.refresh_world()
+    assert coordinator.rebuild_request is None
+    marked = []
+    coordinator.index_rebuilt.connect(marked.append)
+    coordinator.on_rebuild_state(
+        dict(
+            database=request["database"],
+            request_ids=[request["request_id"]],
+            state="completed",
+            failed=0,
+        )
+    )
+    assert not marked
+
+
+def test_changed_exclusions_keep_rebuild_warning(db_service):
+    repository = SettingsRepository(db_service.require_connection())
+    with repository.transaction():
+        repository.restore(
+            POLICY_KEY,
+            '{"version":1,"excluded_attributes":["private"],"index_requires_rebuild":true}',
+        )
+    endpoint = SettingsSnapshotWorker(lambda: db_service)
+    request = dict(database=db_service.db_path, full=True, excluded_attributes=[])
+    endpoint.mark_index_rebuilt(request)
+    assert repository.policy()["index_requires_rebuild"]
+    endpoint.mark_index_rebuilt(dict(request, excluded_attributes=["private"]))
+    assert not repository.policy()["index_requires_rebuild"]
+
+
 def test_open_navigate_search_and_cancel_write_nothing(settings_coordinator, local):
     coordinator, submitted = settings_coordinator
     assert not coordinator.draft.changes()

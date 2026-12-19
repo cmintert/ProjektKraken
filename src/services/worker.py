@@ -1009,14 +1009,16 @@ class DatabaseWorker(QObject):
         )
 
     @Slot(str, list)
+    @Slot(str, list, dict)
     def rebuild_search_index(
         self,
         object_type: str,
         excluded_attributes: Optional[List[str]] = None,
+        request: dict[str, str] | None = None,
     ) -> None:
         """Rebuild the index through the worker-owned semantic service."""
         self._semantic_index.rebuild_search_index(
-            self.db_service, object_type, excluded_attributes
+            self.db_service, object_type, excluded_attributes, request
         )
 
     @Slot(dict)

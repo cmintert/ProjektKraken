@@ -79,6 +79,26 @@ def test_missing_db_path_reports_unavailable_world(manager, mock_window):
     mock_window.ai_search_panel.set_searching.assert_not_called()
 
 
+@pytest.mark.parametrize("failure", ["missing", "stopped", "exception"])
+def test_dispatch_failure_releases_rebuild(manager, mock_window, failure):
+    from src.app.settings_composition import _operation
+
+    if failure == "missing":
+        mock_window.worker = None
+    elif failure == "stopped":
+        mock_window.worker.thread.return_value.isRunning.return_value = False
+    else:
+        mock_window.worker_manager.rebuild_index_requested.emit.side_effect = (
+            RuntimeError()
+        )
+    mock_window.ai_search_manager = manager
+    coordinator = Mock(rebuild_request={"request_id": "id"})
+    coordinator.begin_rebuild.return_value = coordinator.rebuild_request
+    _operation(mock_window, coordinator, "all")
+    assert coordinator.rebuild_request is None
+    mock_window.ai_settings_dialog.set_rebuild_in_progress.assert_called_with(False)
+
+
 def test_rebuild_search_index_dispatches_to_worker(manager, mock_window):
     """Index rebuilds use the queued worker path instead of the GUI thread."""
     manager.rebuild_search_index("all")
@@ -86,7 +106,7 @@ def test_rebuild_search_index_dispatches_to_worker(manager, mock_window):
     mock_window.ai_search_panel.set_status.assert_called_with("Rebuilding all index...")
     mock_window.status_bar.showMessage.assert_not_called()
     mock_window.worker_manager.rebuild_index_requested.emit.assert_called_once_with(
-        "all", []
+        "all", [], {}
     )
 
 

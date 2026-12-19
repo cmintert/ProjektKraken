@@ -51,7 +51,7 @@ class WorkerManager(QObject):
     """
 
     summary_requested = Signal(object)
-    rebuild_index_requested = Signal(str, list)  # → worker.rebuild_search_index
+    rebuild_index_requested = Signal(str, list, dict)  # → worker.rebuild_search_index
     _index_single_requested = Signal(str, object, list)  # → worker.index_object
     initialize_history_requested = Signal(str)
     load_timeline_grouping_requested = Signal()
