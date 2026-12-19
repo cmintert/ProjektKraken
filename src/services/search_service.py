@@ -1331,6 +1331,7 @@ def get_llm_settings_from_qsettings() -> Dict[str, Any]:
         from PySide6.QtCore import QSettings
 
         from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
+        from src.services.lmstudio_config import derive_lmstudio_endpoints
         from src.services.secret_store import get_api_key
 
         settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
@@ -1343,9 +1344,12 @@ def get_llm_settings_from_qsettings() -> Dict[str, Any]:
             raw_provider = "sentence-transformers"
             settings.setValue("ai_embedding_provider", raw_provider)
 
+        base_url = str(settings.value("ai_lmstudio_base_url", "") or "").strip()
         return {
             "provider": raw_provider,
-            "lm_url": str(settings.value("ai_lmstudio_url", "")),
+            "lm_url": derive_lmstudio_endpoints(base_url).embeddings_url
+            if base_url
+            else str(settings.value("ai_lmstudio_url", "")),
             "lm_model": str(settings.value("ai_lmstudio_model", "")),
             "lm_api_key": get_api_key("lmstudio"),
             "lm_timeout": cast(

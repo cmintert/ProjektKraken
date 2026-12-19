@@ -140,6 +140,25 @@ def test_settings_retry_after_refresh(qtbot, running_worker, init_theme_manager)
     manager.shutdown()
 
 
+def test_generation_refresh_keeps_inflight_rebuild(qtbot, running_worker):
+    worker, requests, provider, path, entity, *_ = running_worker
+    window = Mock(worker=worker, db_path=str(path))
+    window.ai_search_manager = AISearchManager(window)
+    states = []
+    worker.index_job_state.connect(states.append)
+    requests.rebuild.emit("entity", [])
+    qtbot.waitUntil(provider.entered.is_set)
+    _refresh_local_consumers(window, {"ai_gen_lmstudio_model": "new"})
+    with qtbot.waitSignal(worker.entity_details_loaded, timeout=2000):
+        requests.entity.emit(entity.id)
+    with qtbot.waitSignal(worker.index_rebuild_finished) as finished:
+        provider.release.set()
+    assert finished.args == [1, 0, 0]
+    assert len(provider.calls) == 1
+    assert [s["state"] for s in states] == ["queued", "running", "completed"]
+    window.ai_search_manager.shutdown()
+
+
 @pytest.mark.parametrize("mode", ["automatic", "rebuild"])
 def test_details_and_save_complete_before_inference(qapp, qtbot, running_worker, mode):
     worker, requests, provider, path, entity, event, thread = running_worker

@@ -1006,6 +1006,44 @@ def test_settings_endpoint_uses_existing_database_thread(qtbot, tmp_path):
         assert thread.wait(5000)
 
 
+@pytest.mark.parametrize(
+    "key,backend",
+    [
+        ("ai_embedding_provider", "both"),
+        ("ai_st_model", "sentence-transformers"),
+        ("ai_lmstudio_base_url", "lmstudio"),
+        ("ai_lmstudio_timeout", "lmstudio"),
+        ("ai_lmstudio_model", "lmstudio"),
+        ("secret.lmstudio", "lmstudio"),
+        ("ai_gen_lmstudio_model", None),
+        ("ai_summary_prompt", None),
+        ("secret.openai", None),
+        ("secret.anthropic", None),
+        ("secret.google", None),
+    ],
+)
+@pytest.mark.parametrize("provider", ["sentence-transformers", "lmstudio"])
+def test_reset_only_active_embedding_backend(key, backend, provider):
+    from src.app.settings_composition import _refresh_local_consumers
+
+    window = Mock()
+    _refresh_local_consumers(window, {key: "changed"}, provider)
+    window.ai_search_manager.refresh_local_ai_settings.assert_called_once_with(
+        reset_embeddings=backend in ("both", provider)
+    )
+
+
+def test_failed_embedding_credential_save_does_not_refresh(
+    settings_coordinator, monkeypatch
+):
+    coordinator, _ = settings_coordinator
+    saved = []
+    coordinator.preferences_changed.connect(saved.append)
+    monkeypatch.setattr("src.services.secret_store.set_api_key", lambda *args: False)
+    coordinator.set_contextual("secret.lmstudio", "unavailable")
+    assert not saved
+
+
 def test_local_settings_dispatch_in_feature_order(monkeypatch):
     from src.app import settings_composition as composition
 
@@ -1030,12 +1068,13 @@ def test_local_settings_dispatch_in_feature_order(monkeypatch):
         call.timeline.set_dependency_visibility("trail", persist=False),
         call.analysis_panel.apply_editorial_checks(True),
         call.spelling(),
-        call.ai_search_manager.refresh_local_ai_settings(),
         call.backup_coordinator.apply_backup_settings(),
     ]
     window.reset_mock()
     composition._refresh_local_consumers(window, {"secret.openai": "changed"})
-    assert window.mock_calls == [call.ai_search_manager.refresh_local_ai_settings()]
+    assert window.mock_calls == [
+        call.ai_search_manager.refresh_local_ai_settings(reset_embeddings=False)
+    ]
 
 
 def test_description_font_applies_to_open_rich_and_source_editors(

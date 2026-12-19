@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, Mock, call, patch
+from unittest.mock import ANY, MagicMock, Mock, call, patch
 
 import pytest
 from PySide6.QtCore import QSettings
@@ -310,7 +310,7 @@ def test_local_ai_refresh_queues_worker_then_updates_editors(manager, mock_windo
         manager.refresh_local_ai_settings()
 
     assert mock_window.mock_calls == [
-        call.queue(mock_window.worker, "refresh_ai_settings"),
+        call.queue(mock_window.worker, "refresh_ai_settings", ANY),
         call.entity_editor.llm_generator.refresh_settings(),
         call.event_editor.llm_generator.refresh_settings(),
     ]

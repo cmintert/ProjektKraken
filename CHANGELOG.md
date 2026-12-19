@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-19
-**Commit:** 9ba37b60
+**Commit:** 7e43432d
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-19)* **Embedding settings (KRT-215)**. Unrelated AI and spelling
+  settings no longer interrupt indexing. LM Studio embeddings follow the
+  saved server address. Added provider refresh and model-switch tests.
 
 - *(2026-12-19)* **Semantic indexing (KRT-215)**. Settings Center accepts a
   new rebuild after cancellation or failure. Added coverage for retries,

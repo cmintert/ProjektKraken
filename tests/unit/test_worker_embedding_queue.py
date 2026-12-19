@@ -284,6 +284,29 @@ def test_rebuild_keeps_vector_positions_and_distinguishes_skips(qtbot, indexing)
     assert "Revised" in rows[edited.id][2]
 
 
+def test_model_change_preserves_previous_vectors(qtbot, indexing):
+    worker, db, provider, _, errors, finished = indexing
+    db.insert_entity(Entity(name="Subject", type="Person"))
+    worker.rebuild_search_index("all")
+    qtbot.waitUntil(lambda: len(finished) == 1)
+    conn = db.require_connection()
+    before = tuple(conn.execute("SELECT * FROM embeddings").fetchone())
+    worker.refresh_ai_settings()
+    provider.get_model_name.return_value = "replacement"
+    worker.rebuild_search_index("all")
+    qtbot.waitUntil(lambda: len(finished) == 2)
+    assert count(db) == 2
+    assert (
+        tuple(
+            conn.execute(
+                "SELECT * FROM embeddings WHERE model = 'test:queue'"
+            ).fetchone()
+        )
+        == before
+    )
+    assert not errors
+
+
 def test_refresh_cancels_both_jobs_and_reloads_model(qtbot, indexing, monkeypatch):
     worker, db, provider, create, errors, finished = indexing
     service = worker._semantic_index

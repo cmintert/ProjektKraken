@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Slot
+from PySide6.QtCore import Q_ARG, QObject, QSettings, Qt, QThread, QTimer, Slot
 from PySide6.QtWidgets import QMessageBox
 
 from src.app.constants import (
@@ -120,11 +120,13 @@ class AISearchManager(QObject):
         self.window.app_coordinator.settings.open_settings("ai_embedding_provider")
 
     @Slot()
-    def refresh_local_ai_settings(self) -> None:
+    def refresh_local_ai_settings(self, reset_embeddings: bool = True) -> None:
         """Refresh the worker provider and both editors after local AI settings change."""
         logger.info("AI settings saved — propagating refresh")
         if hasattr(self.window, "worker") and self.window.worker:
-            invoke_queued(self.window.worker, "refresh_ai_settings")
+            invoke_queued(
+                self.window.worker, "refresh_ai_settings", Q_ARG(bool, reset_embeddings)
+            )
         if hasattr(self.window, "entity_editor") and hasattr(
             self.window.entity_editor, "llm_generator"
         ):

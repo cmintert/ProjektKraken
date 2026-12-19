@@ -90,7 +90,13 @@ def compose_settings(window: MainWindow) -> SettingsCoordinator:
     settings_navigation().contextual_changed.connect(coordinator.set_contextual)
 
     def local_changed(values: dict[str, Any]) -> None:
-        _refresh_local_consumers(window, values)
+        _refresh_local_consumers(
+            window,
+            values,
+            coordinator.draft.baseline.get(
+                "ai_embedding_provider", "sentence-transformers"
+            ),
+        )
         _apply_effective_theme(coordinator)
 
     def world_changed(values: dict[str, Any]) -> None:
@@ -290,7 +296,26 @@ def _apply_effective_theme(coordinator: SettingsCoordinator) -> None:
         manager.set_theme(str(effective), persist=False)
 
 
-def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None:
+def _embedding_settings_changed(values: dict[str, Any], provider: str) -> bool:
+    """Consider only acknowledged changes used by the active embedding backend."""
+    if "ai_embedding_provider" in values:
+        return True
+    if provider == "lmstudio":
+        return not values.keys().isdisjoint(
+            {
+                "ai_lmstudio_base_url",
+                "ai_lmstudio_url",
+                "ai_lmstudio_model",
+                "ai_lmstudio_timeout",
+                "secret.lmstudio",
+            }
+        )
+    return "ai_st_model" in values
+
+
+def _refresh_local_consumers(
+    window: MainWindow, values: dict[str, Any], provider: str = "sentence-transformers"
+) -> None:
     if DESCRIPTION_FONT_KEY in values:
         _apply_description_font(window, str(values[DESCRIPTION_FONT_KEY]))
     if FOCUS_FULLSCREEN_KEY in values:
@@ -314,8 +339,15 @@ def _refresh_local_consumers(window: MainWindow, values: dict[str, Any]) -> None
         panel.apply_editorial_checks(values["analysis/editorial_checks"])
     if any(key.startswith(("SpellCheck/", "secret.languagetool.")) for key in values):
         refresh_open_spell_check_settings()
-    if any(key.startswith("ai_") or key.startswith("secret.") for key in values):
-        window.ai_search_manager.refresh_local_ai_settings()
+    if any(
+        key.startswith("ai_")
+        or key
+        in {"secret.lmstudio", "secret.openai", "secret.google", "secret.anthropic"}
+        for key in values
+    ):
+        window.ai_search_manager.refresh_local_ai_settings(
+            reset_embeddings=_embedding_settings_changed(values, provider)
+        )
     if any(key.startswith("backup_") for key in values):
         window.backup_coordinator.apply_backup_settings()
 

@@ -1406,7 +1406,8 @@ class DatabaseWorker(QObject):
             self.error_occurred.emit("Summary generation failed. Check diagnostics.")
 
     @Slot()
-    def refresh_ai_settings(self) -> None:
+    @Slot(bool)
+    def refresh_ai_settings(self, reset_embeddings: bool = True) -> None:
         """Refresh AI settings in worker-thread services.
 
         Clears cached LLM provider so the next generation
@@ -1414,7 +1415,8 @@ class DatabaseWorker(QObject):
         """
         if hasattr(self, "summary_service") and self.summary_service:
             self.summary_service.reset_provider()
-        self._semantic_index.reset_database()
+        if reset_embeddings:
+            self._semantic_index.reset_database()
         logger.info("DatabaseWorker: AI settings refreshed")
 
     def _run_analysis_command(

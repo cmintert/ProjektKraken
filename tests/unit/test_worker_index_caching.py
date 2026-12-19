@@ -4,8 +4,43 @@ from threading import Event
 from unittest.mock import MagicMock
 
 import numpy as np
+import pytest
 
 from src.services.semantic_index_task import EmbeddingRunner
+
+
+@pytest.mark.parametrize(
+    "base, expected",
+    [
+        ("http://example.test:1234/v1", "http://example.test:1234/v1/embeddings"),
+        ("", "http://legacy.test/v1/embeddings"),
+    ],
+)
+def test_search_and_index_use_saved_embedding_endpoint(
+    monkeypatch, db_service, base, expected
+):
+    from PySide6.QtCore import QSettings
+
+    from src.app.constants import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
+    from src.services.search_service import (
+        create_search_service,
+        get_llm_settings_from_qsettings,
+    )
+
+    settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+    settings.setValue("ai_embedding_provider", "lmstudio")
+    settings.setValue("ai_lmstudio_model", "embedding")
+    settings.setValue("ai_lmstudio_base_url", base)
+    settings.setValue("ai_lmstudio_url", "http://legacy.test/v1/embeddings")
+    monkeypatch.setattr(
+        "src.services.search_service.LMStudioEmbeddingProvider.get_dimension",
+        lambda self: 3,
+    )
+    search = create_search_service(db_service.require_connection())
+    runner = EmbeddingRunner(get_llm_settings_from_qsettings(), Event())
+    runner.initialize()
+    assert search.provider is not runner.provider
+    assert search.provider.url == runner.provider.url == expected
 
 
 def test_runner_reuses_provider_and_captured_configuration(monkeypatch):
