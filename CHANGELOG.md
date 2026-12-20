@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-20
-**Commit:** c5b8b1e4
+**Commit:** 2fa38986
 ---
 
 # Changelog
@@ -40,6 +40,10 @@ All notable changes to this project will be documented in this file.
   for draft anchors, uncertainty and queued delivery.
 
 ### Changed
+
+- *(2026-12-20)* **Engineering handoff (KRT-216)**. Added a project skill
+  for implementing one selected Linear issue locally and reporting test
+  evidence. Backlog creation leaves implementation under user control.
 
 - *(2026-12-20)* **Engineering reviews (KRT-216)**. Added a project skill
   for read-only reviews of existing code and proposed changes. It checks
