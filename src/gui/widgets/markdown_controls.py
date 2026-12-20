@@ -95,25 +95,20 @@ class MarkdownControls(QObject):
                     if g == "View"
                     else not self.view.isReadOnly()
                     and (n != "Toggle task" or self.task_line() is not None)
+                    and (n != "Task list item" or self._can_insert_task())
                 )
             )
+
+    def _can_insert_task(self) -> bool:
+        self.adapter._capture()
+        return bool(self.adapter.session.can_insert_task())
 
     def dialog(self) -> None:
         """Insert a callout or edit the current header."""
         self.adapter._capture()
         session = self.adapter.session
         rev = session.document.current
-        line = rev.source.count(
-            "\n", 0, session.view.to_source(session.selection).position
-        )
-        item = next(
-            (
-                x
-                for x in rev.parsed.annotations
-                if x.first == line and x.checked is None
-            ),
-            None,
-        )
+        item = session.callout_target()
         dialog = QDialog(self.view)
         dialog.setWindowTitle("Edit callout" if item else "Insert callout")
         form = QFormLayout(dialog)

@@ -3,6 +3,7 @@
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
+from PySide6.QtWidgets import QDialog, QLineEdit
 
 from src.gui.widgets.wiki_text_edit import WikiTextEdit
 
@@ -140,6 +141,72 @@ def test_task(writing):
     trigger(writing, "Task list item", "Insert")
     trigger(writing, "Toggle task")
     assert v.get_wiki_text() == "- [x] Word"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("result", ["accept", "cancel", "rename"])
+def test_callout_selection(writing, monkeypatch, reverse, result):
+    raw = "> [!WARNING]+   Keep this title\r\n> Body"
+    reload_in_mode(writing, raw)
+    v = writing.editor
+    cursor = v.textCursor()
+    start, end = QTextCursor.MoveOperation.Start, QTextCursor.MoveOperation.End
+    cursor.movePosition(end if reverse else start)
+    cursor.movePosition(start if reverse else end, QTextCursor.MoveMode.KeepAnchor)
+    v.setTextCursor(cursor)
+    shown = []
+
+    def respond(dialog):
+        title = dialog.findChild(QLineEdit)
+        shown.append((dialog.windowTitle(), title.text()))
+        if result == "rename":
+            title.setText("Renamed")
+        return int(result != "cancel")
+
+    monkeypatch.setattr(QDialog, "exec", respond)
+    v.prose.controls.dialog()
+    assert shown == [("Edit callout", "Keep this title")]
+    if result == "rename":
+        assert v.get_wiki_text() == "> [!warning]+ Renamed\r\n> Body"
+        v.undo()
+    assert v.get_wiki_text() == raw
+    assert not v.prose.session.document.can_undo
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "| City | Count |\n| --- | --- |\n| Moon | 2 |",
+        "> [!warning]+ Moon\n> Body",
+        "# Moon",
+    ],
+)
+def test_task_protects_structure(writing, raw):
+    reload_in_mode(writing, raw)
+    v = writing.editor
+    v.setTextCursor(v.document().find("Moon"))
+    menu = writing.toolbar_presentation._menus["Insert"]
+    menu.aboutToShow.emit()
+    action = next(a for a in menu.actions() if a.text() == "Task list item")
+    assert not action.isEnabled()
+    v.prose.command(v.prose.session.task)
+    assert v.get_wiki_text() == raw
+    assert not v.prose.session.document.can_undo
+
+
+@pytest.mark.parametrize("marker", ["3.", "7)"])
+def test_task_preserves_number(writing, marker):
+    raw = f"{marker} Moon"
+    reload_in_mode(writing, raw)
+    v = writing.editor
+    v.setTextCursor(v.document().find("Moon"))
+    trigger(writing, "Task list item", "Insert")
+    assert v.get_wiki_text() == f"{marker} [ ] Moon"
+    trigger(writing, "Toggle task")
+    assert v.get_wiki_text() == f"{marker} [x] Moon"
+    v.undo()
+    v.undo()
+    assert v.get_wiki_text() == raw
 
 
 def test_table(writing):

@@ -9,7 +9,9 @@ between a prose reference and an asserted connection, see
 ## Tasks, callouts and highlighting
 
 In an Entity or Event description, choose **Insert → Task list item** to
-turn the current line into a task. Click its checkbox or place the caret
+turn a paragraph or list item into a task. Numbered items keep their numbers.
+The command is unavailable on table rows, callout headers, headings, code
+blocks, HTML blocks and horizontal rules. Click a task's checkbox or place the caret
 in the task and choose **Format → Toggle task**. Undo restores the previous
 state. Select plain text on one line and choose **Format → Highlight** to
 add or remove highlighting.
@@ -20,6 +22,9 @@ add or remove highlighting.
 Choose **Insert → Callout…** to wrap the current line or selected lines.
 Choose a type and optionally enter a title. Leave the title empty to use
 the type name. To edit these options, repeat the command on the title line.
+If the first line of your selection is a callout header, the dialog edits
+that callout in either selection direction. Accepting unchanged options
+preserves the original Markdown.
 
 ```markdown
 > [!question]- Who owns the tower?

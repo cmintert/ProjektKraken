@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-20
-**Commit:** ae855709
+**Commit:** 356fafdd
 ---
 
 # Changelog
@@ -28,6 +28,10 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- *(2026-12-20)* **Markdown editing (KRT-254)**. Callout edits respect the first
+  selected line in either direction and preserve unchanged headers. Inserting a
+  task keeps list numbering and protects tables and callout headers. Updated
+  Help and added regression tests for both views.
 - *(2026-12-20)* **Markdown spacing (KRT-255)**. Source uses uniform line spacing. Rendered
   descriptions preserve additional blank lines between blocks and around tables.
 

@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable
 
 from src.core.ai_generation import GenerationReviewResult, apply_reviewed_generation
+from src.core.markdown_additions import Annotation
 from src.core.markdown_document import (
     MarkdownDocument,
     Replacement,
@@ -200,6 +201,28 @@ class ProseSession:
             return a, b
         raise ValueError("Choose one editable Markdown block")
 
+    def can_insert_task(self) -> bool:
+        """Protect structural lines from a task prefix in either projection."""
+        span = self.view.to_source(self.selection)
+        revision = self.view.revision
+        line = revision.source.count("\n", 0, span.position)
+        if any(
+            a.first == line and a.checked is None for a in revision.parsed.annotations
+        ):
+            return False
+        protected = {
+            "table_open",
+            "heading_open",
+            "fence",
+            "code_block",
+            "html_block",
+            "hr",
+        }
+        return not any(
+            t.type in protected and t.map and t.map[0] <= line < t.map[1]
+            for t in revision.parsed.tokens
+        )
+
     def task(self, line_number: int | None = None) -> None:
         """Toggle one exact marker or add a task to the current line."""
         span = self.view.to_source(self.selection)
@@ -217,10 +240,14 @@ class ProseSession:
         if line_number is not None:
             raise ValueError("This task has changed")
         start = source.rfind("\n", 0, span.position) + 1
-        prefix = re.match(r" *(?:> *)*(?:[-*+] +)?", source[start:])
+        if not self.can_insert_task():
+            raise ValueError("Choose a paragraph or list item for a task")
+        prefix = re.match(
+            r" *(?:> *)*(?:(?P<marker>[-*+]|[0-9]{1,9}[.)])[ \t]+)?", source[start:]
+        )
         assert prefix
         at = start + prefix.end()
-        label = "[ ] " if prefix[0].rstrip().endswith(("-", "*", "+")) else "- [ ] "
+        label = "[ ] " if prefix["marker"] else "- [ ] "
         point = max(span.position, at) + len(label)
         self._commit(Replacement(at, at, label), Selection(point, point))
 
@@ -250,23 +277,36 @@ class ProseSession:
         else:
             self._commit(Replacement(a, b, "==" + body + "=="), _shift(span, 2))
 
+    def callout_target(self) -> Annotation | None:
+        """Resolve the header on the first selected line in either direction."""
+        span = self.view.to_source(self.selection)
+        revision = self.view.revision
+        line = revision.source.count("\n", 0, min(span.anchor, span.position))
+        return next(
+            (
+                a
+                for a in revision.parsed.annotations
+                if a.first == line and a.checked is None
+            ),
+            None,
+        )
+
     def callout(self, kind: str, fold: str, title: str) -> None:
         """Change the current header or wrap complete selected lines."""
         span = self.view.to_source(self.selection)
         a, b = sorted((span.anchor, span.position))
         source = self.view.revision.source
         header = f"[!{kind}]{fold}" + (" " + title if title else "")
-        line = source.count("\n", 0, a)
-        for item in self.view.revision.parsed.annotations:
-            if item.checked is None and item.first == line:
-                end = source.find("\n", item.start)
-                end = len(source) if end < 0 else end
-                end -= int(source[end - 1 : end] == "\r")
-                point = item.start + len(header)
-                self._commit(
-                    Replacement(item.start, end, header), Selection(point, point)
-                )
+        item = self.callout_target()
+        if item:
+            if (kind, fold, title) == (item.kind, item.fold, item.title):
                 return
+            end = source.find("\n", item.start)
+            end = len(source) if end < 0 else end
+            end -= int(source[end - 1 : end] == "\r")
+            point = item.start + len(header)
+            self._commit(Replacement(item.start, end, header), Selection(point, point))
+            return
         start = source.rfind("\n", 0, a) + 1
         stop = source.find("\n", max(a, b - 1))
         stop = len(source) if stop < 0 else stop

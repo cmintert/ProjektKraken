@@ -10262,14 +10262,14 @@
     {
       "source": "src/gui/widgets/markdown_controls.py",
       "symbol": "MarkdownControls.__init__",
-      "sha256": "a0ebfb8f299b124906dfb2e69aba8edaef7b2c70519fe04f3f11776723092f05",
-      "review_note": "KRT-256. Format offers lists, quotes, inline code, highlighting and task toggles in either view."
+      "sha256": "51f9095810dc1a565b28bf90637e7e364047b85d07ea660ffe30bd287403e874",
+      "review_note": "KRT-254. Help identifies protected task contexts and preserved numbering."
     },
     {
       "source": "src/gui/widgets/markdown_controls.py",
       "symbol": "MarkdownControls.dialog",
-      "sha256": "790a8a371b080c871b62f7bf8b067e45a1db321489df99c03476779615ea5698",
-      "review_note": "KRT-254 explains callout type, title and authored folding."
+      "sha256": "cf45ac0e2a198b30b04dd0d6545c95254dd1d12c434feb7e46dcb10b301d8354",
+      "review_note": "KRT-254. Help explains direction-independent header editing and unchanged acceptance."
     },
     {
       "source": "src/gui/widgets/relation_guidance.py",
