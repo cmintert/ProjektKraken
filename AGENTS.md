@@ -72,6 +72,8 @@
   Diátaxis purpose, verify operational claims, preserve contextual Help IDs and
   anchors, and record rendered and human review separately. Use the linked review
   and reader-testing forms; build success is not reader-performance evidence.
+- For a read-only maintainability review of existing code or a proposed change,
+  use `.agents/skills/engineering-steward/SKILL.md` before deciding to refactor.
 - For bounded architecture refactoring or executable edits to reviewed C901
   hotspots, use `.agents/skills/incremental-refactor/SKILL.md`. Run
   `python -m scripts.check_complexity_policy`; touched hotspots must strictly
