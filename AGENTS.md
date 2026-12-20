@@ -74,6 +74,9 @@
   and reader-testing forms; build success is not reader-performance evidence.
 - For a read-only maintainability review of existing code or a proposed change,
   use `.agents/skills/engineering-steward/SKILL.md` before deciding to refactor.
+- For local implementation of one explicitly selected Linear issue, use
+  `.agents/skills/engineering-implementation/SKILL.md`. A review or backlog
+  entry alone never authorises implementation.
 - For bounded architecture refactoring or executable edits to reviewed C901
   hotspots, use `.agents/skills/incremental-refactor/SKILL.md`. Run
   `python -m scripts.check_complexity_policy`; touched hotspots must strictly
