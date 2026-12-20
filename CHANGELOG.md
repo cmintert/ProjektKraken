@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-20
-**Commit:** 2fa38986
+**Commit:** 0838aaba
 ---
 
 # Changelog
@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-20)* **Fast Inject (KRT-217)**. Applying a template preserves
+  unchanged Boolean and floating-point values, including those in dictionaries
+  and lists. Added dialog, reload and undo tests for Entities and Events.
+  Simplified row collection and removed the Apply method's complexity allowance.
 
 - *(2026-12-19)* **Embedding settings (KRT-215)**. Unrelated AI and spelling
   settings no longer interrupt indexing. LM Studio embeddings follow the

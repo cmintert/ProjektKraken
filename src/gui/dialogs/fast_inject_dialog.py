@@ -36,6 +36,18 @@ from src.gui.widgets.standard_buttons import PrimaryButton, StandardButton
 logger = logging.getLogger(__name__)
 
 
+def _attribute_value(text: str, original: object) -> str | int | float | bool:
+    """Keep unchanged fixed scalars and the existing integer edit behavior."""
+    if (type(original) is bool or type(original) is float) and text == str(original):
+        return original
+    if type(original) is int:
+        try:
+            return int(text.strip())
+        except ValueError:
+            pass
+    return text.strip()
+
+
 class FastInjectDialog(QDialog):
     """Dialog for selecting and applying Fast Inject templates."""
 
@@ -345,7 +357,7 @@ class FastInjectDialog(QDialog):
         self.lbl_desc.setText(template.description)
 
         self._form_widgets: list[
-            tuple[str, str, QCheckBox, QComboBox | QLineEdit, type[Any]]
+            tuple[str, str, QCheckBox, QComboBox | QLineEdit, object]
         ] = []
 
         row = 0
@@ -395,7 +407,6 @@ class FastInjectDialog(QDialog):
 
         # Expect scalar values only (string, int, etc.)
         display_value = str(value)
-        original_type = type(value)
 
         # Check if this is a pure variable (entire value is {{VAR}} or {{VAR:opts}})
         pure_var_pattern = re.compile(r"^\{\{([A-Za-z0-9_]+)(?::([^}]+))?\}\}$")
@@ -461,7 +472,7 @@ class FastInjectDialog(QDialog):
         self.form_layout.addWidget(input_widget, row, 1)
         self.form_layout.addWidget(chk, row, 2)
 
-        self._form_widgets.append((type_, key, chk, input_widget, original_type))
+        self._form_widgets.append((type_, key, chk, input_widget, value))
 
         # Add sub-controls for mixed content
         if has_sub_controls:
@@ -562,40 +573,30 @@ class FastInjectDialog(QDialog):
         result_text = var_pattern.sub(replacer, template_str)
         result_field.setText(result_text)
 
-    def _on_apply(self) -> None:  # noqa: C901
+    def _checked_values(self) -> tuple[dict[str, Any], list[str]]:
+        """Read included rows before rebuilding nested attributes."""
+        flat_attrs: dict[str, Any] = {}
+        new_tags: list[str] = []
+
+        for type_, key, chk, widget, original in self._form_widgets:
+            if not chk.isChecked():
+                continue
+
+            text = (
+                widget.currentText() if isinstance(widget, QComboBox) else widget.text()
+            )
+            if type_ == "attr":
+                flat_attrs[key] = _attribute_value(text, original)
+            elif type_ == "tag" and text.strip():
+                new_tags.append(text.strip())
+        return flat_attrs, new_tags
+
+    def _on_apply(self) -> None:
         """Collect values and create resolved template."""
         if not self.selected_template:
             return
 
-        # Collect all values first
-        flat_attrs: dict[str, Any] = {}
-        new_tags: list[str] = []
-
-        for type_, key, chk, widget, orig_type in self._form_widgets:
-            if not chk.isChecked():
-                continue
-
-            # Get value from widget (could be QComboBox or QLineEdit)
-            val_str = ""
-            if isinstance(widget, QComboBox):
-                val_str = widget.currentText().strip()
-            else:  # QLineEdit
-                val_str = widget.text().strip()
-
-            # Attempt to restore type
-            final_val: Any = val_str
-            if orig_type is int:
-                try:
-                    final_val = int(val_str)
-                except ValueError:
-                    pass
-            # Could add float, bool, etc.
-
-            if type_ == "attr":
-                flat_attrs[key] = final_val
-            elif type_ == "tag":
-                if val_str:
-                    new_tags.append(val_str)
+        flat_attrs, new_tags = self._checked_values()
 
         # Reconstruct nested structures from flat keys
         new_attrs: dict[str, Any] = {}

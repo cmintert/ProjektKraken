@@ -2,13 +2,6 @@
   "schema": 1,
   "allowances": [
     {
-      "id": "c901-11d4d979af51",
-      "path": "src/gui/dialogs/fast_inject_dialog.py",
-      "symbol": "FastInjectDialog._on_apply",
-      "ceiling": 20,
-      "reason": "Existing production complexity reviewed for KRT-36; untouched debt only, executable edits must strictly improve."
-    },
-    {
       "id": "c901-2a61d75c48e8",
       "path": "src/services/import_service.py",
       "symbol": "ImportService._import_single_event_internal",
