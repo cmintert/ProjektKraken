@@ -33,11 +33,13 @@ def _wrapped(run: Run) -> tuple[int, int]:
 def inline_bounds(run: Run, source: str) -> tuple[int, int]:
     """Include the delimiters directly adjacent to a styled run."""
     start, end = _wrapped(run)
-    width = 2 * int(run.bold) + int(run.italic) + 2 * int(run.strike)
+    width = (
+        2 * int(run.bold) + int(run.italic) + 2 * int(run.strike) + 2 * int(run.marked)
+    )
     for _ in range(width):
-        if start and source[start - 1] in "*_~":
+        if start and source[start - 1] in "*_~=":
             start -= 1
-        if source[end : end + 1] in ("*", "_", "~"):
+        if source[end : end + 1] in ("*", "_", "~", "="):
             end += 1
     return start, end
 

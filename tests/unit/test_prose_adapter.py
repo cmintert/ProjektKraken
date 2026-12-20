@@ -36,7 +36,7 @@ def test_local_typing_and_full_projection_agree(adapter):
     cursor.setPosition(cursor.selectionStart() + 2)
     view.setTextCursor(cursor)
     QTest.keyClicks(view, "xyz")
-    assert view.toPlainText() == "🌒\nA plxyzain sentence\nMoon"
+    assert view.toPlainText() == "🌒\n\nA plxyzain sentence\nMoon"
     assert (
         adapter.session.document.current.source
         == "# 🌒\n\n\nA plxyzain sentence\n\n[[id:x|Moon]]"

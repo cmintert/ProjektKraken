@@ -11,6 +11,7 @@ from src.core.markdown_document import (
     Selection,
 )
 from src.core.markdown_prose import ProseProjection, Run
+from src.core.markdown_source import original_line_starts
 from src.core.prose_inline import Wrapper
 from src.core.prose_structure import (
     StructureEdit,
@@ -23,6 +24,8 @@ from src.core.prose_table_commands import TableCommands
 from src.core.prose_tables import escape_cell
 from src.core.prose_transfer import inline_bounds, transfer_range
 
+_MAX_PROSE_INDENT = 3  # Four spaces can start a code block.
+
 
 def _shift(span: Selection, delta: int) -> Selection:
     return Selection(span.anchor + delta, span.position + delta)
@@ -34,8 +37,14 @@ def _emphasis_markers(run: Run, source: str) -> set[int]:
     if run.wrapper:
         a -= len(run.wrapper.prefix)
         b += len(run.wrapper.suffix)
-    left = len(source[:a].rstrip("*_"))
-    right = len(source) - len(source[b:].lstrip("*_"))
+    if run.marked:
+        a -= 2
+        b += 2
+    left = len(source[:a].rstrip("*_~"))
+    right = len(source) - len(source[b:].lstrip("*_~"))
+    if run.marked:
+        a += 2
+        b -= 2
     return set(range(left, a)) | set(range(b, right))
 
 
@@ -134,6 +143,144 @@ class ProseSession:
         )
         self.view = projected
         self._restore(after)
+
+    def in_table(self, line: int) -> bool:
+        """Check parser boundaries even when the editor displays literal pipes."""
+        return any(
+            t.type == "table_open" and t.map and t.map[0] <= line < t.map[1]
+            for t in self.view.revision.parsed.tokens
+        )
+
+    def formatted(self, operation: Callable[["ProseSession"], None]) -> None:
+        """Validate Source gestures in an isolated projection, preserving exact undo."""
+        if self.view.rich:
+            operation(self)
+            return
+        span = self.view.to_source(self.selection)
+        revision = self.view.revision
+        source = revision.source
+        start, end = 0, len(source)
+        target = ProseSession(source)
+        if not target.view.rich:
+            start, end = self._format_block(span)
+            target = ProseSession(source[start:end])
+        if not target.view.rich:
+            raise ValueError("This structure needs direct Markdown editing")
+        local = _shift(span, -start)
+        target.selection = target.view.to_visual(local, nearest=True)
+        if (
+            local.anchor != local.position
+            and target.selection.anchor == target.selection.position
+        ):
+            raise ValueError("Select visible text inside the Markdown markers")
+        before = target.document.current
+        operation(target)
+        updated = target.document.current
+        if before is updated:
+            return
+        self._commit(
+            Replacement(start, end, updated.source), _shift(updated.selection, start)
+        )
+
+    def _format_block(self, span: Selection) -> tuple[int, int]:
+        """Keep unrelated source-only constructs outside a formatting operation."""
+        rev = self.view.revision
+        starts = original_line_starts(rev.source) + [len(rev.source)]
+        a, b = sorted((span.anchor, span.position))
+        for token in rev.parsed.tokens:
+            if token.level or not token.map:
+                continue
+            first, last = token.map
+            start = starts[first]
+            end = starts[last]
+            end = start + len(rev.source[start:end].rstrip("\r\n"))
+            if start <= a <= b <= end:
+                return start, end
+        if a == b and a in starts:
+            return a, b
+        raise ValueError("Choose one editable Markdown block")
+
+    def task(self, line_number: int | None = None) -> None:
+        """Toggle one exact marker or add a task to the current line."""
+        span = self.view.to_source(self.selection)
+        source = self.view.revision.source
+        line = source.count("\n", 0, span.position)
+        for a in self.view.revision.parsed.annotations:
+            if a.checked is not None and a.first == (
+                line if line_number is None else line_number
+            ):
+                self._commit(
+                    Replacement(a.start + 1, a.start + 2, " " if a.checked else "x"),
+                    span,
+                )
+                return
+        if line_number is not None:
+            raise ValueError("This task has changed")
+        start = source.rfind("\n", 0, span.position) + 1
+        prefix = re.match(r" *(?:> *)*(?:[-*+] +)?", source[start:])
+        assert prefix
+        at = start + prefix.end()
+        label = "[ ] " if prefix[0].rstrip().endswith(("-", "*", "+")) else "- [ ] "
+        point = max(span.position, at) + len(label)
+        self._commit(Replacement(at, at, label), Selection(point, point))
+
+    def highlight(self) -> None:
+        """Wrap or unwrap an exact span of plain text."""
+        span = self.view.to_source(self.selection)
+        a, b = sorted((span.anchor, span.position))
+        source = self.view.revision.source
+        body = source[a:b]
+        if self.view.rich:
+            run = self.view.run_at(min(self.selection.position, self.selection.anchor))
+            if (
+                run.link
+                or run.wrapper
+                or b > run.end
+                or (run.marked and (a, b) != (run.start, run.end))
+            ):
+                raise ValueError("Select plain text or one complete highlight")
+        if (
+            not body
+            or body.strip() != body
+            or re.search(r"[\n\r\[\]*_~\x60<\\=]", body)
+        ):
+            raise ValueError("Select plain text within one line to highlight")
+        if a >= len("==") and source[a - 2 : a] == source[b : b + 2] == "==":
+            self._commit(Replacement(a - 2, b + 2, body), _shift(span, -2))
+        else:
+            self._commit(Replacement(a, b, "==" + body + "=="), _shift(span, 2))
+
+    def callout(self, kind: str, fold: str, title: str) -> None:
+        """Change the current header or wrap complete selected lines."""
+        span = self.view.to_source(self.selection)
+        a, b = sorted((span.anchor, span.position))
+        source = self.view.revision.source
+        header = f"[!{kind}]{fold}" + (" " + title if title else "")
+        line = source.count("\n", 0, a)
+        for item in self.view.revision.parsed.annotations:
+            if item.checked is None and item.first == line:
+                end = source.find("\n", item.start)
+                end = len(source) if end < 0 else end
+                end -= int(source[end - 1 : end] == "\r")
+                point = item.start + len(header)
+                self._commit(
+                    Replacement(item.start, end, header), Selection(point, point)
+                )
+                return
+        start = source.rfind("\n", 0, a) + 1
+        stop = source.find("\n", max(a, b - 1))
+        stop = len(source) if stop < 0 else stop
+        stop -= int(stop > start and source[stop - 1 : stop] == "\r")
+        newline = "\r\n" if "\r\n" in source else "\n"
+        before = source[:start].splitlines()
+        gap = newline if before and before[-1].lstrip().startswith(">") else ""
+        prefix = gap + "> " + header + newline + "> "
+        body = source[start:stop].replace("\n", "\n> ")
+        tail = source[stop:].splitlines()
+        if len(tail) > 1 and tail[1].strip():
+            body += newline
+        point = start + len(prefix)
+        self._commit(Replacement(start, stop, prefix + body), Selection(point, point))
 
     def apply_generation(self, result: GenerationReviewResult) -> None:
         """Apply one reviewed operation without resetting document history."""
@@ -234,6 +381,8 @@ class ProseSession:
             )
             return False
         active = self.view.run_at(min(self.selection.anchor, self.selection.position))
+        if self._blank_input(active, text):
+            return False
         if active.cell:
             text = re.sub(r"\r\n|[\r\n\t\u2028\u2029]", " ", text)
         elif (
@@ -243,13 +392,8 @@ class ProseSession:
         ):
             self._outside_table(active, text)
             return False
-        if self.view.rich and text == "\n":
-            block = self.view.run_at(self.selection.position).block
-            if block.depth or block.quote:
-                if self.selection.anchor != self.selection.position:
-                    raise ValueError("Choose a caret to split a block")
-                self._structure(split_block(self.view, self.selection))
-                return False
+        if self._split_container(text):
+            return False
         if self._boundary_input(text):
             return False
         if self._join_paragraphs(text):
@@ -275,7 +419,7 @@ class ProseSession:
             return False
         if (
             not text
-            and (run.bold or run.italic or run.strike)
+            and (run.bold or run.italic or run.strike or run.marked)
             and (start, end) == (run.start, run.end)
         ):
             start, end = self._unwrap(run, start, end)
@@ -284,9 +428,73 @@ class ProseSession:
             text *= 2
         if run.cell:
             text = escape_cell(text)
+        text = self._marker_input(run, start, text)
         caret = start + len(text)
         self._commit(Replacement(start, end, text), Selection(caret, caret))
         return False
+
+    def _split_container(self, text: str) -> bool:
+        if not self.view.rich or text != "\n":
+            return False
+        block = self.view.run_at(self.selection.position).block
+        if not (block.depth or block.quote):
+            return False
+        if self.selection.anchor != self.selection.position:
+            raise ValueError("Choose a caret to split a block")
+        self._structure(split_block(self.view, self.selection))
+        return True
+
+    def _blank_input(self, run: Run, text: str) -> bool:
+        """Extend gaps one line at a time and separate newly typed paragraphs."""
+        if (
+            not self.view.rich
+            or not text
+            or self.selection.anchor != self.selection.position
+        ):
+            return False
+        if not run.blank and text != "\n":
+            return False
+        source = self.view.revision.source
+        nl = "\r\n" if "\r\n" in source else "\n"
+        if run.blank:
+            at = run.start
+            if text == "\n":
+                text = nl
+                suffix = ""
+            else:
+                suffix = (
+                    nl
+                    if source.startswith(nl, at)
+                    and (at or not source.startswith(nl * 2))
+                    and source[at:].strip()
+                    else ""
+                )
+            point = at + len(text)
+            self._commit(Replacement(at, at, text + suffix), Selection(point, point))
+            return True
+        if run.cell or run.block.depth or run.block.quote or run.table_edge:
+            return False
+        point = self.view.to_source(self.selection).position
+        if point == 0 or source.endswith(nl, 0, point):
+            caret = point + len(nl)
+            self._commit(Replacement(point, point, nl), Selection(caret, caret))
+            return True
+        if source.startswith(nl * 2, point):
+            caret = point + 2 * len(nl)
+            self._commit(Replacement(point, point, nl), Selection(caret, caret))
+            return True
+        return False
+
+    def _marker_input(self, run: Run, start: int, text: str) -> str:
+        """Keep a space between an imported bare marker and the first word."""
+        if not self.view.rich or run.start != run.end or not start or not text:
+            return text
+        rev = self.view.revision
+        if rev.source[start - 1] in "]+-" and any(
+            a.stop == start for a in rev.parsed.annotations
+        ):
+            return " " + text
+        return text
 
     def _outside_table(self, run: Run, text: str) -> None:
         """Create a real paragraph when typing in Qt's empty frame boundary."""
@@ -303,13 +511,18 @@ class ProseSession:
     def _unwrap(self, run: Run, a: int, b: int) -> tuple[int, int]:
         """Remove orphan delimiters only when they enclose exactly this run."""
         source = self.view.revision.source
-        count = 2 * int(run.bold) + int(run.italic) + 2 * int(run.strike)
+        count = (
+            2 * int(run.bold)
+            + int(run.italic)
+            + 2 * int(run.strike)
+            + 2 * int(run.marked)
+        )
         if count:
             left = source[max(0, a - count) : a]
             if (
                 len(left) != count
                 or source[b : b + count] != left[::-1]
-                or left.strip("*_~")
+                or left.strip("*_~=")
             ):
                 raise ValueError("Delete across emphasis boundaries in Source")
             return a - count, b + count
@@ -322,7 +535,14 @@ class ProseSession:
             return False
         run = self.view.run_at(pos, left=True)
         if (
-            not (run.link or run.wrapper or run.bold or run.italic or run.strike)
+            not (
+                run.link
+                or run.wrapper
+                or run.bold
+                or run.italic
+                or run.strike
+                or run.marked
+            )
             or run.stop != pos
         ):
             return False
@@ -333,7 +553,7 @@ class ProseSession:
             point = run.link.span[1] if run.link else run.end
             if run.wrapper:
                 point += len(run.wrapper.suffix)
-            while revision.source[point : point + 1] in ("*", "_", "~"):
+            while revision.source[point : point + 1] in ("*", "_", "~", "="):
                 point += 1
             if run.cell:
                 text = escape_cell(text)
@@ -350,6 +570,9 @@ class ProseSession:
         if not self.view.rich or text or self.view.text[a:b] != "\n":
             return False
         left, right = self.view.run_at(a), self.view.run_at(b)
+        if left.blank or right.blank:
+            self._remove_blank(left, right)
+            return True
         if left.cell or right.cell:
             raise ValueError("Use table commands to change the grid")
         source = self.view.revision.source
@@ -364,6 +587,37 @@ class ProseSession:
 
         self._commit(Replacement(start, end, ""), Selection(start, start), verify)
         return True
+
+    def delete_blank(self, *, backward: bool) -> None:
+        """Remove one spacer without selecting an adjacent Qt table frame."""
+        pos = self.selection.position
+        run = self.view.run_at(pos)
+        if not run.blank:
+            raise ValueError("Choose a blank line")
+        if pos == (0 if backward else len(self.view.text)):
+            return
+        if backward:
+            self._remove_blank(self.view.run_at(pos - 1, left=True), run)
+        else:
+            self._remove_blank(run, self.view.run_at(pos + 1))
+
+    def _remove_blank(self, left: Run, right: Run) -> None:
+        source = self.view.revision.source
+        point = left.start if left.blank else right.start
+        line = re.match(r"[ \t]*\r?\n", source[point:])
+        if line:
+            start, end = point, point + line.end()
+        else:
+            end = point
+            start = end - (2 if source[:end].endswith("\r\n") else 1)
+            if source[:start].endswith("\n") and not source[:start].endswith(
+                ("\n\n", "\n\r\n")
+            ):
+                start -= 2 if source[:start].endswith("\r\n") else 1
+        caret = left.end if not left.blank else min(start, len(source) - (end - start))
+        if left.blank and not right.blank:
+            caret = right.start - (end - start)
+        self._commit(Replacement(start, end, ""), Selection(caret, caret))
 
     def _label(self, run: Run, start: int, end: int, text: str) -> None:
         link = run.link
@@ -462,15 +716,18 @@ class ProseSession:
         self._mark("bold" if bold else "italic", "**" if bold else "*")
 
     def strike(self) -> None:
-        """Toggle strikethrough on one selected cell span."""
-        if not self.view.run_at(self.selection.position).cell:
-            raise ValueError("Select text in a table cell")
+        """Toggle strikethrough in prose or a table cell."""
         self._mark("strike", "~~")
 
     def _mark(self, attr: str, mark: str) -> None:
         run, a, b = self._range()
         if not self.view.rich or a == b:
             raise ValueError("Select prose to format")
+        if run.marked:
+            if (a, b) != (run.start, run.end):
+                raise ValueError("Select the complete highlight")
+            a -= 2
+            b += 2
         if run.link:
             if (a, b) != (run.start, run.end):
                 raise ValueError("Select the whole link")
@@ -515,14 +772,16 @@ class ProseSession:
         source = view.revision.source
         remove: set[int] = set()
         for run in view.runs:
-            if run.stop <= start or run.visual >= stop:
+            if (run.stop <= start or run.visual >= stop) and not (
+                start == stop == run.visual == run.stop
+            ):
                 continue
             if run.level:
                 line = source.rfind("\n", 0, run.start) + 1
                 match = re.match(r"#{1,3}[ \t]+", source[line:])
                 if match:
                     remove.update(range(line, line + match.end()))
-            if not (run.bold or run.italic):
+            if not (run.bold or run.italic or run.strike or run.marked):
                 continue
             if run.visual < start or run.stop > stop:
                 raise ValueError("Select the complete emphasis span")
@@ -587,9 +846,49 @@ class ProseSession:
         """Backspace at the start of a quote or empty item leaves one level."""
         self._structure(leave_block(self.view, self.selection))
 
+    def toggle_block(self, marker: str) -> None:
+        """Toggle the current line between a list, quotation and body text."""
+        block = self.view.run_at(self.selection.position).block
+        active = {
+            ">": bool(block.quote),
+            "-": bool(block.depth and block.number is None),
+            "1.": block.number is not None,
+        }
+        self.set_block("" if active[marker] else marker)
+
     def set_block(self, marker: str) -> None:
         """Set a list or quote marker, or use an empty marker for body text."""
         self._structure(change_block(self.view, self.selection, marker))
+
+    def indent_line(self, *, outdent: bool = False) -> None:
+        """Nest a list item or indent plain prose within CommonMark's limit."""
+        run = self.view.run_at(self.selection.position)
+        if run.block.depth:
+            self.indent(outdent=outdent)
+            return
+        if run.cell or run.block.quote:
+            raise ValueError("Choose a paragraph or list item")
+        source = self.view.revision.source
+        span = self.view.to_source(self.selection)
+        a, b = sorted((span.anchor, span.position))
+        start = source.rfind("\n", 0, a) + 1
+        if "\n" in source[a:b]:
+            raise ValueError("Choose one paragraph or indent multiple lines in Source")
+        line = source[start:]
+        spaces = len(line) - len(line.lstrip(" "))
+        if (outdent and not spaces) or (not outdent and spaces >= _MAX_PROSE_INDENT):
+            raise ValueError("No further prose indentation is available")
+        width = max(0, spaces - 2) if outdent else min(_MAX_PROSE_INDENT, spaces + 2)
+
+        def verify(view: ProseProjection) -> None:
+            if not view.rich or view.text != self.view.text:
+                raise ValueError("Indent this structure in Source")
+
+        self._commit(
+            Replacement(start, start + spaces, " " * width),
+            _shift(span, width - spaces),
+            verify,
+        )
 
     def indent(self, *, outdent: bool = False) -> None:
         """Indent or promote the current list item and its descendants."""

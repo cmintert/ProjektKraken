@@ -2,6 +2,26 @@
   "schema_version": 1,
   "bindings": [
     {
+      "id": "markdown-additions",
+      "topic_id": "writing.edit",
+      "target": "help-inspect-markdown-additions",
+      "source": "src/gui/widgets/markdown_controls.py",
+      "symbol": "MarkdownControls.__init__",
+      "binding": "action",
+      "label": "Tasks, callouts and highlighting",
+      "kind": "QAction"
+    },
+    {
+      "id": "callout-options",
+      "topic_id": "writing.edit",
+      "target": "help-inspect-callout-options",
+      "source": "src/gui/widgets/markdown_controls.py",
+      "symbol": "MarkdownControls.dialog",
+      "binding": "kinds",
+      "label": "Callout options",
+      "kind": "QComboBox"
+    },
+    {
       "id": "relation-preview-other-entry",
       "topic_id": "relations.create",
       "target": "help-inspect-relation-preview-other-entry",
@@ -10240,6 +10260,18 @@
   ],
   "source_reviews": [
     {
+      "source": "src/gui/widgets/markdown_controls.py",
+      "symbol": "MarkdownControls.__init__",
+      "sha256": "a0ebfb8f299b124906dfb2e69aba8edaef7b2c70519fe04f3f11776723092f05",
+      "review_note": "KRT-256. Format offers lists, quotes, inline code, highlighting and task toggles in either view."
+    },
+    {
+      "source": "src/gui/widgets/markdown_controls.py",
+      "symbol": "MarkdownControls.dialog",
+      "sha256": "790a8a371b080c871b62f7bf8b067e45a1db321489df99c03476779615ea5698",
+      "review_note": "KRT-254 explains callout type, title and authored folding."
+    },
+    {
       "source": "src/gui/widgets/relation_guidance.py",
       "symbol": "RelationGuide.__init__",
       "sha256": "b96c07506974b7f4d221708428bca4a0b3c3b4151a502600d27e0a39b3120b1b",
@@ -11725,14 +11757,14 @@
     {
       "source": "src/gui/dialogs/fast_inject_dialog.py",
       "symbol": "FastInjectDialog._add_row",
-      "sha256": "70e756e8aec0468353f4d7b3a0cec802cdca160eea2b48975548b1f820181093",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "f906fae4e088a37058739015ca22def2dcc8493df62d415ac847e159371bfea9",
+      "review_note": "ae855709. Rows now retain original scalar values internally. The include checkbox and proposed value controls work as documented."
     },
     {
       "source": "src/gui/dialogs/fast_inject_dialog.py",
       "symbol": "FastInjectDialog._build_form",
-      "sha256": "4848dce7d195bb55abcf8460adba41ffc5cd05e9c3351992b9e69abe9c51b2c4",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "6075c3c8d4a7f57324d25cc5cd9fd1ad2db8dc712bac8127c6fc7cd1d04f754d",
+      "review_note": "ae855709. The stored row tuple type changed. The visible template fields and edit routes are unchanged."
     },
     {
       "source": "src/gui/dialogs/fast_inject_dialog.py",
@@ -11749,8 +11781,8 @@
     {
       "source": "src/gui/dialogs/fast_inject_dialog.py",
       "symbol": "FastInjectDialog._on_apply",
-      "sha256": "daab6bb528051e67ed5d2d1a9e864e5da7dd812c4bd79b95cd9cecff162be702",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "c3dd7a6edae0fd82e6c7fa662efabfd307953291661b91647f0fc20260419613",
+      "review_note": "ae855709. Unchanged booleans and floats keep their types. Apply still uses enabled fields and the selected overwrite policy."
     },
     {
       "source": "src/gui/dialogs/fast_inject_dialog.py",
@@ -17255,8 +17287,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEdit.__init__",
-      "sha256": "6e46f7efd5c4a91639ea9eed621bf5e004fd0c16c6932fc838daf47c0f3b85ab",
-      "review_note": "KRT-211: The field starts framed. Its editing and link actions are unchanged."
+      "sha256": "10930816da958751f4e8562fad159c4025c7f3bde7027ca6bb509c4fef1949d0",
+      "review_note": "KRT-254 adds Markdown controls to both description editors. The writing guide covers the new routes."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17351,8 +17383,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._clear_formatting",
-      "sha256": "8c01b02fa6170253bc5fb14aff2c0eb218a80463e4a8230345f68054428ab207",
-      "review_note": "KRT-203. Clear Formatting now removes mapped headings and complete emphasis spans while keeping links. Updated the control excerpt."
+      "sha256": "83abd1dea408f09b94274003571f95dfd2f201c543e2debabab09a75d9d8b138",
+      "review_note": "KRT-256. Clear includes strikethrough and highlighting in either view."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17393,8 +17425,8 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._set_heading",
-      "sha256": "dae279e75a93365d96b818b7cd85da2177497b66ead874eb4c38febe04a91ec2",
-      "review_note": "KRT-203. H1 to H3 edit the current paragraph through the source session. Table cells remain excluded."
+      "sha256": "346371dc5ec7c768b1f3e1730e6d19506b79b80c3d52f6232003667e32b9c83d",
+      "review_note": "KRT-256. Heading levels one through three work in both views."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17423,14 +17455,14 @@
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._toggle_bold",
-      "sha256": "ecc0fc9ae8a082739a6dc4738b3a01f07a977ad4b2f9c843b4ecc54095bc7a41",
-      "review_note": "KRT-203. Bold toggles selected text or starts a bold word at the caret. Updated the selection guidance."
+      "sha256": "d70eafcee9c5c68bf335daf3b78884acb02445eff8be0ef91a24e2cf93c79990",
+      "review_note": "KRT-256. Bold uses the same selection and next-word behavior in both views."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
       "symbol": "WikiTextEditView._toggle_italic",
-      "sha256": "4f27bf5f690125f7e67dd8725a3fdfeb6576c0df9bfce2374c93526f0392273c",
-      "review_note": "KRT-203. Italic toggles selected text or starts an italic word at the caret. Updated the selection guidance."
+      "sha256": "b97ac4ee3a247b8c34806132d75a4b70160654e8b03a90cb70d9760330116731",
+      "review_note": "KRT-256. Italic uses the same selection and next-word behavior in both views."
     },
     {
       "source": "src/gui/widgets/wiki_text_edit.py",
@@ -17489,8 +17521,8 @@
     {
       "source": "src/gui/widgets/writing_toolbar.py",
       "symbol": "WritingToolbarPresentation._name_actions",
-      "sha256": "98ca1cb2ec1167d017ef2f3dc42d2acd665955081991d9f9dee6e09149bb1bb3",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "5d795c0166670d16f0b1b3e03abd7481d8c82886f9f3f093c701ed2d95095d0b",
+      "review_note": "KRT-256. Clear Formatting tooltip lists the five styles removed."
     },
     {
       "source": "src/gui/widgets/writing_toolbar.py",
@@ -17861,8 +17893,8 @@
     {
       "source": "src/gui/widgets/wiki_keyboard.py",
       "symbol": "SourceEditingActions._indent",
-      "sha256": "0ff7176c78a1d3ba4f2ea0a1ce45ffb4f162ff3a33a03553f923bce7bae602d4",
-      "review_note": "KRT-94: source-only editing permissions, line indentation/literal tab and one-step text undo are described in writing Help. Completed commands return focus to the live text view so Ctrl+Z remains local; source and selection are preserved."
+      "sha256": "dd28f770b55cb708a2397da1c79bfedb9ea7e34ef7d0cd7233d76bc22d03eeb5",
+      "review_note": "KRT-256. Rendered paragraphs and list nesting use structural edits. Source keeps literal line indentation."
     },
     {
       "source": "src/gui/widgets/wiki_keyboard.py",
@@ -17879,8 +17911,8 @@
     {
       "source": "src/gui/widgets/wiki_keyboard.py",
       "symbol": "SourceEditingActions.refresh",
-      "sha256": "292990af12e16b8ac7f45723e1b9bd3dc423be84fda7b0acc68126e5a3ea0401",
-      "review_note": "KRT-94: source-only editing permissions, line indentation/literal tab and one-step text undo are described in writing Help. Completed commands return focus to the live text view so Ctrl+Z remains local; source and selection are preserved."
+      "sha256": "f0a3c194e2ebb110f13037d6ef5a67e09553c4825b6636ef3585b0d79ce80e4a",
+      "review_note": "KRT-256. Indentation is available in both editable views. Literal tabs require Source."
     },
     {
       "source": "src/gui/workspace/focus_navigation.py",

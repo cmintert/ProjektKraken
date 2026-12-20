@@ -142,17 +142,21 @@ class MarkdownDocument:
         if len(first.forward) != 1 or len(last.forward) != 1:
             return
         a, b = first.forward[0], last.forward[0]
+        # Filling a blank paragraph may have supplied a trailing separator.
+        # Subsequent typing belongs before it, within the same undo gesture.
+        offset = b.start - a.start
         if (
             a.start != a.end
             or b.start != b.end
-            or a.start + len(a.text) != b.start
+            or not 0 <= offset <= len(a.text)
+            or a.text[offset:].strip("\r\n")
             or first.after != last.before
         ):
             return
         self._undo.pop()
         self._undo[-1] = _Change(
-            (Replacement(a.start, a.end, a.text + b.text),),
-            (Replacement(a.start, b.start + len(b.text), ""),),
+            (Replacement(a.start, a.end, a.text[:offset] + b.text + a.text[offset:]),),
+            (Replacement(a.start, a.start + len(a.text) + len(b.text), ""),),
             first.before,
             last.after,
         )

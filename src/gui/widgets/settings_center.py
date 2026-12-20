@@ -288,6 +288,19 @@ class SettingsCenter(QDialog):
         width_choice.setItemText(2, "Fill pane")
         width_label.setBuddy(width_choice)
         self._field(writing, FOCUS_FULLSCREEN_KEY)
+        from src.core.markdown_additions import ICONS
+
+        layout_of(writing).addWidget(QLabel("Markdown"))
+        for setting, choices in (
+            ("writing/callout", list(ICONS)),
+            ("writing/fold", ["fixed", "expanded", "collapsed"]),
+            ("writing/highlight", ["tint", "underline"]),
+        ):
+            preference = QLabel(BY_ID[setting].label)
+            layout_of(writing).addWidget(preference)
+            self._field(writing, setting, choices)
+            preference.setBuddy(self.controls[setting])
+        self._field(writing, "writing/subdue")
         for key in (
             "longform_auto_refresh",
             "SpellCheck/enabled",

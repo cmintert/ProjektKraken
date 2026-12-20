@@ -88,9 +88,13 @@ class SourceEditingActions(QObject):
     def refresh(self) -> None:
         """Read current mode and permissions when opening a menu."""
         enabled = self.view._view_mode == "source" and not self.view.isReadOnly()
-        for action in (self.indent, self.outdent, self.insert_tab):
-            action.setEnabled(enabled)
-            action.setToolTip("Edit indentation in editable Markdown source")
+        self.insert_tab.setEnabled(enabled)
+        self.insert_tab.setToolTip("Insert a literal tab in editable Markdown source")
+        for action in (self.indent, self.outdent):
+            action.setEnabled(
+                enabled or (self.view.prose is not None and not self.view.isReadOnly())
+            )
+            action.setToolTip("Change indentation of a paragraph or list item")
 
     def _editable(self) -> bool:
         return self.view._view_mode == "source" and not self.view.isReadOnly()
@@ -106,6 +110,9 @@ class SourceEditingActions(QObject):
         self.view.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _indent(self, outdent: bool) -> None:
+        if self.view.prose and self.view._view_mode == "rich":
+            self.view.prose.format_command(lambda s: s.indent_line(outdent=outdent))
+            return
         if not self._editable():
             return
         cursor = self.view.textCursor()

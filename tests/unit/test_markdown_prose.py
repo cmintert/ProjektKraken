@@ -32,10 +32,28 @@ def test_fallback_is_editable_and_exact(source):
     assert session.document.current.source == source
 
 
+@pytest.mark.parametrize("nl", ["\n", "\r\n"])
+def test_editable_blank_lines_keep_history_and_mode(nl):
+    source = nl + "A" + nl * 4 + "B" + nl * 3
+    session = ProseSession(source)
+    assert session.view.text == "\nA\n\n\nB\n\n"
+    for run in session.view.runs:
+        if run.blank:
+            session.selection = Selection(run.visual, run.visual)
+            session.switch(False)
+            session.switch(True)
+            assert session.selection.position == run.visual
+    session.selection = Selection(5, 5)
+    session.type_text("\n")
+    assert session.view.text == "\nA\n\n\n\nB\n\n"
+    session.travel()
+    assert session.document.current.source == source
+
+
 def test_repeated_labels_emoji_and_reverse_selection_across_modes():
     source = "# 🌒\r\n\r\n\r\n[[id:a|Same]] and ***[[id:b|Same]]***"
     session = ProseSession(source)
-    assert session.view.text == "🌒\nSame and Same"
+    assert session.view.text == "🌒\n\nSame and Same"
     end = len(session.view.text)
     original = session.selection = Selection(end, end - 4)
     session.switch(False)
@@ -56,7 +74,8 @@ def test_repeated_labels_emoji_and_reverse_selection_across_modes():
 @pytest.mark.parametrize("level", [1, 2, 3])
 def test_heading_and_emphasis_roundtrip(level):
     session = ProseSession("Before\n\n\nWater\n\nAfter")
-    session.selection = Selection(12, 7)
+    start = session.view.text.index("Water")
+    original = session.selection = Selection(start + len("Water"), start)
     session.heading(level)
     session.emphasis(bold=True)
     session.emphasis(bold=False)
@@ -64,12 +83,12 @@ def test_heading_and_emphasis_roundtrip(level):
         session.document.current.source
         == f"Before\n\n\n{'#' * level} ***Water***\n\nAfter"
     )
-    assert session.view.run_at(7).italic and session.view.run_at(7).bold
+    assert session.view.run_at(start).italic and session.view.run_at(start).bold
     session.emphasis(bold=True)
     session.emphasis(bold=False)
     session.heading(0)
     assert session.document.current.source == "Before\n\n\nWater\n\nAfter"
-    assert session.selection == Selection(12, 7)
+    assert session.selection == original
 
 
 def test_link_and_formatting_preserve_identity():

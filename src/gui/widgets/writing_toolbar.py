@@ -93,7 +93,8 @@ class WritingToolbarPresentation(QObject):
             action.setText(title)
             action.setToolTip(f"{title} ({action.shortcut().toString()})")
         view.action_body.setToolTip(
-            view.action_body.toolTip() + "\nRemove heading, bold and italic formatting"
+            view.action_body.toolTip()
+            + "\nRemove headings, bold, italic, strikethrough and highlighting"
         )
 
     def _view_actions(self) -> None:

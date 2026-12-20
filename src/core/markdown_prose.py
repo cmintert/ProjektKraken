@@ -31,7 +31,9 @@ class Run:
     wrapper: Wrapper | None = None
     cell: Cell | None = None
     table_edge: bool = False
+    blank: bool = False
     strike: bool = False
+    marked: bool = False
     literal: str | None = None
     cuts: tuple[int, ...] = ()
 
@@ -135,7 +137,11 @@ def _inline(revision: Revision, token: Token, style: Run) -> list[Run]:
             style = replace(style, visual=run.stop)
             skip = index + 3 if child.type == "link_open" else index + 1
             continue
-        if style.cell and child.type in {"s_open", "s_close"}:
+        if child.tag == "mark":
+            style = replace(style, marked=child.nesting == 1)
+            local += 2
+            continue
+        if child.type in {"s_open", "s_close"}:
             if not token.content.startswith("~~", local):
                 raise ValueError("Invalid strike")
             style = replace(style, strike=child.nesting == 1)
@@ -227,28 +233,30 @@ def _table_edges(runs: list[Run], source: str) -> list[Run]:
 
 
 def _empty_paragraphs(runs: list[Run], source: str) -> list[Run]:
-    """Keep the extra empty paragraph produced by each repeated Rich Enter."""
-    # Map paragraph gaps before adding Qt's virtual table boundary blocks.
-    # A real empty paragraph directly before a table must own its own caret.
-    if source.endswith(("\n\n", "\r\n\r\n")) and not (runs and runs[-1].cell):
-        visual = runs[-1].stop + 1 if runs else 0
-        runs.append(Run(len(source), len(source), visual))
+    """Reserve one blank separator between blocks and map every extra line."""
+    if "\n" not in source:
+        return runs
+    starts = original_line_starts(source)
+    if not runs:
+        if source.strip():
+            raise ValueError("Unmapped Markdown block")
+        return [Run(p, p, i, blank=True) for i, p in enumerate(starts)]
     result: list[Run] = []
     shift = 0
-    if source.startswith(("\n\n", "\r\n\r\n")):
-        result.append(Run(0, 0, 0))
-        shift = 1
-    if not shift and "\n\n\n\n" not in source and "\r\n\r\n\r\n\r\n" not in source:
-        return runs
+    previous = -1
     for run in runs:
-        if result and not result[-1].cell:
-            previous = result[-1]
-            gap = source[previous.end : run.start]
-            for match in re.finditer(r"(?:\r?\n){2}(?=(?:\r?\n){2})", gap):
-                point = previous.end + match.end()
-                result.append(Run(point, point, result[-1].stop + 1))
-                shift += 1
+        line = bisect_right(starts, run.start) - 1
+        if line > previous + 1 or previous < 0:
+            # At the document start there is no preceding paragraph separator.
+            for index in range(0 if previous < 0 else previous + 2, line):
+                point = starts[index]
+                if not source[point : starts[index + 1]].strip():
+                    result.append(Run(point, point, run.visual + shift, blank=True))
+                    shift += 1
         result.append(replace(run, visual=run.visual + shift) if shift else run)
+        previous = bisect_right(starts, run.end) - 1
+    for point in starts[previous + 2 :]:
+        result.append(Run(point, point, result[-1].stop + 1, blank=True))
     return result
 
 
@@ -277,6 +285,29 @@ def _trailing_spaces(runs: list[Run], source: str) -> list[Run]:
     return result
 
 
+def _hide_prefixes(revision: Revision, runs: list[Run]) -> list[Run]:
+    prefixes = {a.start: a for a in revision.parsed.annotations}
+    if not prefixes:
+        return runs
+    result = []
+    shift = 0
+    for run in runs:
+        item = prefixes.pop(run.start, None)
+        if item:
+            if run.end < item.stop or run.block.quote > 1 or run.cell or run.link:
+                raise ValueError("Use Source for nested or ambiguous callouts")
+            stop = item.stop
+            if stop == run.end and revision.source[stop : stop + 1] == " ":
+                stop += 1
+                run = replace(run, end=stop)
+            shift += stop - run.start
+            run = replace(run, start=stop, visual=run.visual + stop - run.start)
+        result.append(replace(run, visual=run.visual - shift))
+    if prefixes:
+        raise ValueError("Unmapped Markdown prefix")
+    return result
+
+
 def _rich_runs(revision: Revision) -> list[Run]:
     if not revision.source.strip(" "):
         return [Run(0, len(revision.source), 0)]
@@ -284,7 +315,16 @@ def _rich_runs(revision: Revision) -> list[Run]:
     if (
         set(parsed.source_reasons)
         - CONTAINERS
-        - {"cursor_mapping", "link_open", "link_close", "code_inline"}
+        - {
+            "cursor_mapping",
+            "link_open",
+            "link_close",
+            "code_inline",
+            "s_open",
+            "s_close",
+            "mark_open",
+            "mark_close",
+        }
     ):
         raise ValueError("Unsupported Markdown")
     runs: list[Run] = []
@@ -303,6 +343,13 @@ def _rich_runs(revision: Revision) -> list[Run]:
                 runs.extend(
                     _inline(revision, token, style) if token.content else [style]
                 )
+            elif level and not token.content and token.map:
+                point = original_line_starts(revision.source)[token.map[0]]
+                line = revision.source[point:].split("\n", 1)[0].rstrip("\r")
+                if line.rstrip() != "#" * level:
+                    raise ValueError("Unsupported empty heading")
+                point += len(line)
+                runs.append(Run(point, point, visual, level))
             else:
                 runs.extend(_inline(revision, token, Run(0, 0, visual, level)))
         elif token.type not in CONTAINERS | TABLE_TOKENS | {
@@ -315,7 +362,7 @@ def _rich_runs(revision: Revision) -> list[Run]:
         raise ValueError("No visible prose")
     if cells:
         runs = _table_edges(runs, revision.source)
-    return _trailing_spaces(runs, revision.source)
+    return _hide_prefixes(revision, _trailing_spaces(runs, revision.source))
 
 
 def _source_runs(source: str) -> list[Run]:

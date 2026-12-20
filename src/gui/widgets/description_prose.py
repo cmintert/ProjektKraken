@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QMimeData
@@ -15,6 +16,7 @@ from src.core.wiki_markdown_grammar import clipboard_html_requires_source
 from src.gui.widgets.prose_adapter import ProseAdapter
 
 if TYPE_CHECKING:
+    from src.gui.widgets.markdown_controls import MarkdownControls
     from src.gui.widgets.wiki_text_edit import WikiTextEditView
 
 
@@ -22,6 +24,7 @@ class DescriptionProse(ProseAdapter):
     """Keep record identity, presentation changes and durable edits distinct."""
 
     view: WikiTextEditView
+    controls: MarkdownControls | None = None
 
     def __init__(self, view: WikiTextEditView) -> None:
         """Share the live document with spell checking, Contents and Focus."""
@@ -162,13 +165,18 @@ class DescriptionProse(ProseAdapter):
         elif data.hasHtml():
             self.insert(data.html())
 
+    def format_command(self, operation: Callable[[ProseSession], None]) -> None:
+        """Run formatting without switching the visible mode or losing focus."""
+        self.command(lambda: self.session.formatted(operation))
+        self.view.setFocus()
+
     def emphasis(self, *, bold: bool) -> None:
         """Toggle a selection or arm the next word without storing empty marks."""
         if self.view.isReadOnly():
             return
         if self.view.textCursor().hasSelection():
             self._mark = ""
-            self.command(lambda: self.session.emphasis(bold=bold))
+            self.format_command(lambda session: session.emphasis(bold=bold))
         else:
             mark = "**" if bold else "*"
             self._mark = "" if self._mark == mark else mark
@@ -182,7 +190,9 @@ class DescriptionProse(ProseAdapter):
             self._mark = ""
         if self._mark and typing and not event.text().isspace():
             mark, self._mark = self._mark, ""
-            self.command(lambda: self.session.start_emphasis(mark, event.text()))
+            self.format_command(
+                lambda session: session.start_emphasis(mark, event.text())
+            )
             return True
         if event.matches(QKeySequence.StandardKey.Paste):
             self.paste_mime(QApplication.clipboard().mimeData())

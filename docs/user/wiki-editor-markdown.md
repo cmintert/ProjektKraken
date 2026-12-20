@@ -5,6 +5,37 @@ to your draft. Begin with the intended entry selected. For the difference
 between a prose reference and an asserted connection, see
 [attributes, relations and mentions](representations.md).
 
+(help-inspect-markdown-additions)=
+## Tasks, callouts and highlighting
+
+In an Entity or Event description, choose **Insert → Task list item** to
+turn the current line into a task. Click its checkbox or place the caret
+in the task and choose **Format → Toggle task**. Undo restores the previous
+state. Select plain text on one line and choose **Format → Highlight** to
+add or remove highlighting.
+
+(help-inspect-callout-options)=
+### Insert or edit a callout
+
+Choose **Insert → Callout…** to wrap the current line or selected lines.
+Choose a type and optionally enter a title. Leave the title empty to use
+the type name. To edit these options, repeat the command on the title line.
+
+```markdown
+> [!question]- Who owns the tower?
+> - [ ] Check the ==original== deed.
+```
+
+Choose **Initially collapsed** (`-`) or **Initially expanded** (`+`) to
+enable folding, or **Always open** for a fixed block. Click the arrow or use
+**View → Toggle callout** inside the block. The arrow affects only this view.
+Reopening and interactive publication use the saved default. Static exports
+show the full text. Use Source for nested callouts.
+
+Under **Settings → Writing → Markdown**, choose the application defaults
+for new callouts, how highlighted text looks and whether to subdue completed
+tasks. These preferences leave existing Markdown intact.
+
 (help-writing-edit)=
 
 ## Write in Rich or Markdown Source view
@@ -21,6 +52,12 @@ prose and supported formatting, or **Markdown source** to edit the exact stored 
 5. Use **Save Changes**, or wait for the inspector's separate save status,
    then reopen the same entry to check the stored description.
 
+In either view, select words and use **Format** to toggle bold, italic,
+strikethrough, highlighting or inline code. Place the caret on a line to
+toggle **Bulleted list**, **Numbered list** or **Blockquote**. Use **Toggle task**
+on a task line. The editor keeps your current view. In Source, edit unsupported
+structures such as fenced code directly.
+
 Rich view supports paragraphs, headings from `#` through `###`, bold, italic,
 wiki links, ordinary links, inline code, lists, quotations and GFM tables.
 
@@ -33,7 +70,8 @@ If you already typed a line inside a quotation, press **Home** to move to
 the start of the line, then **Backspace** to remove one quotation level
 and keep the words. Use **Undo** to restore it.
 
-Choose **Format → Clear Formatting** to remove headings, bold and italic.
+Choose **Format → Clear Formatting** to remove headings, bold, italic,
+strikethrough and highlighting.
 Select the complete formatted text or leave the selection empty to clean the
 current paragraph. Links and paragraph breaks remain. Use **Undo** once to
 restore the previous formatting.
@@ -57,6 +95,10 @@ Use **Edit → Undo** to reverse a paste. Undo and Redo follow your edits across
 Rich/Source view changes and may return to the view where an edit was made.
 Pasted web links retain ordinary Markdown link syntax when saved.
 
+Source shows each line at a uniform interval. In Rendered view, one blank
+line between blocks gives normal paragraph spacing. Each additional blank
+line gives an editable empty line, including immediately before a table.
+
 An unedited description keeps its original Markdown spelling and blank-line
 spacing through view changes and saving. Longform and document export use the
 same reading rules for tables, strikethrough, URL recognition and existing
@@ -78,11 +120,15 @@ The writing controls have three rows: **Edit / Insert / Format / View / Tools**,
 compact formatting controls, and link/Focus writing actions. **Headings** offers
 the existing heading styles. Bold, Italic and Clear Formatting have tooltips with
 their existing shortcuts; full command names also appear in **Format**. The
-previous **Body** command is named **Clear Formatting**. In Markdown source it
-removes heading, bold and italic markers. **View** contains Markdown source/Rendered view and Table of contents;
+previous **Body** command is named **Clear Formatting**. **View** contains
+Markdown source/Rendered view and Table of contents;
 **Tools** contains the Spell & grammar checking toggle. Narrow rows use labeled **More actions**.
 
 ### Indent source without using Tab
+
+In Rendered view, **Format → Indent** and **Outdent** change the nesting of
+a list item or adjust a paragraph by two spaces, up to three leading spaces.
+Four spaces can turn a paragraph into code. Use Source for multiple lines.
 
 **Tab / Shift+Tab** move to the next or previous control in the current panel;
 they do not insert text. If wiki-link suggestions are open, Tab dismisses them
@@ -97,8 +143,8 @@ To edit indentation deliberately:
 
 A selection ending at the start of the next line leaves that next line unchanged.
 Use **Insert → Tab character** to insert a literal tab at the caret or replace
-selected text. These commands require editable Source view; they are disabled in
-Rich view and read-only descriptions. Each command can be reversed with one Undo.
+selected text. Literal tab insertion requires editable Source view.
+Each command can be reversed with one Undo.
 Save the description with its inspector's **Save Changes** action.
 
 (help-inspect-writing-source-edit)=
@@ -112,10 +158,10 @@ selection. Each command is one text Undo step. In Source view, plain Tab moves f
 
 ### Create and edit a table
 
-1. In editable Rich view, place the caret outside an existing table.
+1. In either editable view, place the caret outside an existing table.
 2. Choose **Insert → Table → Insert table**. A table with two columns, a header
    row and two empty body rows appears. You can also paste a GFM Markdown table.
-3. Click a cell and type. Use **Tab** or **Shift+Tab** to move between cells.
+3. In Rendered view, click a cell and type. Use **Tab** or **Shift+Tab** to move between cells.
    At the last or first cell, these keys leave the table for the surrounding
    writing. **Enter** moves to the next row in the same column, leaving the table
    after its final row. These keys do not insert rows or paragraphs.
@@ -128,7 +174,8 @@ selection. Each command is one text Undo step. In Source view, plain Tab moves f
 6. Choose **Save Changes**, then reopen the entry to check the result.
 
 Use **Edit → Undo** to reverse a table operation in one step. Table commands are
-disabled in Source and read-only descriptions. Editing a cell preserves the
+disabled in read-only descriptions. In Source, place the caret inside the cell
+text to target a row or column. Editing a cell preserves the
 other cells and column alignment. Kraken escapes literal pipes inside cells.
 Merged cells and multiline
 blocks remain outside GFM table authoring. Multiline plain-text paste into a cell
@@ -193,12 +240,9 @@ distinction between values, explicit connections, and textual references, see
 [Attributes, relations, and mentions](events-entities-relations.md#attributes-relations-and-mentions).
 
 When a description contains a construct the Rich serializer cannot safely
-round-trip, the editor opens **exact Markdown Source** instead. Lists,
-blockquotes, tables, code spans and fences, standard Markdown links and images,
-escapes, raw HTML, underscore emphasis, and deeper headings remain editable as
-literal source. The **Rendered view** command in **View** switches back to Rich only after those constructs
-are removed. Source text is saved and reopened exactly as entered. Rich view
-does not claim to edit the larger Markdown vocabulary.
+round-trip, the editor opens **exact Markdown Source** instead. Fenced code,
+raw HTML and deeper headings remain editable as literal source. Use
+**View → Rendered view** once the full description can be rendered safely.
 
 Type `[[Name]]` to keep an unresolved reference while writing. It saves without
 requiring an object. Place the caret inside the link and choose **Open link**
@@ -322,10 +366,10 @@ formatting, not the entry’s name.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-setup-actions-self-action-body)=
 
-**Clear Formatting** — In Rich view, remove headings, bold and italic from
-the selected passage or the current paragraph when nothing is selected.
-Links and paragraph breaks remain. One Undo restores the formatting.
-In Markdown source, remove heading, bold and italic markers.
+**Clear Formatting** — In either view, remove headings, bold, italic,
+strikethrough and highlighting from the selected passage or the current
+paragraph when nothing is selected. Links and paragraph breaks remain.
+One Undo restores the formatting.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-contextmenuevent-menu)=
 

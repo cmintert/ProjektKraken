@@ -15,8 +15,10 @@ version 1. Parsing and URL recognition run locally.
 | Automatic links | Recognized URLs become links when the destination permits navigation |
 | Wikilinks | `[[Name]]`, `[[Name\|Label]]` and `[[id:UUID\|Label]]` |
 | Compatibility extensions | Footnotes, definition lists and abbreviation definitions |
-| Task lists | Ordinary lists retaining the literal `[ ]` or `[x]` text |
-| Callouts, embeds and highlights | Source retained for later feature support |
+| Task lists | `- [ ]` for open tasks and `- [x]` or `- [X]` for completed tasks |
+| Callouts | `> [!note]` with optional fold marker and title. Nested callouts use Source for editing. |
+| Highlights | `==plain text==` within one line |
+| Embeds | Source retained for later feature support |
 | YAML frontmatter | Interpreted by note import/export; description text follows the Markdown grammar |
 
 The foundation is CommonMark 0.31.2 with the explicit extensions above. Visible

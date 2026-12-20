@@ -1415,7 +1415,7 @@ class WikiTextEditView(QTextEdit):
         In Source mode: wraps/unwraps selection with **
         In Rich mode: applies/removes bold QTextCharFormat
         """
-        if self.prose and self._view_mode == "rich":
+        if self.prose:
             self.prose.emphasis(bold=True)
         elif self._view_mode == "source":
             self._toggle_markdown_format("**")
@@ -1428,7 +1428,7 @@ class WikiTextEditView(QTextEdit):
         In Source mode: wraps/unwraps selection with *
         In Rich mode: applies/removes italic QTextCharFormat
         """
-        if self.prose and self._view_mode == "rich":
+        if self.prose:
             self.prose.emphasis(bold=False)
         elif self._view_mode == "source":
             self._toggle_markdown_format("*")
@@ -1437,9 +1437,8 @@ class WikiTextEditView(QTextEdit):
 
     def _clear_formatting(self) -> None:
         """Removes all formatting (headings, bold, italic) from selection."""
-        if self.prose and self._view_mode == "rich":
-            session = self.prose.session
-            self.prose.command(session.clear_formatting)
+        if self.prose:
+            self.prose.format_command(lambda session: session.clear_formatting())
         elif self._view_mode == "source":
             self._clear_source_formatting()
         else:
@@ -1522,9 +1521,8 @@ class WikiTextEditView(QTextEdit):
         """
         if self._view_mode == "rich" and self.textCursor().currentTable() is not None:
             return
-        if self.prose and self._view_mode == "rich":
-            session = self.prose.session
-            self.prose.command(lambda: session.heading(level))
+        if self.prose:
+            self.prose.format_command(lambda session: session.heading(level))
         elif self._view_mode == "source":
             self._set_markdown_heading(level)
         else:
@@ -1828,6 +1826,9 @@ class WikiTextEditView(QTextEdit):
         if hasattr(self, "_tables") and self._view_mode == "rich":
             from src.gui.widgets.prose_format import paint_quotes
 
+            if self.prose and self.prose.controls and self.prose.controls.headers:
+                with QPainter(self.viewport()) as painter:
+                    self.prose.controls.paint(painter)
             if self.prose and self.prose.has_quotes:
                 with QPainter(self.viewport()) as decorations:
                     paint_quotes(
@@ -2279,7 +2280,12 @@ class WikiTextEdit(QFrame):
         self._apply_editor_width_limit()
 
         if source_first:
+            from src.gui.widgets.markdown_controls import MarkdownControls
+
             self.editor.prose = DescriptionProse(self.editor)
+            self.editor.prose.controls = MarkdownControls(
+                self.editor.prose, self.toolbar_presentation._menus
+            )
             self.editor.prose.rejected.connect(self.link_notice.setText)
             self.editor.prose.rejected.connect(self.link_notice.show)
             self.editor.prose.projected.connect(self.link_notice.hide)
@@ -2614,6 +2620,13 @@ class WikiTextEdit(QFrame):
             ro: True to make read-only, False to make editable.
         """
         self.editor.setReadOnly(ro)
+        toolbar = self.toolbar_presentation
+        toolbar.heading_button.setEnabled(not ro)
+        for group in ("Format", "Headings"):
+            for action in toolbar._menus[group].actions():
+                action.setEnabled(not ro)
+        self.editor._tables.refresh()
+        self.toolbar_presentation.source_actions.refresh()
         self._update_link_actions()
         self.link_authoring.cancel_stale()
 

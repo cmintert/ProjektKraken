@@ -5,6 +5,7 @@ from itertools import groupby
 from PySide6.QtCore import Qt
 from PySide6.QtGui import (
     QColor,
+    QFontMetricsF,
     QKeyEvent,
     QTextCharFormat,
     QTextCursor,
@@ -18,8 +19,13 @@ from src.core.markdown_prose import ProseProjection
 from src.core.theme_manager import ThemeManager
 
 
-def build_tables(cursor: QTextCursor, projection: ProseProjection) -> None:
+def build_tables(
+    cursor: QTextCursor,
+    projection: ProseProjection,
+    body_font: QTextCharFormat | None = None,
+) -> None:
     """Replace the separator characters with Qt frames of equal UTF-16 length."""
+    blanks = {run.visual for run in projection.runs if run.blank}
     groups = groupby(projection.runs, key=lambda r: r.cell.table if r.cell else None)
     for index, group in groups:
         if index is None:
@@ -34,6 +40,13 @@ def build_tables(cursor: QTextCursor, projection: ProseProjection) -> None:
         )
         cursor.removeSelectedText()
         fmt = QTextTableFormat()
+        # Qt normally absorbs the empty paragraph beside a frame into its edge.
+        if blanks and body_font:
+            height = QFontMetricsF(body_font.font()).height()
+            if runs[0].visual - 1 in blanks:
+                fmt.setTopMargin(height)
+            if runs[-1].stop + 1 in blanks:
+                fmt.setBottomMargin(height)
         fmt.setHeaderRowCount(1)
         fmt.setCellPadding(8)
         fmt.setCellSpacing(0)

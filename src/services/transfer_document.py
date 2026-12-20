@@ -115,6 +115,7 @@ def document_snapshot(
         "ul",
         "ol",
         "li",
+        "mark",
         "strong",
         "em",
         "b",
@@ -170,7 +171,9 @@ def qt_document(snapshot: dict[str, Any]) -> QTextDocument:
         "h1,h2,h3,h4,h5,h6 { page-break-after: avoid; } "
         "table { border-collapse: collapse; } td,th { padding: 5px; }"
     )
-    document.setHtml(snapshot["html"])
+    document.setHtml(
+        snapshot["html"].replace("<mark>", "<u>").replace("</mark>", "</u>")
+    )
     document.setMetaInformation(
         QTextDocument.MetaInformation.DocumentTitle, snapshot["title"]
     )
@@ -268,6 +271,10 @@ class _WordRenderer:
             run = paragraph.add_run(node.text)
             run.bold, run.italic = bold, italic
             run.font.strike = strike or node.tag in {"s", "del"}
+            if node.tag == "mark":
+                from docx.enum.text import WD_COLOR_INDEX
+
+                run.font.highlight_color = WD_COLOR_INDEX.YELLOW
             if node.tag == "code":
                 run.font.name = "Consolas"
         for child in node:

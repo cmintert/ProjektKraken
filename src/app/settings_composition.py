@@ -316,6 +316,10 @@ def _embedding_settings_changed(values: dict[str, Any], provider: str) -> bool:
 def _refresh_local_consumers(
     window: MainWindow, values: dict[str, Any], provider: str = "sentence-transformers"
 ) -> None:
+    if "writing/subdue" in values or "writing/highlight" in values:
+        for editor in (window.entity_editor, window.event_editor):
+            if prose := editor.desc_edit.editor.prose:
+                prose._theme_changed()
     if DESCRIPTION_FONT_KEY in values:
         _apply_description_font(window, str(values[DESCRIPTION_FONT_KEY]))
     if FOCUS_FULLSCREEN_KEY in values:

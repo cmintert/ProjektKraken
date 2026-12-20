@@ -229,6 +229,77 @@ def test_continue_quote_with_spaces_and_leave_it(writing, qtbot, tail):
     )
 
 
+@pytest.mark.parametrize("nl", ["\n", "\r\n"])
+def test_northern_kingdom_spacing(writing, qtbot, nl):
+    view = writing.editor
+    writing.resize(760, 860)
+    intro = (
+        "# The Northern Kingdom\n\nThe kingdom was founded by **Queen Eleanor**."
+        "\n\n## Major cities\n\n- Highcastle\n- Silverport\n- Northwatch"
+        "\n\n> The crown remembers every oath."
+    )
+    gaps = []
+    for count in range(6):
+        source = (intro + "\n" * (count + 1) + CITY_TABLE).replace("\n", nl)
+        writing.load_description(str(count), source)
+        doc = view.document()
+        quote = doc.find("oath").block()
+        city = doc.find("City").block()
+        assert city.blockNumber() - quote.blockNumber() == max(1, count)
+        gap = (
+            view.cursorRect(QTextCursor(city)).top()
+            - view.cursorRect(QTextCursor(quote)).top()
+        )
+        gaps.append(gap)
+        writing.toggle_view_mode()
+        assert doc.blockCount() == len(source.split(nl))
+        positions = [
+            view.cursorRect(QTextCursor(doc.findBlockByNumber(i))).top()
+            for i in range(doc.blockCount())
+        ]
+        steps = [b - a for a, b in zip(positions, positions[1:])]
+        assert max(steps) - min(steps) <= 1
+        assert doc.begin().blockFormat().bottomMargin() == 0
+        writing.toggle_view_mode()
+        assert writing.get_wiki_text() == source
+    height = view.cursorRect(view.document().find("oath")).height()
+    assert all(b - a >= height for a, b in zip(gaps[1:], gaps[2:])), gaps
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Backspace, Qt.Key.Key_Delete])
+def test_edit_gap_before_table(writing, qtbot, key):
+    view = writing.editor
+    source = "First\n\n\n" + CITY_TABLE
+    writing.load_description("one", source)
+    view.setTextCursor(QTextCursor(view.document().findBlockByNumber(1)))
+    qtbot.keyClick(view, Qt.Key.Key_Return)
+    assert writing.get_wiki_text() == "First\n\n\n\n" + CITY_TABLE
+    assert view.textCursor().blockNumber() == 2
+    qtbot.keyClick(view, key)
+    assert writing.get_wiki_text() == source
+    view.undo()
+    assert writing.get_wiki_text() == "First\n\n\n\n" + CITY_TABLE
+    view.redo()
+    view.setTextCursor(QTextCursor(view.document().findBlockByNumber(1)))
+    qtbot.keyClicks(view, "Body")
+    assert writing.get_wiki_text() == "First\n\nBody\n\n" + CITY_TABLE
+
+
+def test_outer_blank_lines_keep_keyboard_boundaries(writing, qtbot):
+    source = "\nTitle\n\n"
+    writing.load_description("one", source)
+    view = writing.editor
+    qtbot.keyClick(view, Qt.Key.Key_Backspace)
+    assert writing.get_wiki_text() == source
+    view.moveCursor(QTextCursor.MoveOperation.End)
+    qtbot.keyClick(view, Qt.Key.Key_Delete)
+    assert writing.get_wiki_text() == source
+    qtbot.keyClick(view, Qt.Key.Key_Backspace)
+    assert writing.get_wiki_text() == "\nTitle"
+    view.undo()
+    assert writing.get_wiki_text() == source
+
+
 def test_empty_first_quote_before_table(writing, qtbot):
     writing.load_description("one", "> \n\n" + CITY_TABLE)
     view = writing.editor

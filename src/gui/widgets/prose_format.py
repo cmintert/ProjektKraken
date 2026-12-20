@@ -68,13 +68,17 @@ class ProseFormatter:
             QFontDatabase.SystemFont.FixedFont
         ).family()
 
-    def block(self, cursor: QTextCursor, run: Run) -> None:
+    def block(
+        self, cursor: QTextCursor, run: Run, *, rich: bool = True, source: str = ""
+    ) -> None:
         """Format the first run in each paragraph and join its Qt list."""
         info = run.block
         block = QTextBlockFormat()
         block.setHeadingLevel(run.level)
         top, bottom = self.typography.block_margins(run.level)
-        if run.cell:
+        if not rich or run.blank:
+            top = bottom = 0
+        elif run.cell:
             # Cell padding supplies both edges. Paragraph leading adds space
             # below the baseline and makes the text appear top-aligned.
             top = bottom = 0
@@ -84,6 +88,12 @@ class ProseFormatter:
             cursor.blockNumber() and cursor.block().previous().textList()
         ):
             top = max(top, self.typography.block_margins(0)[1])
+        if rich and not (info.depth or info.quote or run.cell or run.blank):
+            start = source.rfind("\n", 0, run.start) + 1
+            prefix = source[start : start + 3]
+            block.setLeftMargin(
+                (len(prefix) - len(prefix.lstrip(" "))) * self.typography.body_size
+            )
         block.setTopMargin(top)
         block.setBottomMargin(bottom)
         if run.cell:

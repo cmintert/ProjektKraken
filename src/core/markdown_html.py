@@ -149,12 +149,17 @@ def clean_html(source: str, *, published: bool) -> str:
         "th": {"align", "colspan", "rowspan"},
         "ol": {"start"},
     }
-    tags = set(SAFE_TAGS)
+    tags = set(SAFE_TAGS) | {"mark"}
+    if published:
+        tags.update({"details", "summary"})
+        attributes["details"] = {"open"}
     if not published:
         tags.add("img")
         attributes["img"] = {"src", "alt", "title", "width", "height"}
 
     def filter_attribute(tag: str, name: str, value: str) -> str | None:
+        if tag == "details" and name == "open":
+            return "open"
         if not published and tag == "a" and name == "href":
             # Relative and ID links are resolved by the local destination adapter.
             if not re.match(r"[A-Za-z][\w+.-]*:", value) or value.startswith("id:"):

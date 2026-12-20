@@ -19,6 +19,7 @@ from mdit_py_plugins.deflist import deflist_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.footnote.index import footnote_inline
 
+from src.core.markdown_additions import Annotation, annotate, highlight, output_tokens
 from src.core.markdown_extensions import (
     expand_abbreviations,
     prepare_compatibility,
@@ -66,6 +67,7 @@ class ParsedMarkdownContent:
     rich_editable: bool
     source_reasons: tuple[str, ...]
     environment: dict[str, Any] = field(repr=False)
+    annotations: tuple[Annotation, ...] = ()
 
     @property
     def occurrences(self) -> tuple[WikiLinkOccurrence, ...]:
@@ -103,6 +105,7 @@ def _parser(*, source_positions: bool = False) -> MarkdownIt:
         "commonmark", {"breaks": True, "html": True, "linkify": True}
     )
     parser.enable(["table", "strikethrough", "linkify"])
+    parser.inline.ruler.before("text", "highlight", highlight)
     # Parse destinations first. Each rendering destination applies its URL policy.
     parser.use(footnote_plugin).use(deflist_plugin)
     parser.inline.ruler.before("link", "kraken_wikilink", wikilink)
@@ -304,7 +307,12 @@ def parse_content(
         if mapped_text != _projection_text(tokens) + trailing_spaces:
             reasons.add("cursor_mapping")
     return ParsedMarkdownContent(
-        source, tuple(tokens), not reasons, tuple(sorted(reasons)), environment
+        source,
+        tuple(tokens),
+        not reasons,
+        tuple(sorted(reasons)),
+        environment,
+        annotate(tokens, source),
     )
 
 
@@ -353,5 +361,13 @@ def render_content(
     parser.add_render_rule("html_inline", html_rule)
     parser.add_render_rule("td_open", cell_rule)
     parser.add_render_rule("th_open", cell_rule)
-    rendered = renderer.render(list(parsed.tokens), parser.options, parsed.environment)
-    return clean_html(rendered, published=published)
+    parser.add_render_rule(
+        "generated_heading", lambda renderer, tokens, i, options, env: tokens[i].content
+    )
+    rendered = renderer.render(
+        output_tokens(parsed.tokens, published), parser.options, parsed.environment
+    )
+    safe = clean_html(rendered, published=published)
+    if target in (RenderTarget.DESKTOP, RenderTarget.EDITOR):
+        return safe.replace("<mark>", "<u>").replace("</mark>", "</u>")
+    return safe

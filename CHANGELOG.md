@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-20
-**Commit:** 0838aaba
+**Commit:** ae855709
 ---
 
 # Changelog
@@ -11,7 +11,25 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- *(2026-12-20)* **Markdown formatting (KRT-256)**. Use Format, Headings and table commands
+  in Rendered and Markdown source views without switching modes.
+- *(2026-12-20)* **Markdown Help and tests**. Updated the writing guide and
+  added regression coverage for formatting, spacing, navigation and undo.
+
+### Added
+
+- *(2026-12-20)* **Markdown authoring (KRT-254)**. Entity and Event descriptions support
+  checkable tasks, foldable Obsidian callouts and highlighted text. Writing
+  settings control callout defaults and the appearance of tasks and highlights.
+  Interactive publications respect the initial fold state. Static exports
+  include the full text.
+
 ### Fixed
+
+- *(2026-12-20)* **Markdown spacing (KRT-255)**. Source uses uniform line spacing. Rendered
+  descriptions preserve additional blank lines between blocks and around tables.
 
 - *(2026-12-20)* **Fast Inject (KRT-217)**. Applying a template preserves
   unchanged Boolean and floating-point values, including those in dictionaries

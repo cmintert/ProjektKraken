@@ -463,6 +463,43 @@ def test_missing_hydration_releases_return_controls(session, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["entity", "event"])
+def test_folded_tasks_save_and_reopen(session, db_service, kind):
+    window, objects = session
+    for item in objects["entity"]:
+        db_service.insert_entity(item)
+    for item in objects["event"]:
+        db_service.insert_event(item)
+    source, editor = start(window, objects, kind)
+    target = objects["entity"][1]
+    text = (
+        f"> [!note]- Check\n> - [ ] Visit [[id:{target.id}|Home]] ==today=="
+        "\n\n\n\n| City | Population |\n| --- | ---: |\n| Port | 12000 |"
+    )
+    editor.desc_edit.set_wiki_text(text)
+    view = editor.desc_edit.editor
+    controls = view.prose.controls
+    assert not view.document().find("Home").block().isVisible()
+    controls.toggle(0)
+    controls.toggle(1)
+    commands = []
+    window.editor_coordinator.command_requested.connect(commands.append)
+    window.editor_coordinator.auto_create_relations = True
+    editor._on_save()
+    assert len(commands) == 1
+    assert commands[0].execute(db_service).success
+    getter = db_service.get_entity if kind == "entity" else db_service.get_event
+    persisted = getter(source.id)
+    assert persisted.description == text.replace("[ ]", "[x]")
+    assert len(db_service.get_relations(source.id)) == 1
+    editor.finish_save(editor._pending_save_revision, True)
+    editor.desc_edit.load_description("other", "")
+    editor.desc_edit.load_description(source.id, persisted.description)
+    assert not view.document().find("Home").block().isVisible()
+    assert controls.headers[1].checked
+    assert view.document().find("City").blockNumber() == 4
+
+
+@pytest.mark.parametrize("kind", ["entity", "event"])
 @pytest.mark.parametrize("derive_mentions", [False, True])
 def test_link_save_command_reopen_and_rename_keeps_identity(
     session, db_service, monkeypatch, kind, derive_mentions

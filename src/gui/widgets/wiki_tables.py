@@ -184,25 +184,35 @@ class WikiTableController(QObject):
 
     def refresh(self, *_args: object) -> None:
         """Explain permissions and table-context prerequisites in disabled actions."""
-        editable = not self.view.isReadOnly() and self.view._view_mode == "rich"
-        current = self.view.textCursor().currentTable()
-        self.strike.setEnabled(editable and current is not None)
-        self.strike.setToolTip("Toggle strikethrough in an editable table cell")
+        prose = self.view.prose
+        editable = not self.view.isReadOnly() and (
+            prose is not None or self.view._view_mode == "rich"
+        )
+        cursor = self.view.textCursor()
+        inside = cursor.currentTable() is not None
+        if prose and self.view._view_mode == "source" and "|" in cursor.block().text():
+            inside = prose.session.in_table(cursor.blockNumber())
+        self.strike.setEnabled(editable and (prose is not None or inside))
+        self.strike.setToolTip("Toggle strikethrough on selected text")
+        for action in (
+            self.view.action_bold,
+            self.view.action_italic,
+            self.view.action_body,
+        ):
+            action.setEnabled(not self.view.isReadOnly())
         self.view.setProperty(
             "descriptionTableNavigation",
-            current is not None and self.view._view_mode == "rich",
+            inside and self.view._view_mode == "rich",
         )
         for action in (self.view.action_h1, self.view.action_h2, self.view.action_h3):
-            action.setEnabled(not self.view.isReadOnly() and current is None)
+            action.setEnabled(not self.view.isReadOnly() and not inside)
         for title, action in self.actions.items():
-            enabled = editable and (
-                current is None if title == "Insert table" else current is not None
-            )
+            enabled = editable and (not inside if title == "Insert table" else inside)
             action.setEnabled(enabled)
             action.setToolTip(
                 title
                 if enabled
-                else "Use editable Rich view; place the cursor outside a table to insert, or inside one to change it."
+                else "Place the cursor outside a table to insert, or in a cell to edit it."
             )
 
     def _edit(self, operation: Callable[[QTextTable, QTextCursor], None]) -> None:
@@ -277,7 +287,7 @@ class WikiTableController(QObject):
     def insert(self) -> None:
         """Insert a small table immediately; grow it through the same menu."""
         if prose := self.view.prose:
-            prose.command(prose.session.tables.insert)
+            prose.format_command(lambda session: session.tables.insert())
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
         if (
@@ -297,7 +307,7 @@ class WikiTableController(QObject):
     def row(self, after: bool) -> None:
         """Insert a row adjacent to the caret; row zero remains the header."""
         if prose := self.view.prose:
-            prose.command(lambda: prose.session.tables.row(after=after))
+            prose.format_command(lambda session: session.tables.row(after=after))
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
         self._edit(
@@ -309,7 +319,7 @@ class WikiTableController(QObject):
     def column(self, after: bool) -> None:
         """Insert a column adjacent to the caret."""
         if prose := self.view.prose:
-            prose.command(lambda: prose.session.tables.column(after=after))
+            prose.format_command(lambda session: session.tables.column(after=after))
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
         self._edit(
@@ -321,7 +331,7 @@ class WikiTableController(QObject):
     def delete_row(self) -> None:
         """Remove the selected row; deleting the last row removes the table."""
         if prose := self.view.prose:
-            prose.command(lambda: prose.session.tables.row(delete=True))
+            prose.format_command(lambda session: session.tables.row(delete=True))
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
         if (table := self.view.textCursor().currentTable()) and table.rows() == 1:
@@ -334,7 +344,7 @@ class WikiTableController(QObject):
     def delete_column(self) -> None:
         """Remove the selected column, including a one-column table."""
         if prose := self.view.prose:
-            prose.command(lambda: prose.session.tables.column(delete=True))
+            prose.format_command(lambda session: session.tables.column(delete=True))
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
         if (table := self.view.textCursor().currentTable()) and table.columns() == 1:
@@ -349,7 +359,7 @@ class WikiTableController(QObject):
     def delete(self) -> None:
         """Delete one table as a single undoable local operation."""
         if prose := self.view.prose:
-            prose.command(prose.session.tables.delete)
+            prose.format_command(lambda session: session.tables.delete())
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
 
@@ -370,7 +380,7 @@ class WikiTableController(QObject):
                 Qt.AlignmentFlag.AlignHCenter: "center",
                 Qt.AlignmentFlag.AlignRight: "right",
             }[alignment]
-            prose.command(lambda: prose.session.tables.align(name))
+            prose.format_command(lambda session: session.tables.align(name))
             self.view.setFocus(Qt.FocusReason.OtherFocusReason)
             return
 
@@ -385,16 +395,17 @@ class WikiTableController(QObject):
         self._edit(apply)
 
     def toggle_strike(self) -> None:
-        """Toggle inline strikethrough without changing a cell's other marks."""
+        """Toggle inline strikethrough without changing other marks."""
+        if prose := self.view.prose:
+            prose.format_command(lambda session: session.strike())
+            return
         if (
             self.view.isReadOnly()
             or self.view._view_mode != "rich"
             or self.view.textCursor().currentTable() is None
         ):
             return
-        if prose := self.view.prose:
-            prose.command(prose.session.strike)
-            return
+
         cursor = self.view.textCursor()
         fmt = QTextCharFormat()
         fmt.setFontStrikeOut(not cursor.charFormat().fontStrikeOut())

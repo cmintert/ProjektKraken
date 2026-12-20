@@ -107,19 +107,43 @@ def leave_block(view: ProseProjection, span: Selection) -> StructureEdit:
     # body paragraph needs a paragraph separator on both sides.
     left = newline if before and not before.endswith(newline * 2) else ""
     empty = not raw[len(prefix) :].strip()
-    right = newline if empty and after and not after.startswith(newline * 2) else ""
     stop = start + (len(raw) if empty else len(prefix))
+    # One editable line between blocks needs three breaks. Typing into it
+    # supplies the second separator on the right when the paragraph is filled.
+    if empty and before and after.startswith(newline * 2):
+        stop += len(newline)
     point = start + len(left)
     caret = (
         Selection(point, point)
         if empty
         else _shift(view.to_source(span), len(left) - len(prefix))
     )
-    return StructureEdit(Replacement(start, stop, left + right), caret, 0, 0)
+    return StructureEdit(Replacement(start, stop, left), caret, 0, 0)
+
+
+def _split_quoted_task(
+    view: ProseProjection, span: Selection, run: Run
+) -> StructureEdit:
+    source = view.revision.source
+    pos = view.to_source(span).position
+    start = source.rfind("\n", 0, pos) + 1
+    line = source[start:].split("\n", 1)[0].rstrip("\r")
+    match = re.fullmatch(r"( *> *)([-*+] +)\[[ xX]\] *(.*)", line)
+    if not match or pos != start + len(line) or run.block.depth != 1:
+        raise ValueError("Continue a quoted task at the end of its line")
+    if not match[3]:
+        point = start + len(match[1])
+        return StructureEdit(Replacement(point, pos, ""), Selection(point, point), 0, 1)
+    insert = _new_line(source, pos) + match[1] + match[2] + "[ ] "
+    point = pos + len(insert)
+    return StructureEdit(Replacement(pos, pos, insert), Selection(point, point), 1, 1)
 
 
 def split_block(view: ProseProjection, span: Selection) -> StructureEdit:
     """Continue an item or quote. Enter on an empty row exits one level."""
+    active = view.run_at(span.position)
+    if active.block.depth and active.block.quote:
+        return _split_quoted_task(view, span, active)
     run, start, raw, prefix = _row(view, span)
     block = run.block
     source = view.revision.source
@@ -140,6 +164,16 @@ def split_block(view: ProseProjection, span: Selection) -> StructureEdit:
         prefix = prefix.replace(
             block.marker, str(block.number + 1) + block.marker[-1], 1
         )
+    if block.depth and re.match(r"\[[ xX]\](?: |$)", raw[len(prefix) :]):
+        if not raw[len(prefix) + 3 :].strip():
+            leave = leave_block(view, span)
+            return StructureEdit(
+                Replacement(start, start + len(raw), leave.edit.text),
+                Selection(start + len(leave.edit.text), start + len(leave.edit.text)),
+                0,
+                0,
+            )
+        prefix += "[ ] "
     insert = newline + prefix
     caret = point + len(insert)
     return StructureEdit(

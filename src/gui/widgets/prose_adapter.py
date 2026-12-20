@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QTextEdit
 from src.core.markdown_content import parse_content
 from src.core.markdown_document import Selection
 from src.core.markdown_html import is_safe_url
+from src.core.markdown_prose import Run
 from src.core.prose_session import ProseSession
 from src.core.theme_manager import ThemeManager
 from src.gui.editor_typography import EditorTypography
@@ -61,21 +62,25 @@ class ProseAdapter(QObject):
         self._commands: dict[str, Callable[[], None]] = {
             ShortcutManager.UNDO.sequence: lambda: self.session.travel(),
             ShortcutManager.REDO.sequence: lambda: self.session.travel(redo=True),
-            ShortcutManager.FORMAT_BOLD.sequence: lambda: self.session.emphasis(
-                bold=True
-            ),
-            ShortcutManager.FORMAT_ITALIC.sequence: lambda: self.session.emphasis(
-                bold=False
-            ),
-            ShortcutManager.FORMAT_BODY.sequence: lambda: self.session.heading(0),
-            ShortcutManager.FORMAT_H1.sequence: lambda: self.session.heading(1),
-            ShortcutManager.FORMAT_H2.sequence: lambda: self.session.heading(2),
-            ShortcutManager.FORMAT_H3.sequence: lambda: self.session.heading(3),
-            ShortcutManager.OUTLINE_DEMOTE.sequence: lambda: self.session.indent(),
-            ShortcutManager.OUTLINE_PROMOTE.sequence: lambda: self.session.indent(
+        }
+        formats: dict[str, Callable[[ProseSession], None]] = {
+            ShortcutManager.FORMAT_BOLD.sequence: lambda s: s.emphasis(bold=True),
+            ShortcutManager.FORMAT_ITALIC.sequence: lambda s: s.emphasis(bold=False),
+            ShortcutManager.FORMAT_BODY.sequence: ProseSession.clear_formatting,
+            ShortcutManager.FORMAT_H1.sequence: lambda s: s.heading(1),
+            ShortcutManager.FORMAT_H2.sequence: lambda s: s.heading(2),
+            ShortcutManager.FORMAT_H3.sequence: lambda s: s.heading(3),
+            ShortcutManager.OUTLINE_DEMOTE.sequence: lambda s: s.indent_line(),
+            ShortcutManager.OUTLINE_PROMOTE.sequence: lambda s: s.indent_line(
                 outdent=True
             ),
         }
+
+        def bind(operation: Callable[[ProseSession], None]) -> Callable[[], None]:
+            return lambda: self.session.formatted(operation)
+
+        for sequence, operation in formats.items():
+            self._commands[sequence] = bind(operation)
         self._render()
         view.cursorPositionChanged.connect(self._sync_navigation)
         view.installEventFilter(self)
@@ -127,11 +132,16 @@ class ProseAdapter(QObject):
             QTextEdit.setPlainText(self.view, projection.text)
             cursor = QTextCursor(self.view.document())
             cursor.beginEditBlock()
-            build_tables(cursor, projection)
+            build_tables(cursor, projection, formatter.characters(Run(0, 0, 0)))
             for run in projection.runs:
                 cursor.setPosition(projection.offsets.to_utf16(run.visual))
                 if cursor.atBlockStart():
-                    formatter.block(cursor, run)
+                    formatter.block(
+                        cursor,
+                        run,
+                        rich=projection.rich,
+                        source=projection.revision.source,
+                    )
                 cursor.setPosition(
                     projection.offsets.to_utf16(run.stop),
                     QTextCursor.MoveMode.KeepAnchor,
@@ -145,6 +155,8 @@ class ProseAdapter(QObject):
                     cursor.setBlockCharFormat(fmt)
             cursor.endEditBlock()
             self.has_quotes = formatter.has_quotes
+            if controls := getattr(self, "controls", None):
+                controls.decorate()
             self._restore()
             self.view.verticalScrollBar().setValue(scroll)
         self._sync_navigation()
@@ -209,10 +221,14 @@ class ProseAdapter(QObject):
         ) or event.matches(QKeySequence.StandardKey.DeleteEndOfWord)
         cursor = self.view.textCursor()
         if not cursor.hasSelection():
-            if backward and cursor.atBlockStart() and self.session.view.rich:
+            if cursor.atBlockStart() and self.session.view.rich:
                 self._capture()
-                block = self.session.view.run_at(self.session.selection.position).block
-                if block.quote or block.depth:
+                run = self.session.view.run_at(self.session.selection.position)
+                if run.blank and self.session.view.text:
+                    self.command(lambda: self.session.delete_blank(backward=backward))
+                    return
+                block = run.block
+                if backward and (block.quote or block.depth):
                     self.command(self.session.leave_block)
                     return
             if cursor.currentTable() and (

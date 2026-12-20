@@ -857,7 +857,12 @@ function navigateSearch(direction) {
     state.searchMatches.forEach((m, i) =>
         m.classList.toggle('active-hit', i === state.searchCursor));
     const active = state.searchMatches[state.searchCursor];
-    if (active) active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (active) {
+        for (let parent = active.parentElement; parent; parent = parent.parentElement) {
+            if (parent.tagName === 'DETAILS') parent.open = true;
+        }
+        active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     updateSearchCount();
 }
 
