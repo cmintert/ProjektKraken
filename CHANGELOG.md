@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-20
-**Commit:** 356fafdd
+**Last Updated:** 2026-12-21
+**Commit:** c215898f
 ---
 
 # Changelog
@@ -13,6 +13,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-21)* **Development governance**. Document primary workstream,
+  scope review, inactive work tracking, and risk-proportionate approval rules.
 - *(2026-12-20)* **Markdown formatting (KRT-256)**. Use Format, Headings and table commands
   in Rendered and Markdown source views without switching modes.
 - *(2026-12-20)* **Markdown Help and tests**. Updated the writing guide and

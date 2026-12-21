@@ -60,6 +60,23 @@
 - Keep code, commits, CI, tags, and releases in GitHub. Reference the `KRT`
   issue in a related commit as described in `.agents/skills/commit/SKILL.md`.
 
+## Product Strategy and Workstream Governance
+- Linear is authoritative for the current primary milestone, issue priorities,
+  and work status. Strategic product decisions belong in the approved strategy
+  record; do not duplicate a changing roadmap in this repository.
+- Prefer evidence of creator friction and meaningful workflow outcomes over
+  feature count. Reuse the authoring benchmark and existing acceptance criteria.
+- Secondary initiatives may proceed only when they do not jeopardize the primary
+  milestone. Changes that expand scope require explicit reconsideration of
+  milestone scope and target date; a backlog entry alone does not authorize work.
+- Use In Progress for active work, including active investigations or pilots.
+  Return inactive implementation or verification-only waiting work to Backlog,
+  preserving implementation evidence, priorities, and acceptance criteria.
+- Apply risk-proportionate review; ordinary and high-risk changes require
+  independent review. Founder approval is required for product direction, major
+  architecture, security-sensitive changes, and releases. Existing repository
+  quality gates and explicit push authorization remain in force.
+
 ## Read First
 - `README.md`, `.github/copilot-instructions.md`,
   `docs/developer/architecture.md`
