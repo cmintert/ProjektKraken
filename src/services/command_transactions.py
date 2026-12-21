@@ -26,6 +26,15 @@ class _Scope:
     expected_files: dict[Path, str | None] = field(default_factory=dict)
     backup: Path | None = None
     retain_backup: bool = False
+    admission: list[Callable[[], None]] = field(default_factory=list)
+
+
+def before_commit(check: Callable[[], None]) -> None:
+    """Check admission after history and acknowledgement, before SQLite commit."""
+    current = _scope.get()
+    if current is None or not current.restore_retry_state:
+        raise RuntimeError("A worker history transaction is required")
+    current.admission.append(check)
 
 
 _scope: ContextVar[_Scope | None] = ContextVar("command_transaction", default=None)
@@ -45,6 +54,8 @@ def command_transaction(
     try:
         with database.transaction():
             yield
+            for check in current.admission:
+                check()
     except Exception:
         _rollback(current)
         raise

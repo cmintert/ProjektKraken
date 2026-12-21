@@ -183,6 +183,8 @@ def _apply(conn: sqlite3.Connection, version: int) -> bool:
         )
 
         install_portable_history_index(conn)
+    elif version == steps.MCP_VERSION:
+        conn.execute(steps.MCP_SQL)
     return False
 
 

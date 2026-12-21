@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** 8456ffc2
+**Commit:** 9a1d088c
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-21)* **MCP (KRT-183)**. Migrate world ledgers and verify mixed Undo/Redo and rollback on late revocation.
 
 - *(2026-12-21)* **MCP (KRT-183)**. Add revision reads, typed changeset validation, queued timing planning and conflict tests.
 

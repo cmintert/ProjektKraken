@@ -105,6 +105,7 @@ def _init_registry() -> None:
         UpdateMarkerColorCommand,
         UpdateMarkerCommand,
     )
+    from src.commands.mcp_changes import McpChangesCommand, StrictChanges
     from src.commands.neighbor_region_command import CreateNeighborRegionCommand
     from src.commands.raster_commands import (
         CreateRasterLayerCommand,
@@ -155,6 +156,8 @@ def _init_registry() -> None:
             "UpdateRelationCommand": UpdateRelationCommand,
             "RemoveRelationCommand": RemoveRelationCommand,
             "CompositeCommand": CompositeCommand,
+            "McpChangesCommand": McpChangesCommand,
+            "StrictChanges": StrictChanges,
             "ProcessWikiLinksCommand": ProcessWikiLinksCommand,
             "CreateEntityCommand": CreateEntityCommand,
             "UpdateEntityCommand": UpdateEntityCommand,

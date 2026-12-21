@@ -258,6 +258,15 @@ LEGACY_HISTORY_PAYLOAD_INDEX_SQL = (
 SCHEMA_SQL += HISTORY_COMMAND_ID_INDEX_SQL + LEGACY_HISTORY_PAYLOAD_INDEX_SQL
 
 
+MCP_SQL = """
+CREATE TABLE IF NOT EXISTS mcp_changes (
+    world TEXT NOT NULL, client TEXT NOT NULL, request_key TEXT NOT NULL,
+    revision INTEGER NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL,
+    PRIMARY KEY (world,client,request_key,revision)
+);
+"""
+SCHEMA_SQL += MCP_SQL
+
 LEDGER_SQL = """
 CREATE TABLE migration_history (
     version INTEGER PRIMARY KEY,

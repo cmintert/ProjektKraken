@@ -12,6 +12,7 @@ from src.services.migrations.relations import install_relation_integrity
 from src.services.migrations.schema import (
     HISTORY_COMMAND_ID_INDEX_SQL,
     LEGACY_HISTORY_PAYLOAD_INDEX_SQL,
+    MCP_SQL,
     SCHEMA_SQL,
 )
 
@@ -24,6 +25,7 @@ MIGRATION_IDS = (
     "006_ordered_command_history",
     "007_history_identity_compatibility",
     "008_portable_history_index",
+    "009_mcp_changes",
 )
 CURRENT_VERSION = len(MIGRATION_IDS)
 STRUCTURAL_VERSION = 1
@@ -33,6 +35,7 @@ EVENT_TIMING_VERSION = 4
 REGION_HOLES_VERSION = 5
 ORDERED_HISTORY_VERSION = 6
 PORTABLE_HISTORY_INDEX_VERSION = 8
+MCP_VERSION = 9
 LEGACY_POINT_FIELDS = 3
 COORDINATE_FIELDS = 2
 LEGACY_FOREIGN_KEY_TABLES = ("markers", "event_tags", "entity_tags")
@@ -55,6 +58,8 @@ def schema_statements(version: int = CURRENT_VERSION) -> Iterator[str]:
         if version >= EVENT_TIMING_VERSION
         else SCHEMA_SQL.replace("lore_date REAL,", "lore_date REAL NOT NULL,")
     )
+    if version < MCP_VERSION:
+        sql = sql.replace(MCP_SQL, "")
     if version < ORDERED_HISTORY_VERSION:
         sql = sql.replace(HISTORY_COMMAND_ID_INDEX_SQL, "")
     if version < PORTABLE_HISTORY_INDEX_VERSION:
@@ -153,6 +158,8 @@ def validate_structure(
     if unexpected:
         raise MigrationError(f"Unsupported world tables: {sorted(unexpected)}")
     for table, names in expected.items():
+        if table == "mcp_changes" and version < MCP_VERSION and table not in actual:
+            continue
         if table not in actual:
             if legacy:
                 continue
