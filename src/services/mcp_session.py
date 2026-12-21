@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, TOOLS, failure
+from src.services.mcp_authority import Authority, principal
 
 
 class McpSession:
@@ -21,6 +22,7 @@ class McpSession:
         scopes: tuple[str, ...] = (),
     ) -> None:
         """Capture immutable world context when the user explicitly enables access."""
+        self.authority = Authority()
         self.world = dict(world)
         self.scopes = tuple(scopes)
         self.generation = secrets.token_urlsafe(24)
@@ -59,7 +61,11 @@ class McpSession:
                 concurrent.futures.Future()
             )
             self._pending[identifier] = (time.monotonic() + DEADLINE_SECONDS, future)
+            client, sid = principal.get()
             request = {
+                "client": client,
+                "sid": sid,
+                "epoch": self.authority.describe(client, sid)["epoch"],
                 **self.world,
                 "generation": self.generation,
                 "request_id": identifier,
@@ -69,7 +75,13 @@ class McpSession:
             }
         try:
             self._dispatch(request)
-            return await asyncio.wait_for(asyncio.wrap_future(future), DEADLINE_SECONDS)
+            result = await asyncio.wait_for(
+                asyncio.wrap_future(future), DEADLINE_SECONDS
+            )
+            if tool == "get_capabilities" and isinstance(result.get("data"), dict):
+                data = result["data"]
+                data["authoring"] = self.authority.describe(client, sid)
+            return result
         except TimeoutError:
             return failure("TIMEOUT")
         finally:
@@ -95,6 +107,7 @@ class McpSession:
         with self._lock:
             if not self._active:
                 return
+            self.authority.close()
             self._active = False
             self._revoked_result = failure(
                 "WORLD_CHANGED" if reason == "WORLD_CHANGED" else "UNAVAILABLE", reason

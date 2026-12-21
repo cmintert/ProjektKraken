@@ -51,6 +51,18 @@ def create_catalogue(
     )
     register_generation_tools(server, call)
 
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=False, open_world_hint=False
+        )
+    )
+    @tool_adapter
+    async def request_capabilities(
+        mode: Literal["reviewed", "direct"], groups: list[Literal["create", "modify"]]
+    ) -> dict[str, Any]:
+        """Ask Kraken for a session grant. Check get_capabilities for the decision."""
+        return await call("request_capabilities", dict(mode=mode, groups=groups))
+
     @server.tool(annotations=annotations)
     @tool_adapter
     async def get_active_world() -> dict[str, Any]:

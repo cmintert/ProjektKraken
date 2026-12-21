@@ -107,9 +107,16 @@ class McpCoordinator(QObject):
             "world_name": world.get("world_name", "No world loaded"),
             "available": bool(world.get("database")) and self._db_thread.isRunning(),
             "activity": list(self._activity),
+            "authors": self._session.authority.rows() if self._session else {},
             "scopes": list(self._scopes),
             "semantic_state": self._semantic_state,
         }
+
+    def decide(self, sid: str, action: str, epoch: int) -> None:
+        """Apply a native permission decision."""
+        if self._session:
+            self._session.authority.decide(sid, action, epoch)
+            self._emit()
 
     @Slot()
     def enable(self) -> None:
@@ -273,6 +280,23 @@ class McpCoordinator(QObject):
             self._stop_changed_world()
             return
         if not session.expired(request["request_id"]):
+            if request["tool"] == "request_capabilities":
+                args = request["arguments"]
+                try:
+                    session.authority.request(
+                        request["client"], request["sid"], args["mode"], args["groups"]
+                    )
+                    answer = {
+                        "status": "OK",
+                        "data": session.authority.describe(
+                            request["client"], request["sid"]
+                        ),
+                    }
+                except McpFailure as exc:
+                    answer = exc.as_result()
+                session.complete(dict(request_id=request["request_id"], result=answer))
+                self._emit()
+                return
             if request["tool"] in EXPERIMENT_TOOLS:
                 if self._dispatch_experiment(request):
                     return

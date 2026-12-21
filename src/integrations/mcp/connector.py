@@ -2,6 +2,9 @@
 
 import asyncio
 import logging
+import os
+import re
+import secrets
 import sys
 from typing import Any
 
@@ -14,6 +17,27 @@ from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.errors import bridge_failure
 from src.integrations.mcp.tools import create_catalogue
 
+_instance = secrets.token_hex(32)
+_identity = ""
+
+
+def profile_header() -> dict[str, str]:
+    """Opt in by profile name. Secrets stay out of tool arguments and discovery."""
+    global _identity
+    name = os.environ.get("KRAKEN_MCP_PROFILE", "")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", name):
+        return {}
+    if not _identity:
+        import keyring
+
+        service = "ProjektKraken.MCP"
+        value = keyring.get_password(service, name)
+        if not value:
+            value = secrets.token_hex(32)
+            keyring.set_password(service, name, value)
+        _identity = value
+    return {"X-Kraken-Author": _identity + "." + _instance}
+
 
 async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Discover each call afresh, so restarts never reuse revoked credentials."""
@@ -21,7 +45,10 @@ async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         descriptor = SessionDiscovery().read()
         async with asyncio.timeout(DEADLINE_SECONDS + 1):
             async with httpx2.AsyncClient(
-                headers={"Authorization": f"Bearer {descriptor['token']}"},
+                headers={
+                    "Authorization": f"Bearer {descriptor['token']}",
+                    **profile_header(),
+                },
                 follow_redirects=False,
                 trust_env=False,
                 timeout=DEADLINE_SECONDS,

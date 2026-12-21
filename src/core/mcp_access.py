@@ -17,6 +17,7 @@ TOOLS = EXPERIMENT_TOOLS + (
     "get_time_context",
     "browse_relationships",
     "get_capabilities",
+    "request_capabilities",
     "get_object_summary",
     "read_object_section",
     "read_context_section",

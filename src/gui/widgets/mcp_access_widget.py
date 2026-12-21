@@ -17,6 +17,7 @@ from src.gui.widgets.wrapping_choices import WrappingCheckBox as QCheckBox
 class McpAccessWidget(QWidget):
     """Emit session intent separately from Settings Apply/Cancel drafts."""
 
+    decision = Signal(str, str, int)
     enable_requested = Signal()
     stop_requested = Signal()
     scopes_requested = Signal(list)
@@ -96,6 +97,9 @@ class McpAccessWidget(QWidget):
         self.stop_button.clicked.connect(self.stop_requested.emit)
         layout.addWidget(self.enable_button)
         layout.addWidget(self.stop_button)
+        self.authors = QVBoxLayout()
+        self.rows: dict[str, Any] = {}
+        layout.addLayout(self.authors)
         setup = QLabel(
             "Configure your client once to launch KrakenMCP.exe from the Kraken "
             "installation folder. Source checkouts use Python with "
@@ -125,6 +129,36 @@ class McpAccessWidget(QWidget):
         )
         self.enable_requested.emit()
 
+    def render_authors(self, rows: dict[str, Any]) -> None:
+        """Render changed grants without rebuilding on ordinary reads."""
+        if rows == self.rows:
+            return
+        self.rows = rows
+        while self.authors.count():
+            self.authors.takeAt(0).widget().deleteLater()
+        for sid, row in rows.items():
+            label = QLabel(
+                f"Client {row['client']} · Session {row['session']} · {row['mode']} {', '.join(row['groups'])}"
+            )
+            label.setWordWrap(True)
+            self.authors.addWidget(label)
+            choices = {"revoke": "Revoke authoring"} if row["mode"] != "read" else {}
+            if row["pending"]:
+                mode, groups = row["pending"]
+                choices.update(
+                    allow=f"Allow {mode} authoring ({', '.join(groups)})",
+                    deny="Deny request",
+                )
+            for key, caption in choices.items():
+                button = WrappingPushButton(caption)
+                button.clicked.connect(
+                    lambda checked=False,
+                    s=sid,
+                    k=key,
+                    e=row["epoch"]: self.decision.emit(s, k, e)
+                )
+                self.authors.addWidget(button)
+
     def render_state(self, state: dict[str, Any]) -> None:
         """Render detached state without persisting preferences or reading data."""
         self.status.setText(
@@ -136,6 +170,7 @@ class McpAccessWidget(QWidget):
             if state["available"]
             else "Open a world before enabling local AI access"
         )
+        self.render_authors(state.get("authors", {}))
         self.stop_button.setEnabled(state["state"] in {"Starting", "Active"})
         if state["state"] == "Off" and self._sharing_was_on:
             for box in self.scope_boxes.values():

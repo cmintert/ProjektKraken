@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, MAX_REQUEST_BYTES
 from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.tools import create_catalogue
+from src.services.mcp_authority import authenticate, principal
 from src.services.mcp_session import McpSession
 
 
@@ -42,6 +43,7 @@ class LocalAccessGuard:
                 scope, receive, send
             )
             return
+        identity = principal.set(authenticate(values.get(b"x-kraken-author", [b""])[0]))
         self._pending += 1
         started = False
 
@@ -62,6 +64,7 @@ class LocalAccessGuard:
                     {"type": "http.response.body", "body": b"", "more_body": False}
                 )
         finally:
+            principal.reset(identity)
             self._pending -= 1
 
     async def _serve_http(self, scope: Scope, receive: Receive, send: Send) -> None:
