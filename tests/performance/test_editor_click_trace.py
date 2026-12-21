@@ -4,13 +4,14 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QHBoxLayout, QListView, QWidget
 
 from src.app.coordinators.editor_click_trace import EditorClickTrace
 from src.core.entities import Entity
 from src.gui.models.explorer_model import ExplorerModel
+from src.performance import editor_clicks
 
 pytestmark = pytest.mark.ci_fast
 
@@ -80,6 +81,40 @@ def session(qtbot, tmp_path):
     results = []
     trace.finished.connect(results.append)
     return window, view, model, trace, context, results, path
+
+
+def test_context_probe_waits_for_selected_entity_after_first_paint(
+    session, monkeypatch
+):
+    window, _, _, _, context, _, _ = session
+    monkeypatch.setattr(editor_clicks, "PROBE_WAIT_MS", 1000)
+    window.entity_editor.current_entity_id = "current"
+    section = window.entity_editor.tab_context
+    results = {}
+
+    def activate():
+        section.show()
+        context.click_context_finished.emit("entity", "previous")
+        context.click_context_finished.emit("event", "current")
+        QTimer.singleShot(
+            60, lambda: context.click_context_finished.emit("entity", "current")
+        )
+
+    paint = editor_clicks._first_entity_context(
+        window, section, activate, results.__setitem__
+    )
+    assert results["explorer.click.first_context.entity.finished"] >= 40
+    assert paint > 0
+
+
+def test_context_probe_reports_missing_completion(session, monkeypatch):
+    window, _, _, _, _, _, _ = session
+    monkeypatch.setattr(editor_clicks, "PROBE_WAIT_MS", 100)
+    section = window.entity_editor.tab_context
+    with pytest.raises(RuntimeError, match="did not finish"):
+        editor_clicks._first_entity_context(
+            window, section, section.show, dict().__setitem__
+        )
 
 
 def _accept(qtbot, session, row, kind, key):

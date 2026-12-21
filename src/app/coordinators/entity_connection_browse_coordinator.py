@@ -36,6 +36,7 @@ class EntityConnectionBrowseCoordinator(QObject):
         self._cursor: dict[str, Any] | None = None
         self._rows: list[dict[str, Any]] = []
         self._busy = False
+        self._waiting_for_context = False
         self._checking = False
         self._page_start = 0
         self._done = False
@@ -49,6 +50,12 @@ class EntityConnectionBrowseCoordinator(QObject):
     def stop(self) -> None:
         """Stop scheduling before the owning database thread shuts down."""
         self._timer.stop()
+        self.invalidate()
+
+    @Slot()
+    def wait_for_context(self) -> None:
+        """Do not start a parallel first page while the snapshot is pending."""
+        self._waiting_for_context = True
         self.invalidate()
 
     @Slot()
@@ -71,6 +78,7 @@ class EntityConnectionBrowseCoordinator(QObject):
     @Slot()
     def restart(self) -> None:
         """Start the first page using the currently accepted editor inputs."""
+        self._waiting_for_context = False
         self._identity = str(uuid.uuid4())
         self._inputs = dict(self._query_provider())
         self._query = self._inputs | {
@@ -177,7 +185,9 @@ class EntityConnectionBrowseCoordinator(QObject):
         if not shiboken6.isValid(self.view):
             self._timer.stop()
             return
-        if not self.view.isVisible() or self._busy or self._checking:
+        if self._waiting_for_context or not self.view.isVisible():
+            return
+        if self._busy or self._checking:
             return
         if not self._identity:
             self.restart()

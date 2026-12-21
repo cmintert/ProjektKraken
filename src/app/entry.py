@@ -250,6 +250,8 @@ def _configure_editor_click_trace(
     from src.core.paths import get_log_directory
 
     if enabled_for_probe:
+        from src.performance.editor_clicks import PROBE_WAIT_MS
+
         window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     trace_path = (
         options.report_path.with_name("editor-clicks.jsonl")
@@ -257,7 +259,7 @@ def _configure_editor_click_trace(
         else get_log_directory() / "editor-clicks.jsonl"
     )
     window.navigation_coordinator.click_trace = (
-        EditorClickTrace(window, trace_path, timeout_ms=75_000)
+        EditorClickTrace(window, trace_path, timeout_ms=PROBE_WAIT_MS)
         if enabled_for_probe
         else EditorClickTrace(window, trace_path)
     )

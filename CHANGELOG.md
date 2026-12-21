@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** bea47f07
+**Commit:** 8f0bc945
 ---
 
 # Changelog
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2026-12-21)* **Explorer performance (KRT-189)**. Defer hidden Entity World
+  Context reads and wait for the current snapshot before polling connections.
+  Extend native probe waits, document first paint and context completion
+  separately, and test deferred loading and measurement timing.
 - *(2026-12-21)* **Development governance**. Document primary workstream,
   scope review, inactive work tracking, and risk-proportionate approval rules.
 - *(2026-12-20)* **Markdown formatting (KRT-256)**. Use Format, Headings and table commands

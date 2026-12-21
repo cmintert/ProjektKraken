@@ -6,7 +6,7 @@ import logging
 import uuid
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Q_ARG, QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import Q_ARG, QEvent, QObject, Qt, QTimer, Signal, Slot
 
 from src.app.qt_invocation import invoke_queued
 from src.core.authoring_context import EntityAuthoringContext, EventAuthoringContext
@@ -34,6 +34,7 @@ class AuthoringContextCoordinator(QObject):
         self.main_window = main_window
         self._active_request_id = ""
         self._active_entity_request_id = ""
+        self._entity_refresh_deferred = False
         self.entity_mode = EntityContextMode.AT_PLAYHEAD
         self._entity_world = ""
         self._entity_inputs: tuple[str, str, float | None, str] | None = None
@@ -50,6 +51,7 @@ class AuthoringContextCoordinator(QObject):
         """Bind after widget creation without extending shell signal registries."""
         window = self.main_window
         editor = window.entity_editor
+        editor.authoring_context.installEventFilter(self)
         for selector in (
             editor.authoring_context.mode_selector,
             editor.llm_generator.entity_context_mode,
@@ -66,6 +68,13 @@ class AuthoringContextCoordinator(QObject):
         )
         window.map_widget.map_selected.connect(self.schedule_entity_refresh)
         self._bind_connection_browsing()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Resume a deferred Entity read when its World Context pane reappears."""
+        if event.type() == QEvent.Type.Show and self._entity_refresh_deferred:
+            self._entity_refresh_deferred = False
+            self._entity_timer.start()
+        return False
 
     @Slot(object)
     def on_calendar_config_loaded(self, _config: object) -> None:
@@ -109,7 +118,9 @@ class AuthoringContextCoordinator(QObject):
         self._connection_browse.requested.connect(self._connection_task.run, queued)
         self._connection_task.finished.connect(self._connection_browse.accept, queued)
         window.worker_thread.finished.connect(self._connection_task.deleteLater)
-        self.entity_context_invalidated.connect(self._connection_browse.invalidate)
+        self.entity_context_invalidated.connect(
+            self._connection_browse.wait_for_context
+        )
         self.entity_context_presented.connect(self._connection_browse.restart)
         self._connection_browse.revision_changed.connect(self.schedule_entity_refresh)
         self._connection_browse.page_presented.connect(self._entity_page_presented)
@@ -193,6 +204,7 @@ class AuthoringContextCoordinator(QObject):
     @Slot(str)
     def schedule_entity_refresh(self, _unused: str = "") -> None:
         """Debounce a fresh saved-facts projection and invalidate older results."""
+        self._entity_refresh_deferred = False
         self._active_entity_request_id = ""
         self.entity_context_invalidated.emit()
         self._entity_inputs = None
@@ -213,6 +225,11 @@ class AuthoringContextCoordinator(QObject):
     def refresh_entity_now(self) -> None:
         """Capture the current Entity and queue a database-worker lookup."""
         editor = self.main_window.entity_editor
+        # A hidden projection can hold the shared worker through the next click.
+        # Check after debounce so a panel switch also suppresses a pending read.
+        if not editor.authoring_context.isVisible():
+            self._entity_refresh_deferred = True
+            return
         entity_id = editor.current_entity_id or ""
         if not entity_id:
             editor.clear_authoring_context()

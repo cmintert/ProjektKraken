@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 _TARGETS_PER_KIND = 2
 _STARTUP_QUIET_NS = 500_000_000
+# A full fixture may still be rebuilding the Timeline after startup_completed.
+PROBE_WAIT_MS = 300_000
 
 
 class _TabPaint(QObject):
@@ -106,20 +108,7 @@ def run_editor_clicks(
 
     if scenario in targets:
         click(scenario, 0, f"first_open.{scenario}")
-        editor = window.event_editor if scenario == "event" else window.entity_editor
-        for section_id, section in (
-            ("sheet", editor.tab_sheet),
-            ("world_context", editor.tab_context),
-        ):
-
-            def activate(section_id: str = section_id) -> None:
-                if section_id == "world_context":
-                    editor.inspector.open_auxiliary_below(section_id)
-                else:
-                    editor.inspector.activate_section_id(section_id)
-
-            elapsed = _first_tab_paint(section, activate, section_id)
-            record(f"explorer.click.first_tab.{scenario}.{section_id}", elapsed)
+        _measure_first_tabs(window, scenario, record)
         return
 
     if stress:
@@ -157,7 +146,7 @@ def _wait_for_warm_start(window: MainWindow) -> None:
             loop.quit()
 
     timer.timeout.connect(poll)
-    _wait(timer.start, loop, 75_000)
+    _wait(timer.start, loop, PROBE_WAIT_MS)
     timer.stop()
     if not ready:
         raise RuntimeError("Startup remained busy before warm Explorer clicks")
@@ -216,10 +205,65 @@ def _click_row(
 
     trace.finished.connect(finish)
     try:
-        _wait(press, loop, 76_000)
+        _wait(press, loop, PROBE_WAIT_MS + 1_000)
     finally:
         trace.finished.disconnect(finish)
     return result
+
+
+def _measure_first_tabs(
+    window: MainWindow, scenario: str, record: Callable[[str, float], None]
+) -> None:
+    """Open Sheet and then the World Context split pane in the selected editor."""
+    editor = window.event_editor if scenario == "event" else window.entity_editor
+    prefix = f"explorer.click.first_tab.{scenario}"
+
+    def show_sheet() -> None:
+        editor.inspector.activate_section_id("sheet")
+
+    def show_context() -> None:
+        editor.inspector.open_auxiliary_below("world_context")
+
+    record(f"{prefix}.sheet", _first_tab_paint(editor.tab_sheet, show_sheet, "sheet"))
+    if scenario == "entity":
+        elapsed = _first_entity_context(
+            window, editor.tab_context, show_context, record
+        )
+    else:
+        elapsed = _first_tab_paint(editor.tab_context, show_context, "world_context")
+    record(f"{prefix}.world_context", elapsed)
+
+
+def _first_entity_context(
+    window: MainWindow,
+    section: QWidget,
+    activate: Callable[[], None],
+    record: Callable[[str, float], None],
+) -> float:
+    """Measure deferred work separately from the loading surface's first paint."""
+    context = window.app_coordinator.authoring_context
+    expected = window.entity_editor.current_entity_id
+    loop = QEventLoop()
+    started = perf_counter_ns()
+    finished = 0
+
+    def applied(kind: str, item_id: str) -> None:
+        nonlocal finished
+        if kind == "entity" and item_id == expected and not finished:
+            finished = perf_counter_ns()
+            loop.quit()
+
+    context.click_context_finished.connect(applied)
+    try:
+        paint = _first_tab_paint(section, activate, "world_context")
+        if not finished:
+            _wait(lambda: None, loop, PROBE_WAIT_MS)
+    finally:
+        context.click_context_finished.disconnect(applied)
+    if not finished:
+        raise RuntimeError("Entity World Context did not finish")
+    record("explorer.click.first_context.entity.finished", (finished - started) / 1e6)
+    return paint
 
 
 def _first_tab_paint(
@@ -247,7 +291,7 @@ def _first_tab_paint(
             if not section.isVisible():
                 raise RuntimeError(f"Inspector tab {name} is not visible after opening")
 
-        _wait(show, loop, 5_000)
+        _wait(show, loop, PROBE_WAIT_MS)
     finally:
         app.removeEventFilter(observer)
     if not painted:

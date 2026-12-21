@@ -86,7 +86,14 @@ Ready to edit also includes the Entity playhead projection when it affects the
 open editing tab. Visible settled waits for the open tabs to paint their applied
 content, including World context and Media work when visible. The benchmark
 measures opening Sheet inside Details and opening World context in its split
-pane separately. The Qt paint timestamps describe
+pane separately. Entity World Context defers its read while hidden. Compare
+`first_tab.entity.world_context` (first paint, possibly a loading message) with
+`first_context.entity.finished` (time from opening to the matching context
+completion signal, including connection browsing). An unavailable result can
+also complete the request. Check the probe logs for errors before interpreting
+this as successful data delivery. The synthetic probe allows up to five minutes
+per wait within the process watchdog. This is a diagnostic timeout, not a
+latency target. The Qt paint timestamps describe
 application rendering. Monitor presentation is outside the timer.
 
 For a session in an ordinary world, enable the local trace before starting Kraken:

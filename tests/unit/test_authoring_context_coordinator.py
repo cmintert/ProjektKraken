@@ -140,6 +140,94 @@ def test_database_worker_emits_only_serialized_snapshot(qtbot) -> None:
     assert isinstance(signal.args[4], dict)
 
 
+@pytest.mark.ci_fast
+def test_connection_poll_waits_for_current_entity_context(qtbot):
+    from src.gui.widgets.authoring_context_widget import AuthoringContextWidget
+
+    class Worker(_CalendarEmitter):
+        command_finished = Signal(object)
+        cleanup_finished = Signal(dict)
+
+    window = _Window()
+    window.data_coordinator = MagicMock()
+    window.worker = Worker()
+    window.worker_thread = QThread.currentThread()
+    view = AuthoringContextWidget(object_label="Entity")
+    qtbot.addWidget(view)
+    window.entity_editor.authoring_context = view
+    coordinator = AuthoringContextCoordinator(window)
+    coordinator.bind_session()
+    browse = coordinator._connection_browse
+    browse.requested.disconnect(coordinator._connection_task.run)
+    requests = []
+    browse.requested.connect(requests.append)
+    coordinator.entity_context_invalidated.emit()
+    view.show()
+    browse._check()
+    assert not requests
+    coordinator.entity_context_presented.emit()
+    browse._check()
+    assert [r["kind"] for r in requests] == ["page"]
+    assert requests[0]["query"]["entity_id"] == "entity-id"
+    browse.stop()
+    coordinator._connection_task.deleteLater()
+
+
+@pytest.mark.ci_fast
+def test_hidden_entity_context_waits_for_reveal_and_uses_latest_inputs(
+    qtbot, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+    from src.gui.widgets.authoring_context_widget import AuthoringContextWidget
+
+    window = _Window()
+    window.data_coordinator = MagicMock()
+    window.worker = _CalendarEmitter()
+    pane = QWidget()
+    qtbot.addWidget(pane)
+    view = AuthoringContextWidget(object_label="Entity")
+    QVBoxLayout(pane).addWidget(view)
+    window.entity_editor.authoring_context = view
+    coordinator = AuthoringContextCoordinator(window)
+    monkeypatch.setattr(coordinator, "_bind_connection_browsing", lambda: None)
+    coordinator.bind_session()
+    coordinator._entity_timer.setInterval(10)
+    with (
+        patch(
+            "src.app.coordinators.authoring_context_coordinator.invoke_queued"
+        ) as send,
+        patch(
+            "src.app.coordinators.authoring_context_coordinator.Q_ARG",
+            side_effect=lambda _type, value: value,
+        ),
+    ):
+        coordinator.schedule_entity_refresh()
+        qtbot.wait(50)
+        send.assert_not_called()
+        window.entity_editor.current_entity_id = "latest"
+        coordinator.schedule_entity_refresh()
+        window.time_coordinator.current_playhead_time = 17.0
+        qtbot.wait(50)
+        send.assert_not_called()
+        pane.show()
+        qtbot.waitUntil(lambda: send.call_count == 1)
+        assert send.call_args.args[3:] == ("latest", "at_playhead", 17.0)
+        pane.hide()
+        pane.show()
+        qtbot.wait(50)
+        send.assert_called_once()
+        coordinator.schedule_entity_refresh()
+        pane.hide()
+        qtbot.wait(50)
+        send.assert_called_once()
+        window.entity_editor.current_entity_id = None
+        coordinator.schedule_entity_refresh()
+        pane.show()
+        qtbot.wait(50)
+        send.assert_called_once()
+
+
 def test_entity_refresh_is_debounced_and_serialized(qtbot) -> None:
     window = _Window()
     coordinator = AuthoringContextCoordinator(window)  # type: ignore[arg-type]
