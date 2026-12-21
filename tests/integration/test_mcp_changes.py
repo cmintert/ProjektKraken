@@ -60,6 +60,53 @@ def test_receipt_history_roundtrip(db_service):
     assert db.get_relation(ids["c"]) and store.latest("client", "k") == receipt
 
 
+def test_matrix_updates_preserve_omitted_values(db_service):
+    from src.services.mcp_baselines import baseline
+
+    db = db_service
+    history = HistoryService(db, "w")
+    command, ids = issue(db, lambda: None)
+    assert execute_with_history(db, history, command, "execute").success
+    operations = []
+    for temp, kind, fields in [
+        ("a", "entity", dict(tags=["North"], description="Writer")),
+        ("b", "event", dict(lore_date=3, lore_duration=2)),
+        ("c", "relation", dict(notes="Confirmed", rel_type="led")),
+    ]:
+        ref = baseline(db, "w", kind, ids[temp])
+        operations.append(
+            dict(
+                operation="update_" + kind,
+                id=ids[temp],
+                expected_revision=ref["expected_revision"],
+                **fields,
+            )
+        )
+    data = dict(
+        world_id="w",
+        title="Edits",
+        version=1,
+        idempotency_key="second",
+        operations=operations,
+    )
+    edit = McpChangesCommand("Edits")
+    edit.issue(
+        db,
+        dict(client="client", key="second", changeset=data, ids={}, revision=0),
+        lambda: None,
+        time.monotonic() + 10,
+    )
+    result = execute_with_history(db, history, edit, "execute")
+    assert result.success, result.message
+    assert db.get_entity(ids["a"]).tags == ["North"]
+    assert db.get_event(ids["b"]).lore_date == 3
+    assert db.get_relation(ids["c"])["attributes"]["notes"] == "Confirmed"
+    assert db.get_relation(ids["c"])["source_id"] == ids["a"]
+    assert execute_with_history(db, history, edit, "undo").success
+    assert db.get_relation(ids["c"])["rel_type"] == "joined"
+    assert db.get_event(ids["b"]).lore_date == 1
+
+
 def test_revocation_after_staging_rolls_back_everything(db_service):
     db = db_service
     history = HistoryService(db, "w")

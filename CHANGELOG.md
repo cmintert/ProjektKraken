@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** 30e1ec4a
+**Commit:** e50801ad
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-21)* **MCP (KRT-183)**. Add native revision controls, saved field comparisons, attribution and operation matrix tests.
 
 - *(2026-12-21)* **MCP (KRT-183)**. Persist inert proposals and return verified receipts for direct edits with retry coverage.
 

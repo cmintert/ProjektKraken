@@ -100,6 +100,10 @@ class McpAccessWidget(QWidget):
         self.authors = QVBoxLayout()
         self.rows: dict[str, Any] = {}
         layout.addLayout(self.authors)
+        from src.gui.widgets.mcp_review import ProposalReview
+
+        self.review = ProposalReview(self)
+        layout.addWidget(self.review)
         setup = QLabel(
             "Configure your client once to launch KrakenMCP.exe from the Kraken "
             "installation folder. Source checkouts use Python with "
@@ -135,7 +139,9 @@ class McpAccessWidget(QWidget):
             return
         self.rows = rows
         while self.authors.count():
-            self.authors.takeAt(0).widget().deleteLater()
+            old = self.authors.takeAt(0).widget()
+            if old:
+                old.deleteLater()
         for sid, row in rows.items():
             label = QLabel(
                 f"Client {row['client']} · Session {row['session']} · {row['mode']} {', '.join(row['groups'])}"

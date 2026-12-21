@@ -14,6 +14,7 @@ from src.services.db_service import DatabaseService
 from src.services.mcp_authority import Authority
 from src.services.mcp_baselines import baseline, digest
 from src.services.mcp_contracts import check_preconditions
+from src.services.mcp_facts import saved_tags
 from src.services.mcp_read_service import McpReadService
 from src.services.mcp_read_task import DatabaseProvider
 from src.services.repositories.mcp_changes import Changes
@@ -150,6 +151,7 @@ class AuthoringTask(QObject):
             row.update(
                 revision=1,
                 outcome="proposed",
+                observed=_values(db, data),
                 timing=plan.timing.review() if plan.timing else None,
             )
             store.append(row)
@@ -191,7 +193,10 @@ class AuthoringTask(QObject):
         store = Changes(db.require_connection(), r["world_id"])
         action = r["native"]
         if action == "list":
-            return {"rows": store.pending()}
+            rows = store.pending()
+            for item in rows:
+                item["current"] = _values(db, item["changeset"])
+            return {"rows": rows}
         row = store.latest(r["client"], r["key"])
         if (
             not row
@@ -236,6 +241,32 @@ class AuthoringTask(QObject):
             store.append(row)
             check()
         return _public(row)
+
+
+def _values(db: DatabaseService, data: dict[str, Any]) -> dict[str, Any]:
+    values = {}
+    for op in data["operations"]:
+        if "id" not in op:
+            continue
+        key = op["id"]
+        if op["operation"] == "update_relation":
+            rel = db.get_relation(key) or {}
+            state = {**(rel.get("attributes") or {}), "rel_type": rel.get("rel_type")}
+        else:
+            obj = (
+                db.get_entity(key)
+                if op["operation"] == "update_entity"
+                else db.get_event(key)
+            )
+            state = obj.to_dict() if obj else {}
+            if obj:
+                state["tags"] = [t["name"] for t in saved_tags(db, obj)]
+        values[key] = {
+            field: state.get(field)
+            for field in op
+            if field not in ("expected_revision", "operation", "id")
+        }
+    return values
 
 
 def _public(row: dict[str, Any]) -> dict[str, Any]:

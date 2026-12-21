@@ -132,12 +132,15 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
         form = McpAccessWidget(view)
         view.add_page("kraken", "Integrations", form)
         form.decision.connect(coordinator.decide)
+        form.review.requested.connect(coordinator.review)
+        coordinator.review_result.connect(form.review.render_result)
         form.enable_requested.connect(coordinator.enable)
         form.scopes_requested.connect(coordinator.set_scopes)
         form.prepare_requested.connect(coordinator.prepare_semantic)
         form.stop_requested.connect(coordinator.stop_sharing)
         coordinator.changed.connect(form.render_state)
         form.render_state(coordinator.snapshot())
+        form.review.reload()
 
     settings.view_created.connect(attach)
     return coordinator

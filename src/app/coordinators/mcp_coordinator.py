@@ -173,6 +173,17 @@ class McpCoordinator(QObject):
         r = self.pending_writes.pop(result.data.get("command_id", ""), None)
         if r and self._current(r):
             receipt = result.data.get("receipt")
+            if result.success and receipt:
+                self._activity.append(
+                    {
+                        "tool": "submit_changeset",
+                        "client": r["client"][:12],
+                        "outcome": "committed",
+                        "count": receipt["count"],
+                        "time": time.time(),
+                    }
+                )
+                self._emit()
             self._answer(
                 r,
                 {"status": "OK", "data": receipt, "world_id": r["world_id"]}

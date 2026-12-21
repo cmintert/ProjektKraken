@@ -200,7 +200,7 @@ def _operations(data: dict[str, Any], world: str) -> list[dict[str, Any]]:
         "OPERATION_LIMIT",
     )
     require(isinstance(deps, list) and len(deps) <= LIMIT, "DEPENDENCY_LIMIT")
-    return ops
+    return data["operations"]
 
 
 def prepare(
