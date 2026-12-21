@@ -208,6 +208,7 @@ def prepare(
     world: str,
     data: dict[str, Any],
     ids: dict[str, str] | None = None,
+    stamp: float | None = None,
 ) -> Prepared:
     """Resolve saved and temporary identities before planning the entire batch."""
     ops = _operations(data, world)
@@ -247,6 +248,10 @@ def prepare(
             if kind == "relation"
             else _record(db, kind, key, create, fields)
         )
+    if stamp is not None:
+        for child in commands:
+            if isinstance(child, CreateEventCommand):
+                child.event.created_at = child.event.modified_at = stamp
     root = CompositeCommand(commands, data["title"])
     plan = None
     if timing_intent(root):

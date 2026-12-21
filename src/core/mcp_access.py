@@ -19,6 +19,8 @@ TOOLS = EXPERIMENT_TOOLS + (
     "get_capabilities",
     "request_capabilities",
     "validate_changeset",
+    "submit_changeset",
+    "get_changeset_status",
     "get_authoring_baseline",
     "get_object_summary",
     "read_object_section",

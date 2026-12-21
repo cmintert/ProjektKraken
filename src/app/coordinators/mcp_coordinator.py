@@ -29,6 +29,7 @@ class McpCoordinator(QObject):
     changed = Signal(dict)
     requested = Signal(dict)
     authoring = Signal(dict)
+    review_result = Signal(dict)
     _admitted = Signal(dict)
     _started = Signal(dict)
     _prepare = Signal(dict)
@@ -73,9 +74,19 @@ class McpCoordinator(QObject):
         self._semantic_refresh.setSingleShot(True)
         self._semantic_refresh.setInterval(300)
         self._semantic_refresh.timeout.connect(self.prepare_semantic)
+        from uuid import uuid4
+
         from src.app.mcp_authoring import AuthoringTask
+        from src.services.mcp_authority import Authority
+
+        self.native_generation = str(uuid4())
+        self.native_authority = Authority()
+        self.pending_writes: dict[str, dict[str, Any]] = {}
+        self.submit_command: Callable[[Any, list[str]], bool] = lambda cmd, keys: False
 
         def authority(generation: str) -> Any:
+            if generation == self.native_generation:
+                return self.native_authority
             session = self._session
             return (
                 session.authority
@@ -85,6 +96,10 @@ class McpCoordinator(QObject):
 
         self.author_task = AuthoringTask(database, authority)
         self.author_task.moveToThread(db_thread)
+        self.author_task.ready.connect(self._ready, Qt.ConnectionType.QueuedConnection)
+        self.author_task.reviewed.connect(
+            self._reviewed, Qt.ConnectionType.QueuedConnection
+        )
         db_thread.finished.connect(self.author_task.deleteLater)
         self.authoring.connect(self.author_task.run, Qt.ConnectionType.QueuedConnection)
         self.author_task.finished.connect(
@@ -107,6 +122,70 @@ class McpCoordinator(QObject):
         self._poll = QTimer(self)
         self._poll.setInterval(100)
         self._poll.timeout.connect(self._check)
+
+    def review(self, action: dict[str, Any]) -> None:
+        """Queue a human decision even if external sharing has stopped."""
+        self.authoring.emit(
+            {
+                **action,
+                **self._context(),
+                "generation": self.native_generation,
+                "deadline": time.monotonic() + 10,
+            }
+        )
+
+    @Slot(dict)
+    def _reviewed(self, response: dict[str, Any]) -> None:
+        r = response["request"]
+        if self._current(r):
+            self.review_result.emit(response["result"])
+
+    def _current(self, r: dict[str, Any]) -> bool:
+        context = self._context()
+        if any(context.get(k) != r[k] for k in ("world_id", "database")):
+            return False
+        if r.get("native"):
+            return r["generation"] == self.native_generation
+        return bool(
+            self._session
+            and self._session.generation == r["generation"]
+            and not self._session.expired(r["request_id"])
+        )
+
+    @Slot(dict)
+    def _ready(self, payload: dict[str, Any]) -> None:
+        from src.commands.mcp_changes import McpChangesCommand
+
+        r = payload["request"]
+        if not self._current(r):
+            return
+        command = McpChangesCommand(payload["title"])
+        command.restore_base_state(payload["base"])
+        self.pending_writes[command.command_id] = r
+        if not self.submit_command(command, payload["touched"]):
+            self.pending_writes.pop(command.command_id, None)
+            self._answer(
+                r, failure("CONFLICT", "RESOLVE_LOCAL_DRAFT_OR_PENDING_COMMAND")
+            )
+
+    def command_finished(self, result: Any) -> None:
+        """Only report committed after the worker publishes its receipt."""
+        r = self.pending_writes.pop(result.data.get("command_id", ""), None)
+        if r and self._current(r):
+            receipt = result.data.get("receipt")
+            self._answer(
+                r,
+                {"status": "OK", "data": receipt, "world_id": r["world_id"]}
+                if result.success and receipt
+                else failure("CONFLICT", "REVALIDATE_CHANGESET"),
+            )
+
+    def _answer(self, r: dict[str, Any], answer: dict[str, Any]) -> None:
+        if r.get("native"):
+            self.review_result.emit(answer)
+        elif self._session:
+            self._requests.pop(r["request_id"], None)
+            self._session.complete(dict(request_id=r["request_id"], result=answer))
 
     def _expired(self, identifier: str) -> bool:
         session = self._session
@@ -175,6 +254,9 @@ class McpCoordinator(QObject):
     @Slot()
     def stop(self, reason: str = "SESSION_ENDED") -> None:
         """Revoke before asynchronous socket shutdown; never wait on the GUI."""
+        from uuid import uuid4
+
+        self.native_generation = str(uuid4())
         self._semantic_refresh.stop()
         self._experiments.reset()
         self._experiment_preparations.clear()
@@ -335,7 +417,13 @@ class McpCoordinator(QObject):
                 self._lore_epoch,
             )
             request["semantic_state"] = self._semantic_state
-            if request["tool"] in ("validate_changeset", "get_authoring_baseline"):
+            if request["tool"] in (
+                "validate_changeset",
+                "get_authoring_baseline",
+                "submit_changeset",
+                "get_changeset_status",
+            ):
+                request["deadline"] = time.monotonic() + 10
                 self.authoring.emit(request)
             else:
                 self.requested.emit(request)

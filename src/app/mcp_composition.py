@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMenu
@@ -70,6 +70,25 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
             "world_now": window.timeline.get_current_time(),
             "playhead": window.timeline.get_playhead_time(),
         },
+    )
+
+    def submit(command: Any, keys: list[str]) -> bool:
+        for kind in ("entity", "event"):
+            editor = getattr(window, kind + "_editor", None)
+            if (
+                editor
+                and getattr(editor, "current_" + kind + "_id", None) in keys
+                and editor.has_unsaved_changes()
+            ):
+                return False
+        commands = window.command_coordinator
+        return not commands.history_operation_pending and commands.try_execute_command(
+            command
+        )
+
+    coordinator.submit_command = submit
+    worker.command_finished.connect(
+        coordinator.command_finished, Qt.ConnectionType.QueuedConnection
     )
     window.timeline.playhead_time_changed.connect(coordinator.view_changed)
     window.timeline.current_time_changed.connect(coordinator.view_changed)

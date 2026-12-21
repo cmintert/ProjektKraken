@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** 9a1d088c
+**Commit:** 30e1ec4a
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-21)* **MCP (KRT-183)**. Persist inert proposals and return verified receipts for direct edits with retry coverage.
 
 - *(2026-12-21)* **MCP (KRT-183)**. Migrate world ledgers and verify mixed Undo/Redo and rollback on late revocation.
 

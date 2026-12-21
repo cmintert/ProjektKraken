@@ -81,6 +81,9 @@ class McpSession:
             if tool == "get_capabilities" and isinstance(result.get("data"), dict):
                 data = result["data"]
                 data["authoring"] = self.authority.describe(client, sid)
+                data["saved_world_writes"] = data["authoring"]["mode"] == "direct"
+                if data["authoring"]["mode"] != "read":
+                    data["read_only"] = False
             return result
         except TimeoutError:
             return failure("TIMEOUT")

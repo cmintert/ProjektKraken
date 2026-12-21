@@ -93,7 +93,7 @@ class McpChangesCommand(BaseCommand):
         data = row["changeset"]
         world = data["world_id"]
         store = Changes(db_service.require_connection(), world)
-        plan = prepare(db_service, world, data, row["ids"])
+        plan = prepare(db_service, world, data, row["ids"], row.get("stamp"))
         root = StrictChanges(plan.root.commands, self.title)
         self.effect = root
         if plan.timing:
