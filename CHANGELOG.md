@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** 8f0bc945
+**Commit:** e9254bbe
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-21)* **MCP (KRT-183)**. Record the transport, timing, rollback and portability baseline.
 
 - *(2026-12-21)* **Explorer performance (KRT-189)**. Defer hidden Entity World
   Context reads and wait for the current snapshot before polling connections.
