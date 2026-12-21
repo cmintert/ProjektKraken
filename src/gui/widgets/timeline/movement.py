@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import deque
-from copy import deepcopy
 from dataclasses import replace
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
@@ -93,6 +92,7 @@ class TimelineMovementPresenter(QObject):
         self.sequence = 0
         self.applied_sequence = 0
         self.intent: dict[str, Any] | None = None
+        self.awaiting_review = False
         self.snapshot: dict[str, Any] = {}
         self.originals: dict[EventItem, tuple[Event, QPointF]] = {}
         self.items: dict[str, list[EventItem]] = {}
@@ -274,24 +274,51 @@ class TimelineMovementPresenter(QObject):
             )
 
     def finish(self, identity: str, target: float) -> None:
-        """Restore accepted appearances before full-world review and application."""
-        intent, requested, initial = (
-            deepcopy(self.intent),
-            self.last_target,
-            self.initial_target,
-        )
-        self.cancel()
-        if intent is not None and requested is not None and requested != initial:
-            self.move_requested.emit({**intent, "target": requested})
+        """Freeze calculated rows. The item's x may lag the last pointer target."""
+        if self.intent is None or self.intent["event_id"] != identity:
+            return
+        if self.last_target is None or self.last_target == self.initial_target:
+            self.cancel()
+            return
+        request = {**self.intent, "target": self.last_target}
+        self.intent = None
+        self.awaiting_review = True
+        self._stop_calculation()
+        if (
+            self.outline is not None
+            and identity in self.rows
+            and self.applied_sequence == self.sequence
+        ):
+            self.outline.setVisible(False)
+        self.move_requested.emit(request)
 
-    def cancel(self) -> None:
-        """Remove provisional feedback and restore only appearances actually touched."""
-        self.session += 1
-        self.cancelled.emit()
+    def show_review(self, updated: dict[str, dict[str, Any]]) -> None:
+        """Settle every visible copy from the full plan before the modal loop."""
+        if not self.awaiting_review:
+            return
+        if self.outline is not None:
+            self.outline.setVisible(False)
+        for identity in self.items.keys() & (updated.keys() | self.rows.keys()):
+            event = updated.get(identity)
+            row = None
+            if event is not None and event["lore_date"] is not None:
+                row = {
+                    "lore_date": event["lore_date"],
+                    "lore_duration": event["lore_duration"],
+                    "temporal": event["attributes"].get("_temporal_v2"),
+                }
+            if row != self.rows.get(identity):
+                self._apply_row(identity, row)
+        self._refresh_lines(self.rows.keys() | updated.keys())
+        self.view.viewport().update()
+
+    def _stop_calculation(self) -> None:
         self.presentation_timer.stop()
         self._presentation_queue.clear()
         self._queued.clear()
-        changed = set(self.rows)
+
+    def cancel(self) -> None:
+        """Remove provisional feedback and restore only appearances actually touched."""
         for item, (original, position) in self.originals.items():
             item._is_dragging = False
             item.set_preview_event(original)
@@ -299,6 +326,15 @@ class TimelineMovementPresenter(QObject):
             self.view._dependencies.update_preview(
                 original, EventItem._calendar_converter
             )
+        self.retire()
+        self.cancelled.emit()
+
+    def retire(self) -> None:
+        """Release session state without replaying old geometry on success."""
+        self.session += 1
+        self.awaiting_review = False
+        self._stop_calculation()
+        changed = {event.id for event, _ in self.originals.values()}
         self.originals.clear()
         self.items.clear()
         self.rows = {}
@@ -309,8 +345,11 @@ class TimelineMovementPresenter(QObject):
         if self.outline is not None:
             self.view.graphics_scene.removeItem(self.outline)
             self.outline = None
+        was_active = self.view._dependencies.preview_active
         self.view._dependencies.end_preview()
         self._refresh_lines(changed)
+        if was_active:
+            self.view._schedule_dependency_routes()
         self.view.viewport().update()
 
     def _refresh_lines(self, identities: set[str]) -> None:
@@ -322,5 +361,3 @@ class TimelineMovementPresenter(QObject):
             )
             if line is not None and item is not None:
                 line.setLine(item.x(), -self.view.RULER_HEIGHT, item.x(), item.y())
-        if self.intent is None and identities:
-            self.view._schedule_dependency_routes()

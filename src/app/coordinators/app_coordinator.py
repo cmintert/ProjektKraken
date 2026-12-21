@@ -305,7 +305,7 @@ class AppCoordinator(QObject):
             thread,
             lambda: window.worker.db_service,
             lambda: str(window.db_path),
-            window.command_coordinator.execute_command,
+            window.command_coordinator.try_execute_command,
         )
         window.command_coordinator.defer_command = self.event_timing.intercept
         self.event_timing.failed.connect(self.editor.on_temporal_command_result)
@@ -319,9 +319,20 @@ class AppCoordinator(QObject):
 
         self.timeline_movement = TimelineMovementCoordinator(
             window.timeline.view.movement,
-            self.editor.command_requested.emit,
+            window.command_coordinator.try_execute_command,
             self,
             lambda: str(window.db_path),
+        )
+        self.event_timing.movement_prepared.connect(self.timeline_movement.show_review)
+        self.timeline_movement.review_cancelled.connect(
+            self.event_timing.cancel_command
+        )
+        self.event_timing.failed.connect(self.timeline_movement.on_command_finished)
+        self.data.before_command_refresh.connect(
+            self.timeline_movement.on_command_finished
+        )
+        window.worker.initialized.connect(
+            window.timeline.view.movement.cancel, Qt.ConnectionType.QueuedConnection
         )
         window.worker.initialized.connect(
             self.event_timing.cancel, Qt.ConnectionType.QueuedConnection

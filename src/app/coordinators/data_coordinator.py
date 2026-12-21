@@ -55,6 +55,7 @@ class DataCoordinator(BaseCoordinator):
     from the DataHandler to the appropriate UI widgets.
     """
 
+    before_command_refresh = Signal(object)
     lore_mutation_applied = Signal(str, str, str)
     events_cache_changed = Signal()
     editor_hydrated = Signal(str, str)
@@ -588,6 +589,8 @@ class DataCoordinator(BaseCoordinator):
     def forward_command_result(self, result: CommandResult) -> None:
         """Graph actions reach refresh handlers after command world validation."""
         if not is_graph_connection_result(result):
+            # Resolve transient appearances before effects replace scene items.
+            self.before_command_refresh.emit(result)
             self.main_window.data_handler.on_command_finished(result)
 
     def apply_graph_command(self, result: CommandResult) -> None:

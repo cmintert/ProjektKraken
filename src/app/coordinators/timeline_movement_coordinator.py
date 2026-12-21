@@ -8,7 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 
-from src.commands.base_command import BaseCommand
+from src.commands.base_command import BaseCommand, CommandResult
 from src.commands.timeline_move_command import TimelineMoveCommand
 from src.gui.widgets.timeline.movement import TimelineMovementPresenter
 from src.services.event_timing.preview_worker import MovementPreviewWorker
@@ -19,11 +19,12 @@ class TimelineMovementCoordinator(QObject):
 
     initialize_requested = Signal(str)
     calculation_requested = Signal(str)
+    review_cancelled = Signal(str)
 
     def __init__(
         self,
         presenter: TimelineMovementPresenter,
-        submit: Callable[[BaseCommand], None],
+        submit: Callable[[BaseCommand], bool | None],
         parent: QObject,
         world: Callable[[], str] = lambda: "",
     ) -> None:
@@ -34,6 +35,7 @@ class TimelineMovementCoordinator(QObject):
         self.pending: dict[str, Any] | None = None
         self.busy = False
         self.session = -1
+        self.command_id: str | None = None
         self._closed = False
         self.preview_thread = QThread(self)
         self.worker = MovementPreviewWorker()
@@ -102,11 +104,40 @@ class TimelineMovementCoordinator(QObject):
 
     def commit(self, intent: dict[str, Any]) -> None:
         """Preview results never authorize writes; use full-world command review."""
-        if self.drag_world == self.world():
-            self.submit(TimelineMoveCommand({**intent, "world_id": self.drag_world}))
+        self._stop_worker_session()
+        if self._closed or self.drag_world != self.world():
+            self.presenter.cancel()
+            return
+        command = TimelineMoveCommand({**intent, "world_id": self.drag_world})
+        self.command_id = command.command_id
+        if self.submit(command) is False:
+            self.presenter.cancel()
+
+    @Slot(str, object)
+    def show_review(self, command_id: str, updated: dict[str, Any]) -> None:
+        """Only the current gesture may replace its frozen preview."""
+        if command_id == self.command_id:
+            self.presenter.show_review(updated)
+
+    @Slot(object)
+    def on_command_finished(self, result: CommandResult) -> None:
+        """Match both review failures and wrapped command results by original ID."""
+        if not self.command_id or result.data.get("command_id") != self.command_id:
+            return
+        self.command_id = None
+        if result.success and self.drag_world == self.world():
+            self.presenter.retire()
+        else:
+            self.presenter.cancel()
 
     def cancel(self) -> None:
         """Cancel the session, not each useful in-flight calculation."""
+        self._stop_worker_session()
+        if self.command_id:
+            command_id, self.command_id = self.command_id, None
+            self.review_cancelled.emit(command_id)
+
+    def _stop_worker_session(self) -> None:
         self.timer.stop()
         self.pending = None
         self.worker.cancel_session(self.session)

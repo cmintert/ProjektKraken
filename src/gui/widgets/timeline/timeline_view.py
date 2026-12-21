@@ -363,14 +363,7 @@ class TimelineView(QGraphicsView):
         return round(candidate, 4)
 
     def _on_event_drag_complete(self, event_id: str, new_lore_date: float) -> None:
-        """Called when an event item is dragged to a new position. Emits the
-        event_date_changed signal for persistence.
-
-        Args:
-            event_id: The ID of the event that was moved.
-            new_lore_date: The new lore_date value.
-
-        """
+        """Finish the gesture using the presenter's last requested pointer date."""
         self.movement.finish(event_id, new_lore_date)
 
     def _update_corner_widget(self, theme: dict) -> None:
@@ -1865,7 +1858,9 @@ class TimelineView(QGraphicsView):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Escape cancels the current event movement without changing navigation."""
-        if event.key() == Qt.Key.Key_Escape and self.movement.intent is not None:
+        if event.key() == Qt.Key.Key_Escape and (
+            self.movement.intent is not None or self.movement.awaiting_review
+        ):
             self.movement.cancel()
             event.accept()
             return

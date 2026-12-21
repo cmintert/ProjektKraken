@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** c215898f
+**Commit:** 0570f0d6
 ---
 
 # Changelog
@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- *(2026-12-21)* **Timeline movement (KRT-257)**. Retained proposed Event
+  positions during review and restored them on cancellation or failure. Added
+  regression coverage for chain movement, duplicate Events and dependency routes.
 - *(2026-12-20)* **Markdown editing (KRT-254)**. Callout edits respect the first
   selected line in either direction and preserve unchanged headers. Inserting a
   task keeps list numbering and protects tables and callout headers. Updated

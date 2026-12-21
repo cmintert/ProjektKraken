@@ -82,10 +82,204 @@ def test_dependent_pointer_drag_previews_then_submits_detached_intent(
     qtbot.mouseRelease(
         view.viewport(), Qt.MouseButton.LeftButton, pos=start + QPoint(60, 20)
     )
-    assert item.event.to_dict() == original
+    assert item.x() == submitted[0].intent["target"] * view.scale_factor
+    assert view._temporal_context.events_json == original_sources
     assert len(submitted) == 1
     assert submitted[0].intent["mode"] == "offset"
     assert submitted[0].intent["target"] > original["lore_date"]
+
+
+@pytest.mark.parametrize("action", ["apply", "failure", "cancel", "escape", "close"])
+def test_chain_review_retains_positions_until_outcome(
+    moving_timeline, qtbot, qapp, db_service, monkeypatch, action
+):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMessageBox
+
+    from src.app.command_coordinator import CommandCoordinator
+    from src.app.coordinators.data_coordinator import DataCoordinator
+    from src.app.coordinators.event_timing_coordinator import EventTimingCoordinator
+    from src.app.data_handler import DataHandler
+    from src.commands.registry import get_command_types
+    from src.gui.dialogs.event_timing_review_dialog import EventTimingReviewDialog
+    from src.gui.widgets.timeline.event_item import EventItem
+    from src.services.event_timing.planning import converter_from_snapshot
+    from src.services.event_timing.store import capture, discard
+    from src.services.worker import DatabaseWorker
+
+    widget, _, _, movement = moving_timeline
+    view = widget.view
+    for event in view._temporal_context.events():
+        db_service.insert_event(event)
+
+    def refresh():
+        snapshot = capture(db_service)
+        view.set_temporal_context(
+            TemporalResolutionContext.build(
+                [Event.from_dict(row) for row in snapshot["events"]],
+                converter_from_snapshot(snapshot),
+            )
+        )
+
+    refresh()
+    root, child = (view._event_items[key] for key in ("root", "child"))
+    duplicate = EventItem(child.event, view.scale_factor)
+    view.graphics_scene.addItem(duplicate)
+    view._duplicate_event_items.append(duplicate)
+    copies = (root, child, duplicate)
+    original = [item.x() for item in copies]
+    proposed = [x + 3 * view.scale_factor for x in original]
+    outgoing, failures, observations, warnings = [], [], [], []
+    commands = CommandCoordinator(widget)
+    worker = DatabaseWorker(db_service.db_path, get_command_types())
+    worker.db_service = db_service
+    widget.data_handler = DataHandler()
+    data = DataCoordinator(widget)
+    data.before_command_refresh.connect(movement.on_command_finished)
+    widget.data_handler.lore_mutation_ready.connect(view.apply_event_effects)
+    worker.command_finished.connect(data.forward_command_result)
+    worker.command_finished.connect(commands.on_command_result)
+    commands.command_requested.connect(outgoing.append)
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: None)
+    movement.world = lambda: db_service.db_path
+    timing = EventTimingCoordinator(
+        widget,
+        qapp.thread(),
+        lambda: db_service,
+        movement.world,
+        commands.execute_command,
+    )
+    commands.defer_command = timing.intercept
+    movement.submit = commands.execute_command
+    timing.movement_prepared.connect(movement.show_review)
+    timing.failed.connect(movement.on_command_finished)
+    timing.failed.connect(failures.append)
+    movement.review_cancelled.connect(timing.cancel_command)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    native_exec = EventTimingReviewDialog.exec
+
+    def review(dialog):
+        def choose():
+            observations.append(
+                (
+                    dialog.isVisible(),
+                    [item.x() for item in copies],
+                    db_service.get_event("root").lore_date,
+                    bool(outgoing or commands.undo_stack),
+                    view._dependencies.preview_active,
+                )
+            )
+            if action == "escape":
+                qtbot.keyClick(dialog, Qt.Key.Key_Escape)
+            elif action == "close":
+                dialog.close()
+            elif action == "cancel":
+                dialog.cancel_button.click()
+            else:
+                dialog.apply_button.click()
+
+        QTimer.singleShot(60, dialog, choose)
+        return native_exec(dialog)
+
+    monkeypatch.setattr(EventTimingReviewDialog, "exec", review)
+    presenter = view.movement
+    try:
+        presenter.mode = "chain"
+        child.setY(200)
+        view.centerOn(child.pos())
+        start = view.mapFromScene(child.pos())
+        end = start + QPoint(60, 0)
+        qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=start)
+        pointer_move(view, end)
+        if action == "apply":
+            qtbot.waitUntil(lambda: [item.x() for item in copies] == proposed)
+        # Other cases release before the throttled calculation can run.
+        qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=end)
+        qtbot.waitUntil(lambda: bool(outgoing or failures))
+        assert not warnings
+        assert observations == [(True, proposed, 10.125, False, True)]
+        if action in ("apply", "failure"):
+            assert [item.x() for item in copies] == proposed
+            (request,) = outgoing
+            if action == "failure":
+                discard(db_service, request["data"]["plan_id"])
+            else:
+                monkeypatch.setattr(
+                    child,
+                    "set_preview_event",
+                    lambda _: pytest.fail(
+                        "Successful application must not replay provisional geometry"
+                    ),
+                )
+            with qtbot.waitSignal(worker.command_finished) as completed:
+                worker.run_command(request)
+            assert completed.args[0].success == (action == "apply")
+        else:
+            assert not outgoing
+        assert not view._dependencies.preview_active
+        assert len(commands.undo_stack) == int(action == "apply")
+        assert movement.command_id is None
+        assert [item.x() for item in copies] == (
+            proposed if action == "apply" else original
+        )
+        if action == "apply":
+            refresh()
+            assert view._event_items["child"].x() == proposed[1]
+            assert db_service.get_event("root").lore_date == 13.125
+        else:
+            assert db_service.get_event("root").lore_date == 10.125
+    finally:
+        timing.shutdown()
+
+
+def test_return_to_origin_and_late_results_leave_new_drag_intact(
+    moving_timeline, qtbot
+):
+    from src.core.command import CommandResult
+
+    widget, item, submitted, movement = moving_timeline
+    presenter = widget.view.movement
+    original = item.event.lore_date
+    presenter.begin("child")
+    presenter.preview("child", 20)
+    qtbot.waitUntil(lambda: item.event.lore_date == 20)
+    presenter.preview("child", original)
+    presenter.finish("child", 20)
+    assert not submitted and not presenter.awaiting_review
+    assert item.event.lore_date == original
+
+    presenter.begin("child")
+    presenter.preview("child", 21)
+    late = movement.pending
+    presenter.finish("child", original)
+    old_id = submitted[0].command_id
+    widget.view._apply_zoom(2)
+    assert not presenter.awaiting_review and movement.command_id is None
+    presenter.begin("child")
+    presenter.preview("child", 24)
+    qtbot.waitUntil(lambda: item.event.lore_date == 24)
+    presenter.finish("child", 24)
+    presenter.present({**late, "updated": {}})
+    movement.show_review(old_id, {})
+    movement.on_command_finished(
+        CommandResult(success=False, data={"command_id": old_id})
+    )
+    assert item.event.lore_date == 24
+    assert movement.command_id == submitted[1].command_id
+
+
+def test_suspended_dispatch_restores_preview(moving_timeline, qtbot):
+    widget, item, _, coordinator = moving_timeline
+    presenter = widget.view.movement
+    original = item.event.lore_date
+    coordinator.submit = lambda _: False
+    presenter.begin(item.event.id)
+    presenter.preview(item.event.id, 20)
+    qtbot.waitUntil(lambda: item.event.lore_date == 20)
+    presenter.finish(item.event.id, 20)
+    assert item.event.lore_date == original
+    assert not presenter.awaiting_review
+    assert coordinator.command_id is None
 
 
 def test_escape_restores_preview_and_release_does_not_submit(moving_timeline, qtbot):
@@ -234,6 +428,32 @@ def test_geometry_context_changes_cancel_pending_outline(moving_timeline, change
     assert presenter.intent is None
     assert presenter.outline is None
     assert not submitted
+
+
+def test_rejection_restores_dependency_path_and_guide(moving_timeline, qtbot):
+    from src.core.command import CommandResult
+    from src.core.timeline_visibility import DependencyVisibility
+
+    widget, item, submitted, movement = moving_timeline
+    view = widget.view
+    view.set_dependency_visibility(DependencyVisibility.ALL)
+    view._prepare_dependency_routes()
+    ((_, _, curve),) = view._dependencies._settled_pairs
+    path = curve.path()
+    guide = view._drop_lines["child"]
+    original_x = guide.line().x1()
+    view.movement.begin("child")
+    view.movement.preview("child", 20)
+    qtbot.waitUntil(lambda: item.event.lore_date == 20)
+    view.movement.finish("child", 20)
+    assert guide.line().x1() != original_x
+    movement.on_command_finished(
+        CommandResult(success=False, data={"command_id": submitted[0].command_id})
+    )
+    assert guide.line().x1() == original_x
+    assert view._dependency_route_timer.isActive()
+    qtbot.waitUntil(lambda: not view._dependency_route_timer.isActive())
+    assert view._dependencies._settled_pairs[0][2].path() == path
 
 
 def test_no_obstacle_routing_runs_during_drag(moving_timeline, qtbot, monkeypatch):

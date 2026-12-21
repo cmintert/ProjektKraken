@@ -28,6 +28,7 @@ class EventTimingCoordinator(QObject):
 
     requested = Signal(str)
     failed = Signal(object)
+    movement_prepared = Signal(str, object)
     resolution_prepared = Signal(str)
 
     def __init__(
@@ -36,7 +37,7 @@ class EventTimingCoordinator(QObject):
         db_thread: QThread,
         database: DatabaseProvider,
         world: Callable[[], str],
-        execute: Callable[[BaseCommand], None],
+        execute: Callable[[BaseCommand], bool | None],
     ) -> None:
         """Compose narrow thread, context, presentation and command dependencies."""
         super().__init__(parent)
@@ -113,7 +114,8 @@ class EventTimingCoordinator(QObject):
             )
             wrapped.command_id = command.command_id
             self._reset()
-            self._execute(wrapped)
+            if self._execute(wrapped) is False:
+                self._fail_command(command, "Command dispatch is suspended.")
 
     def _start_calculation(self, snapshot: dict[str, Any]) -> None:
         if self._command is None:
@@ -158,12 +160,21 @@ class EventTimingCoordinator(QObject):
         if plan.request.movement is not None and not plan.consequences:
             self._finish("No timing change.", show=False)
             return
-        if plan.needs_review and not self._review(plan):
-            self._finish("Timing changes were not applied.", show=False)
-            return
+        if plan.request.movement is not None and self._command is not None:
+            self.movement_prepared.emit(self._command.command_id, plan.updated)
+        accepted = not plan.needs_review or self._review(plan)
         if result["job"] != self._job or self._world() != self._world_id:
             return
+        if not accepted:
+            self._finish("Timing changes were not applied.", show=False)
+            return
         self._send("register", plan=plan.to_dict())
+
+    @Slot(str)
+    def cancel_command(self, command_id: str) -> None:
+        """Invalidate only the review belonging to a discarded gesture."""
+        if self._command is not None and self._command.command_id == command_id:
+            self.cancel()
 
     def _review(self, plan: TimingChangePlan) -> bool:
         dialog = EventTimingReviewDialog(plan.consequences, self._parent)
