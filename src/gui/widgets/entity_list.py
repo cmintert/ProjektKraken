@@ -7,7 +7,6 @@ from typing import List, Optional
 
 from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QListWidget,
     QListWidgetItem,
     QVBoxLayout,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
 from src.core.entities import Entity
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
+from src.gui.widgets.action_flow_layout import ActionFlowLayout
 from src.gui.widgets.empty_state_widget import EmptyStateWidget
 from src.gui.widgets.standard_buttons import StandardButton as QPushButton
 
@@ -67,7 +67,7 @@ class EntityListWidget(QWidget):
         self.btn_delete.clicked.connect(self._on_delete_clicked)
         self.btn_delete.setEnabled(False)
 
-        top_bar = QHBoxLayout()
+        top_bar = ActionFlowLayout()
         top_bar.addWidget(self.btn_create)
         top_bar.addWidget(self.btn_refresh)
         top_bar.addWidget(self.btn_delete)
@@ -79,7 +79,7 @@ class EntityListWidget(QWidget):
             "src-gui-widgets-entity-list-entitylistwidget-init-self-list-widget|explorer.browsing|help-inspect-src-gui-widgets-entity-list-entitylistwidget-init-self-list-widget",
         )
         self.list_widget.itemSelectionChanged.connect(self._on_selection_changed)
-        main_layout.addWidget(self.list_widget)
+        main_layout.addWidget(self.list_widget, 1)
 
         # Empty State
         self.empty_state = EmptyStateWidget(
@@ -95,7 +95,7 @@ class EntityListWidget(QWidget):
             ),
             "empty.EntityListWidget.__init__.80|authoring.create|help-inspect-empty-entitylistwidget-init-80",
         )
-        main_layout.addWidget(self.empty_state)
+        main_layout.addWidget(self.empty_state, 1)
 
     def set_entities(self, entities: List[Entity]) -> None:
         """Populates the list widget with the provided entities."""

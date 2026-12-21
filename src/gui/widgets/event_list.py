@@ -7,7 +7,6 @@ from typing import List, Optional
 
 from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QListWidget,
     QListWidgetItem,
     QVBoxLayout,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
 from src.core.events import Event
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
+from src.gui.widgets.action_flow_layout import ActionFlowLayout
 from src.gui.widgets.empty_state_widget import EmptyStateWidget
 from src.gui.widgets.standard_buttons import StandardButton as QPushButton
 
@@ -61,7 +61,7 @@ class EventListWidget(QWidget):
         self.btn_delete.clicked.connect(self._on_delete_clicked)
         self.btn_delete.setEnabled(False)
 
-        top_bar = QHBoxLayout()
+        top_bar = ActionFlowLayout()
         top_bar.addWidget(self.btn_refresh)
         top_bar.addWidget(self.btn_delete)
         main_layout.addLayout(top_bar)
@@ -72,7 +72,7 @@ class EventListWidget(QWidget):
             "src-gui-widgets-event-list-eventlistwidget-init-self-list-widget|explorer.browsing|help-inspect-src-gui-widgets-event-list-eventlistwidget-init-self-list-widget",
         )
         self.list_widget.itemSelectionChanged.connect(self._on_selection_changed)
-        main_layout.addWidget(self.list_widget)
+        main_layout.addWidget(self.list_widget, 1)
 
         # Empty State
         self.empty_state = EmptyStateWidget(
@@ -86,7 +86,7 @@ class EventListWidget(QWidget):
             ),
             "empty.EventListWidget.__init__.74|authoring.create|help-inspect-empty-eventlistwidget-init-74",
         )
-        main_layout.addWidget(self.empty_state)
+        main_layout.addWidget(self.empty_state, 1)
 
     def set_events(self, events: List[Event]) -> None:
         """Populates the list widget with the provided events.

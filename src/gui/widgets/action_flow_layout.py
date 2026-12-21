@@ -199,9 +199,10 @@ class ActionFlowLayout(QLayout):
                 right_edges.get(rect.y(), rect.right()), rect.right()
             )
         for item, rect in placements:
-            offset = (
-                area.right() - right_edges[rect.y()]
-                if self.alignment() & Qt.AlignmentFlag.AlignRight
-                else 0
-            )
+            remaining = area.right() - right_edges[rect.y()]
+            offset = 0
+            if self.alignment() & Qt.AlignmentFlag.AlignRight:
+                offset = remaining
+            elif self.alignment() & Qt.AlignmentFlag.AlignHCenter:
+                offset = max(0, remaining) // 2
             item.setGeometry(rect.translated(offset, 0))

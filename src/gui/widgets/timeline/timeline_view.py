@@ -305,9 +305,14 @@ class TimelineView(QGraphicsView):
         smaller than the content. We override this to allow free resizing.
 
         Returns:
-            QSize: A small minimum size (200x100) to allow shrinking.
+            QSize: Reserve room for empty guidance while it is visible.
 
         """
+        if hasattr(self, "_empty_state") and not self._empty_state.isHidden():
+            viewport = self.viewport()
+            content = self._empty_state.heightForWidth(viewport.width())
+            chrome = self.height() - viewport.height()
+            return QSize(200, self.RULER_HEIGHT + content + chrome)
         return QSize(200, 100)
 
     def sizeHint(self) -> QSize:
@@ -421,10 +426,17 @@ class TimelineView(QGraphicsView):
             # Update label positions
             self._update_label_overlay()
 
-        # Keep empty state overlay centered in viewport
+        # Reserve the sticky ruler for dates and playhead scrubbing.
         if hasattr(self, "_empty_state"):
             vp = self.viewport()
-            self._empty_state.setGeometry(0, 0, vp.width(), vp.height())
+            self._empty_state.setGeometry(
+                0,
+                self.RULER_HEIGHT,
+                vp.width(),
+                max(0, vp.height() - self.RULER_HEIGHT),
+            )
+            if not self._empty_state.isHidden():
+                self.updateGeometry()
 
     # Height allocated for sticky parent context tier
     CONTEXT_TIER_HEIGHT = 14
@@ -775,6 +787,7 @@ class TimelineView(QGraphicsView):
         self._reconcile_event_items(prepared, presentations)
         self._layout_generation += 1
         self._empty_state.setVisible(not self.events and not self._recurring_events)
+        self.updateGeometry()
         if not self.events and not self._recurring_events:
             self._empty_state.raise_()
         self.repack_events()
@@ -905,6 +918,7 @@ class TimelineView(QGraphicsView):
             self._layout_generation += 1
         self._reconcile_event_items(prepared)
         self._empty_state.setVisible(not self.events and not self._recurring_events)
+        self.updateGeometry()
         if not self.events:
             self._incremental_layout_timer.stop()
             self._lane_history.clear()

@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** 0570f0d6
+**Commit:** bea47f07
 ---
 
 # Changelog
@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- *(2026-12-21)* **Workspace empty states (KRT-258)**. Centered guidance and
+  wrapped actions across eight views, kept the Timeline ruler clear, and
+  wrapped list controls in narrow panels. Added layout and navigation tests.
 - *(2026-12-21)* **Timeline movement (KRT-257)**. Retained proposed Event
   positions during review and restored them on cancellation or failure. Added
   regression coverage for chain movement, duplicate Events and dependency routes.

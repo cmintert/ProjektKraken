@@ -9,6 +9,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QLabel,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -44,13 +45,13 @@ class EmptyStateWidget(QWidget):
 
         """
         super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         # Main layout centered vertically and horizontally
         main_layout = QVBoxLayout(self)
-        main_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        main_layout.setContentsMargins(24, 24, 24, 24)
+        main_layout.setContentsMargins(8, 8, 8, 8)
         main_layout.setSpacing(8)
+        main_layout.addStretch(1)
 
         # Title label
         self._title_label = QLabel(title)
@@ -73,6 +74,7 @@ class EmptyStateWidget(QWidget):
         self._button_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._button_layout.setSpacing(8)
         main_layout.addLayout(self._button_layout)
+        main_layout.addStretch(1)
 
         self.hide()  # Hidden by default
 

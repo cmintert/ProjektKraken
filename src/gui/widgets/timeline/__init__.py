@@ -78,6 +78,7 @@ class TimelineWidget(QWidget):
 
         main_layout = QVBoxLayout(self)
         main_layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        main_layout.setVerticalSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         main_layout.setSpacing(0)
         main_layout.setContentsMargins(0, 0, 0, 0)
         StyleHelper.apply_panel_spacing(main_layout)
