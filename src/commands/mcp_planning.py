@@ -1,0 +1,258 @@
+"""Translate a bounded authoring request into canonical commands without writing."""
+
+import math
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from src.commands.base_command import BaseCommand
+from src.commands.composite_command import CompositeCommand
+from src.commands.entity_commands import CreateEntityCommand, UpdateEntityCommand
+from src.commands.event_commands import CreateEventCommand, UpdateEventCommand
+from src.commands.event_timing_intents import request_for_command, timing_intent
+from src.commands.relation_commands import AddRelationCommand, UpdateRelationCommand
+from src.core.markdown_content import extract_wikilinks
+from src.core.mcp_access import McpFailure
+from src.services.authored_relation_service import AuthoredRelationService
+from src.services.db_service import DatabaseService
+from src.services.event_timing.planning import TimingChangePlan, prepare_change
+from src.services.event_timing.store import capture
+from src.services.mcp_baselines import baseline
+from src.services.mcp_facts import saved_tags
+
+LIMIT = 20
+_FIELDS = {"name", "type", "description", "tags"}
+_TIMING = {"lore_date", "lore_duration"}
+_REL = {"rel_type", "notes", "citation"}
+_REF = {"kind", "id", "expected_revision"}
+
+
+def require(valid: object, reason: str = "INVALID_OPERATION") -> None:
+    """Report only fixed public reasons."""
+    if not valid:
+        raise McpFailure("INVALID_ARGUMENT", reason)
+
+
+def _text(value: Any) -> str:
+    require(isinstance(value, str) and value.strip())
+    return value.strip()
+
+
+def _targets(text: str) -> set[str]:
+    return {link.target for link in extract_wikilinks(text)}
+
+
+@dataclass
+class Prepared:
+    """Worker-local plan. Only detached payloads cross the queue."""
+
+    root: CompositeCommand
+    ids: dict[str, str]
+    groups: set[str]
+    touched: dict[str, str]
+    timing: TimingChangePlan | None
+
+
+def _record(
+    db: DatabaseService, kind: str, key: str, create: bool, fields: dict[str, Any]
+) -> BaseCommand:
+    event = kind == "event"
+    require(fields and set(fields) <= (_FIELDS | _TIMING if event else _FIELDS))
+    current = None if create else (db.get_event(key) if event else db.get_entity(key))
+    for name in ("name", "type"):
+        if name in fields or (create and (name == "name" or not event)):
+            fields[name] = _text(fields.get(name))
+    if "description" in fields:
+        description = fields["description"]
+        require(
+            isinstance(description, str)
+            and _targets(description)
+            == _targets(current.description if current else ""),
+            "WIKILINK_CHANGE",
+        )
+    attrs = dict(current.attributes) if current else {}
+    if "tags" in fields:
+        tags = fields.pop("tags")
+        require(isinstance(tags, list))
+        attrs["_tags"] = list({_text(t).casefold(): _text(t) for t in tags}.values())
+    elif current:
+        attrs["_tags"] = [t["name"] for t in saved_tags(db, current)]
+    if attrs:
+        fields["attributes"] = attrs
+    if event:
+        _timing(db, key, create, fields)
+        if create:
+            return CreateEventCommand(dict(fields, id=key), select_after_create=False)
+        return UpdateEventCommand(key, fields)
+    if create:
+        return CreateEntityCommand(dict(fields, id=key), select_after_create=False)
+    return UpdateEntityCommand(key, fields)
+
+
+def _timing(
+    db: DatabaseService, key: str, create: bool, fields: dict[str, Any]
+) -> None:
+    if create:
+        require("lore_date" in fields)
+    elif not _TIMING.intersection(fields):
+        fields["__preserve_timing"] = True
+        return
+    else:
+        event = db.get_event(key)
+        require(
+            event
+            and event.lore_date is not None
+            and not event.is_recurring
+            and not event.temporal_expression,
+            "ADVANCED_TIMING",
+        )
+    for field in _TIMING.intersection(fields):
+        value = fields[field]
+        require(
+            type(value) in (float, int)
+            and math.isfinite(value)
+            and (field != "lore_duration" or value >= 0),
+            "INVALID_TIMING",
+        )
+
+
+def _saved(db: DatabaseService, world: str, ref: dict[str, Any]) -> str:
+    require(isinstance(ref, dict) and set(ref) == _REF)
+    key = _text(ref["id"])
+    if (
+        baseline(db, world, ref["kind"], key)["expected_revision"]
+        != ref["expected_revision"]
+    ):
+        raise McpFailure("CONFLICT", "STALE_OBJECT")
+    return key
+
+
+def _endpoint(
+    db: DatabaseService,
+    world: str,
+    ref: dict[str, Any],
+    created: dict[str, tuple[str, str]],
+) -> str:
+    require(isinstance(ref, dict) and ref.get("kind") in ("entity", "event"))
+    if "temp_id" not in ref:
+        return _saved(db, world, ref)
+    require(set(ref) == {"kind", "temp_id"})
+    kind, key = created.get(_text(ref["temp_id"]), ("", ""))
+    require(kind == ref["kind"], "INVALID_REFERENCE")
+    return key
+
+
+def _relation(
+    db: DatabaseService,
+    world: str,
+    key: str,
+    create: bool,
+    fields: dict[str, Any],
+    created: dict[str, tuple[str, str]],
+) -> BaseCommand:
+    row = {} if create else db.get_relation(key) or {}
+    require(fields and set(fields) <= (_REL | {"source", "target"} if create else _REL))
+    rel_type = _text(fields.get("rel_type", row.get("rel_type")))
+    for name in (rel_type, row.get("rel_type", "")):
+        AuthoredRelationService.require_authored_type(name)
+    attrs = dict(row.get("attributes") or {})
+    for name in ("notes", "citation"):
+        if name in fields:
+            value = fields[name]
+            require(value is None or isinstance(value, str))
+            if value is None:
+                attrs.pop(name, None)
+            else:
+                attrs[name] = value
+    if create:
+        source = _endpoint(db, world, fields.get("source", {}), created)
+        target = _endpoint(db, world, fields.get("target", {}), created)
+        command = AddRelationCommand(source, target, rel_type, attrs)
+        command._created_rel_ids = [key]
+        return command
+    return UpdateRelationCommand(key, row["target_id"], rel_type, attrs, expected=row)
+
+
+def _operations(data: dict[str, Any], world: str) -> list[dict[str, Any]]:
+    require(
+        set(data)
+        <= {
+            "version",
+            "world_id",
+            "title",
+            "operations",
+            "dependencies",
+            "idempotency_key",
+            "confirmation",
+        }
+    )
+    require(type(data.get("version")) is int and data["version"] == 1)
+    if data.get("world_id") != world:
+        raise McpFailure("WORLD_CHANGED")
+    _text(data.get("title"))
+    _text(data.get("idempotency_key"))
+    ops = data.get("operations")
+    deps = data.get("dependencies", [])
+    require(
+        isinstance(ops, list)
+        and 0 < len(ops) <= LIMIT
+        and all(isinstance(op, dict) for op in ops),
+        "OPERATION_LIMIT",
+    )
+    require(isinstance(deps, list) and len(deps) <= LIMIT, "DEPENDENCY_LIMIT")
+    return ops
+
+
+def prepare(
+    db: DatabaseService,
+    world: str,
+    data: dict[str, Any],
+    ids: dict[str, str] | None = None,
+) -> Prepared:
+    """Resolve saved and temporary identities before planning the entire batch."""
+    ops = _operations(data, world)
+    for dep in data.get("dependencies", []):
+        _saved(db, world, dep)
+    created: dict[str, tuple[str, str]] = {}
+    touched: dict[str, str] = {}
+    groups: set[str] = set()
+    commands: list[BaseCommand] = []
+    for op in sorted(ops, key=lambda x: str(x.get("operation")).endswith("_relation")):
+        fields = dict(op)
+        verb, _, kind = _text(fields.pop("operation", None)).partition("_")
+        require(
+            verb in ("create", "update") and kind in ("entity", "event", "relation")
+        )
+        create = verb == "create"
+        groups.add("create" if create else "modify")
+        if create:
+            temp = _text(fields.pop("temp_id", None))
+            require(temp not in created, "DUPLICATE_TEMP_ID")
+            key = ids[temp] if ids is not None else str(uuid.uuid4())
+            created[temp] = (kind, key)
+        else:
+            key = _saved(
+                db,
+                world,
+                dict(
+                    kind=kind,
+                    id=fields.pop("id", None),
+                    expected_revision=fields.pop("expected_revision", None),
+                ),
+            )
+        require(key not in touched, "DUPLICATE_TARGET")
+        touched[key] = kind
+        commands.append(
+            _relation(db, world, key, create, fields, created)
+            if kind == "relation"
+            else _record(db, kind, key, create, fields)
+        )
+    root = CompositeCommand(commands, data["title"])
+    plan = None
+    if timing_intent(root):
+        snapshot = capture(db)
+        plan = prepare_change(snapshot, request_for_command(root, snapshot))
+        require(not plan.errors, "TIMING_CONFLICT")
+    return Prepared(
+        root, {t: k for t, (_, k) in created.items()}, groups, touched, plan
+    )

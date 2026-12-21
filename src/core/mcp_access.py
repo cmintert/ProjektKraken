@@ -18,6 +18,8 @@ TOOLS = EXPERIMENT_TOOLS + (
     "browse_relationships",
     "get_capabilities",
     "request_capabilities",
+    "validate_changeset",
+    "get_authoring_baseline",
     "get_object_summary",
     "read_object_section",
     "read_context_section",

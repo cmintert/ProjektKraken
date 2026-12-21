@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** ab230206
+**Commit:** 8456ffc2
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-21)* **MCP (KRT-183)**. Add revision reads, typed changeset validation, queued timing planning and conflict tests.
 
 - *(2026-12-21)* **MCP (KRT-183)**. Add profile and process identity, native permission controls and grant isolation tests.
 

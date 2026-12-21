@@ -51,6 +51,20 @@ def create_catalogue(
     )
     register_generation_tools(server, call)
 
+    @server.tool(annotations=annotations)
+    @tool_adapter
+    async def get_authoring_baseline(
+        kind: Literal["entity", "event", "relation"], id: str
+    ) -> dict[str, Any]:
+        """Get a saved object revision for an update, dependency or relation endpoint."""
+        return await call("get_authoring_baseline", dict(kind=kind, id=id))
+
+    @server.tool(annotations=annotations)
+    @tool_adapter
+    async def validate_changeset(changeset: dict[str, Any]) -> dict[str, Any]:
+        """Validate without saving. Inspect timing consequences before submission."""
+        return await call("validate_changeset", dict(changeset=changeset))
+
     @server.tool(
         annotations=ToolAnnotations(
             read_only_hint=False, destructive_hint=False, open_world_hint=False

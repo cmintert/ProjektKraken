@@ -28,6 +28,7 @@ class McpCoordinator(QObject):
 
     changed = Signal(dict)
     requested = Signal(dict)
+    authoring = Signal(dict)
     _admitted = Signal(dict)
     _started = Signal(dict)
     _prepare = Signal(dict)
@@ -72,6 +73,23 @@ class McpCoordinator(QObject):
         self._semantic_refresh.setSingleShot(True)
         self._semantic_refresh.setInterval(300)
         self._semantic_refresh.timeout.connect(self.prepare_semantic)
+        from src.app.mcp_authoring import AuthoringTask
+
+        def authority(generation: str) -> Any:
+            session = self._session
+            return (
+                session.authority
+                if session and session.generation == generation
+                else None
+            )
+
+        self.author_task = AuthoringTask(database, authority)
+        self.author_task.moveToThread(db_thread)
+        db_thread.finished.connect(self.author_task.deleteLater)
+        self.authoring.connect(self.author_task.run, Qt.ConnectionType.QueuedConnection)
+        self.author_task.finished.connect(
+            self._completed, Qt.ConnectionType.QueuedConnection
+        )
         self._task = McpReadTask(database, self._expired)
         self._task.moveToThread(db_thread)
         db_thread.finished.connect(self._task.deleteLater)
@@ -317,7 +335,10 @@ class McpCoordinator(QObject):
                 self._lore_epoch,
             )
             request["semantic_state"] = self._semantic_state
-            self.requested.emit(request)
+            if request["tool"] in ("validate_changeset", "get_authoring_baseline"):
+                self.authoring.emit(request)
+            else:
+                self.requested.emit(request)
 
     @Slot(dict)
     def _completed(self, response: dict[str, Any]) -> None:
