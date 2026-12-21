@@ -46,6 +46,11 @@ class Authority:
         self.sessions: dict[str, Grant] = {}
         self.active = True
 
+    def disconnect(self, sid: str) -> None:
+        """Invalidate the process grant before accepting another request."""
+        with self.lock:
+            self.sessions.pop(sid, None)
+
     def close(self) -> None:
         """Invalidate all queued work."""
         with self.lock:

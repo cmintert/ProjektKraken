@@ -19,6 +19,34 @@ Your assistant has its own account and availability requirements.
 5. In your assistant, ask it to identify the shared world, then retrieve a known
    Entity or Event. Check the returned record IDs and dates against Kraken.
 
+## Authorise an editing session
+
+For an assistant you want to edit with, set the connector environment variable
+`KRAKEN_MCP_PROFILE` to a unique local profile name such as `writing-desk`.
+Use a different profile for each client. The connector keeps its profile
+credential in your operating system's keyring. Omit the variable for read-only
+access. A profile identifies a client across restarts but grants no permission.
+
+Ask the assistant to request **reviewed** or **direct** authoring and specify
+whether it needs to create records, modify records, or both. Compare the
+session and client codes from `get_capabilities` with the request in
+**Local AI access** before choosing Allow. Deny unfamiliar requests.
+Use **Revoke authoring** to stop that session or **Stop sharing** for all clients.
+
+- Reviewed access lets the assistant submit drafts. Choose **Review proposals**
+  even when sharing is off. Edit fields or remove operations, save the revision
+  and check timing consequences before applying. Reject discards the proposal
+  from the pending list. Earlier revisions remain in the world database.
+- Direct access lets the assistant commit changes within the grant immediately.
+  Kraken does not ask a second time. Your assistant may have its own prompts.
+  Use Kraken's Undo to reverse the whole batch.
+
+Save or resolve conflicting local drafts first. If records changed, reread them
+and prepare a fresh change. After a lost response, use the same profile and
+request key to check status before retrying. Reauthorise after restart.
+A proposal is never proof that the world changed. Undo preserves the original
+receipt, so retrying the same request will not reapply an undone edit.
+
 ## Test local generation prompts
 
 This optional development workflow needs a configured LM Studio server on this
@@ -97,7 +125,7 @@ and relationship inventory. Time-context reads also observe world Now and the li
 playhead. Separate session options add Longform structure, map
 facts, attachment captions, image previews and local semantic search. Unsaved
 drafts, arbitrary file browsing, credentials and other registered worlds remain
-excluded. No write tools exist.
+excluded. Authoring requires a separate native session grant.
 Whole-world sharing can include sensitive information you wrote into ordinary
 prose; Kraken cannot recognize every secret in authored text.
 

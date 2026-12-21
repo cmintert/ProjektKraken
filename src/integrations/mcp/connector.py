@@ -73,7 +73,27 @@ async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
                             data["_image"] = content.data
                     return data
     except Exception as exc:
+        global _instance
+        _instance = secrets.token_hex(32)
         return bridge_failure(exc)
+
+
+async def _disconnect() -> None:
+    if not _identity:
+        return
+    try:
+        descriptor = SessionDiscovery().read()
+        async with httpx2.AsyncClient(trust_env=False, timeout=1) as http:
+            await http.post(
+                f"http://127.0.0.1:{descriptor['port']}/mcp",
+                headers={
+                    "Authorization": f"Bearer {descriptor['token']}",
+                    "X-Kraken-End": "1",
+                    **profile_header(),
+                },
+            )
+    except Exception:
+        logging.debug("Connector session already unavailable")
 
 
 def main() -> None:
@@ -89,7 +109,10 @@ def main() -> None:
         semantic_main()
         return
     logging.basicConfig(level=logging.CRITICAL)
-    create_catalogue(forward).run(transport="stdio")
+    try:
+        create_catalogue(forward).run(transport="stdio")
+    finally:
+        asyncio.run(_disconnect())
 
 
 if __name__ == "__main__":

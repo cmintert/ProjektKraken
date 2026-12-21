@@ -43,7 +43,12 @@ class LocalAccessGuard:
                 scope, receive, send
             )
             return
-        identity = principal.set(authenticate(values.get(b"x-kraken-author", [b""])[0]))
+        credentials = authenticate(values.get(b"x-kraken-author", [b""])[0])
+        if values.get(b"x-kraken-end") == [b"1"]:
+            self.session.authority.disconnect(credentials[1])
+            await PlainTextResponse("", 204)(scope, receive, send)
+            return
+        identity = principal.set(credentials)
         self._pending += 1
         started = False
 

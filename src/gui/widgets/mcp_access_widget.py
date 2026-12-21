@@ -157,6 +157,11 @@ class McpAccessWidget(QWidget):
                 )
             for key, caption in choices.items():
                 button = WrappingPushButton(caption)
+                button.setStyleSheet(
+                    StyleHelper.get_action_role_style(
+                        "destructive" if key == "revoke" else "secondary"
+                    )
+                )
                 button.clicked.connect(
                     lambda checked=False,
                     s=sid,

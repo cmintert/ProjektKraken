@@ -16,6 +16,22 @@ def batch(*ops):
     )
 
 
+def test_count_depth_and_dependencies_are_bounded(db_service):
+    ops = [
+        dict(operation="create_entity", temp_id=str(i), name="Writer", type="Person")
+        for i in range(21)
+    ]
+    assert len(prepare(db_service, "w", batch(*ops[:20])).ids) == 20
+    for data in [
+        batch(*ops),
+        dict(batch(ops[0]), dependencies=[{}] * 21),
+        dict(batch(ops[0]), confirmation=[[[[[[[]]]]]]]),
+    ]:
+        with pytest.raises(McpFailure):
+            prepare(db_service, "w", data)
+    assert not db_service.get_all_entities()
+
+
 def test_prepare_mixed_batch_and_intervening_edit(db_service):
     db = db_service
     person = Entity(name="Writer", type="Person")

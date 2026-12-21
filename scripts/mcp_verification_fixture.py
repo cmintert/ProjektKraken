@@ -98,6 +98,7 @@ def cases(facts: dict[str, str]) -> dict[str, dict[str, Any]]:
         "get_active_world": {},
         "get_world_overview": {},
         "get_capabilities": {},
+        "get_authoring_baseline": {"kind": "entity", "id": facts["entity_id"]},
         "search_world": {"query": "Coronation", "ranking": "relevance"},
         "browse_world": {"kinds": ["event"]},
         "get_object": {"kind": "event", "id": facts["event_id"]},

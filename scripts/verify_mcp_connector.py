@@ -2,19 +2,27 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
+import queue
+import secrets
 import sys
 import threading
+import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import keyring
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
-from PySide6.QtCore import QMetaObject, Qt, QThread, QTimer
+from PySide6.QtCore import Q_ARG, QMetaObject, Qt, QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
 from scripts.mcp_verification_fixture import PLAYHEAD, WORLD_NOW, cases, seed
+from src.app.command_coordinator import CommandCoordinator
 from src.app.coordinators.mcp_coordinator import McpCoordinator
+from src.commands.registry import get_command_types
 from src.core.mcp_access import SHARING_SCOPES, TOOLS
 from src.services.worker import DatabaseWorker
 
@@ -59,7 +67,37 @@ async def _exercise(
                 row["id"] for row in response.structured_content["data"]["rows"]
             } == {facts["relation_id"], facts["event_relation_id"]}
         tested.append(name)
-    assert set(tested) == set(TOOLS)
+    denied = {
+        "request_capabilities": {"mode": "direct", "groups": ["create"]},
+        "validate_changeset": {"changeset": {}},
+        "submit_changeset": {"mode": "commit", "changeset": {}},
+        "get_changeset_status": {
+            "world_id": "connector-test",
+            "idempotency_key": "missing",
+        },
+    }
+    for name, args in denied.items():
+        response = await client.call_tool(name, args)
+        assert response.structured_content["status"] in {
+            "AUTH_REQUIRED",
+            "PERMISSION_DENIED",
+        }
+        tested.append(name)
+    for name, args in {
+        "prepare_generation_experiment": dict(
+            kind="entity", target_id=facts["entity_id"], idempotency_key="disabled"
+        ),
+        "get_generation_experiment": dict(experiment_id="missing"),
+        "start_generation_trial": dict(
+            experiment_id="missing", idempotency_key="disabled"
+        ),
+        "get_generation_trial": dict(experiment_id="missing", trial_id="missing"),
+        "cancel_generation_experiment": dict(experiment_id="missing"),
+    }.items():
+        response = await client.call_tool(name, args)
+        assert response.structured_content["status"] == "SCOPE_DISABLED", name
+        tested.append(name)
+    assert set(tested) == set(TOOLS), set(TOOLS).symmetric_difference(tested)
     text, cursor = [], None
     while True:
         response = await client.call_tool(
@@ -105,10 +143,84 @@ async def _exercise(
     return tested
 
 
+async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
+    """Check a disposable profile only against the seeded host."""
+    profile = "probe-" + uuid.uuid4().hex
+    secret = secrets.token_hex(32)
+    identity = hashlib.sha256(secret.encode()).hexdigest()
+    service = "ProjektKraken.MCP"
+    keyring.set_password(service, profile, secret)
+    try:
+        params = StdioServerParameters(
+            command=str(executable.resolve()), env={"KRAKEN_MCP_PROFILE": profile}
+        )
+        async with Client(params, cache=None) as client:
+
+            async def call(tool: str, **kwargs: Any) -> dict:
+                result = await client.call_tool(tool, kwargs)
+                return result.structured_content
+
+            data = dict(
+                world_id="connector-test",
+                version=1,
+                title="Trip",
+                idempotency_key="probe",
+                operations=[
+                    dict(
+                        operation="create_entity", temp_id="a", name="A", type="Person"
+                    )
+                ],
+            )
+            assert (await call("submit_changeset", mode="commit", changeset=data))[
+                "status"
+            ] == "PERMISSION_DENIED"
+            response = await call(
+                "request_capabilities", mode="direct", groups=["create"]
+            )
+            assert response["status"] == "OK", response["status"]
+            session = response["data"]["session"]
+
+            async def decide(action: str) -> None:
+                done = threading.Event()
+                decisions.put((identity, session, action, done))
+                assert await asyncio.to_thread(done.wait, 5)
+
+            await decide("allow")
+            result = await call("submit_changeset", mode="commit", changeset=data)
+            assert result["status"] == "OK", result["status"]
+            assert result["data"]["outcome"] == "committed"
+            await asyncio.sleep(0.25)
+            recovered = await call(
+                "get_changeset_status",
+                world_id="connector-test",
+                idempotency_key="probe",
+            )
+            assert recovered["data"] == result["data"]
+            await decide("revoke")
+            assert (await call("submit_changeset", mode="commit", changeset=data))[
+                "status"
+            ] == "PERMISSION_DENIED"
+    finally:
+        keyring.delete_password(service, profile)
+
+
+def _decide(coordinator: McpCoordinator, decisions: queue.Queue) -> None:
+    if not decisions.empty() and coordinator._session:
+        identity, session, action, done = decisions.get_nowait()
+        for sid, grant in coordinator._session.authority.rows().items():
+            if (
+                sid.startswith(session)
+                and coordinator._session.authority.sessions[sid].client == identity
+            ):
+                coordinator.decide(sid, action, grant["epoch"])
+                done.set()
+
+
 def main() -> None:
     """Verify protocol modes without installing or altering client accounts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", type=Path)
+    parser.add_argument("--authoring", action="store_true")
     parser.add_argument("--report", type=Path, required=True)
     arguments = parser.parse_args()
     arguments.report.parent.mkdir(parents=True, exist_ok=True)
@@ -116,7 +228,7 @@ def main() -> None:
     path = str((arguments.report.parent / "connector-test.kraken").resolve())
     facts = seed(Path(path))
     thread = QThread()
-    worker = DatabaseWorker(path)
+    worker = DatabaseWorker(path, get_command_types())
     worker.moveToThread(thread)
     thread.finished.connect(worker.deleteLater)
     thread.start()
@@ -132,6 +244,17 @@ def main() -> None:
         view_context=lambda: {"world_now": WORLD_NOW, "playhead": PLAYHEAD},
     )
     results: dict[str, object] = {}
+    decisions: queue.Queue = queue.Queue()
+    commands = CommandCoordinator(
+        SimpleNamespace(current_world=SimpleNamespace(id="connector-test"))
+    )
+    commands.command_requested.connect(
+        worker.run_command, Qt.ConnectionType.QueuedConnection
+    )
+    coordinator.submit_command = lambda cmd, keys: commands.try_execute_command(cmd)
+    worker.command_finished.connect(
+        coordinator.command_finished, Qt.ConnectionType.QueuedConnection
+    )
 
     async def calls() -> None:
         for mode in ("legacy", "auto"):
@@ -159,6 +282,9 @@ def main() -> None:
                 )
                 results[f"{mode}_errors"] = errors
                 results[mode] = "passed"
+        if arguments.authoring:
+            await _write_probe(arguments.executable, decisions)
+            results["authoring"] = "passed"
 
     def run_client() -> None:
         try:
@@ -171,7 +297,13 @@ def main() -> None:
 
     def initialized(success: bool) -> None:
         if success:
-            coordinator.set_scopes(list(SHARING_SCOPES))
+            QMetaObject.invokeMethod(
+                worker,
+                "initialize_history",
+                Qt.ConnectionType.QueuedConnection,
+                Q_ARG(str, "connector-test"),
+            )
+            coordinator.set_scopes([s for s in SHARING_SCOPES if s != "generation"])
             coordinator.enable()
         else:
             results["error"] = "Database initialization failed"
@@ -189,6 +321,7 @@ def main() -> None:
     poll.setInterval(50)
 
     def finished() -> None:
+        _decide(coordinator, decisions)
         if caller is not None and not caller.is_alive():
             coordinator.stop()
             if coordinator.snapshot()["state"] == "Off":
@@ -218,7 +351,11 @@ def main() -> None:
         "packaged connector" if arguments.executable else "source connector"
     ) + " against queued-worker verification host"
     arguments.report.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    if results.get("legacy") != "passed" or results.get("auto") != "passed":
+    if (
+        results.get("legacy") != "passed"
+        or results.get("auto") != "passed"
+        or (arguments.authoring and results.get("authoring") != "passed")
+    ):
         raise SystemExit(1)
 
 

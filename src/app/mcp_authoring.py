@@ -1,6 +1,7 @@
 """Worker-side preparation for connector and native review requests."""
 
 import json
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -33,6 +34,8 @@ class AuthoringTask(QObject):
         """Bind worker-owned storage and thread-safe generation lookup."""
         super().__init__()
         self.database = database
+        self.drafts = DraftGuard()
+        self.unique_world: Callable[[str], bool] = lambda world: True
         self.authority = authority
         self.previews: dict[str, tuple[dict[str, str], float]] = {}
 
@@ -69,6 +72,9 @@ class AuthoringTask(QObject):
         auth = self.authority(r["generation"])
         if not db or str(db.db_path) != r["database"]:
             raise McpFailure("WORLD_CHANGED")
+        if r.get("native") == "apply" or r.get("tool") == "submit_changeset":
+            if not self.unique_world(r["world_id"]):
+                raise McpFailure("CONFLICT", "AMBIGUOUS_WORLD")
         if r.get("native"):
             return self._review(db, r)
         if not auth:
@@ -109,6 +115,17 @@ class AuthoringTask(QObject):
                 raise McpFailure("CONFLICT", "IDEMPOTENCY_KEY_REUSED")
             auth.check(r["sid"], r["epoch"], mode, set(previous["groups"]))
             return _public(previous)
+        if "inherit_scope" in data:
+            data = dict(data)
+            inherit = data.pop("inherit_scope")
+            require(type(inherit) is bool)
+            if inherit:
+                data["operations"] = [
+                    {"tags": list(r["creation_tags"]), **op}
+                    if op.get("operation") in ("create_entity", "create_event")
+                    else op
+                    for op in data["operations"]
+                ]
         cache_key = digest(
             [
                 r["generation"],
@@ -175,10 +192,24 @@ class AuthoringTask(QObject):
         cmd = McpChangesCommand(
             "MCP " + row["client"][:12] + " · " + row["changeset"]["title"]
         )
-        cmd.issue(db, row, check, r["deadline"])
+        checked_at = self.drafts.version()
         touched = set(plan.touched)
         if plan.timing:
             touched.update(plan.timing.updated)
+        for op in row["changeset"]["operations"]:
+            if op["operation"] == "create_relation":
+                touched.update(
+                    op[side]["id"] for side in ("source", "target") if "id" in op[side]
+                )
+            elif op["operation"] == "update_relation":
+                rel = db.get_relation(op["id"]) or {}
+                touched.update([rel["source_id"], rel["target_id"]])
+
+        def admit() -> None:
+            self.drafts.check(checked_at, touched)
+            check()
+
+        cmd.issue(db, row, admit, r["deadline"])
         self.ready.emit(
             dict(
                 request=r,
@@ -241,6 +272,33 @@ class AuthoringTask(QObject):
             store.append(row)
             check()
         return _public(row)
+
+
+class DraftGuard:
+    """Detect newly dirty editors between worker preparation and admission."""
+
+    def __init__(self) -> None:
+        """Track the most recent draft change per record."""
+        self.lock = threading.Lock()
+        self.epoch = 0
+        self.changes: dict[str, int] = {}
+
+    def changed(self, key: str) -> None:
+        """Record a GUI notification without exposing any Qt objects."""
+        with self.lock:
+            self.epoch += 1
+            self.changes[key] = self.epoch
+
+    def version(self) -> int:
+        """Capture a baseline before asking the GUI for dispatch."""
+        with self.lock:
+            return self.epoch
+
+    def check(self, version: int, keys: set[str]) -> None:
+        """Abort overlapping work even if an autosave is already queued."""
+        with self.lock:
+            if any(self.changes.get(k, 0) > version for k in keys):
+                raise McpFailure("CONFLICT", "LOCAL_DRAFT")
 
 
 def _values(db: DatabaseService, data: dict[str, Any]) -> dict[str, Any]:

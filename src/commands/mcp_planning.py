@@ -103,7 +103,8 @@ def _timing(
             event
             and event.lore_date is not None
             and not event.is_recurring
-            and not event.temporal_expression,
+            and not event.temporal_expression
+            and _fixed(event),
             "ADVANCED_TIMING",
         )
     for field in _TIMING.intersection(fields):
@@ -114,6 +115,13 @@ def _timing(
             and (field != "lore_duration" or value >= 0),
             "INVALID_TIMING",
         )
+
+
+def _fixed(event: Any) -> bool:
+    from src.core.event_timing.definitions import EventTimingDefinition
+
+    timing = EventTimingDefinition.from_event(event)
+    return timing.start.instant is not None and timing.end_mode != "independent"
 
 
 def _saved(db: DatabaseService, world: str, ref: dict[str, Any]) -> str:
@@ -187,6 +195,7 @@ def _operations(data: dict[str, Any], world: str) -> list[dict[str, Any]]:
         }
     )
     require(type(data.get("version")) is int and data["version"] == 1)
+    _bounded(data)
     if data.get("world_id") != world:
         raise McpFailure("WORLD_CHANGED")
     _text(data.get("title"))
@@ -201,6 +210,17 @@ def _operations(data: dict[str, Any], world: str) -> list[dict[str, Any]]:
     )
     require(isinstance(deps, list) and len(deps) <= LIMIT, "DEPENDENCY_LIMIT")
     return data["operations"]
+
+
+def _bounded(value: Any, depth: int = 0) -> None:
+    maximum_depth = 6
+    require(depth <= maximum_depth, "CHANGESET_DEPTH")
+    if isinstance(value, dict):
+        for item in value.values():
+            _bounded(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _bounded(item, depth + 1)
 
 
 def prepare(

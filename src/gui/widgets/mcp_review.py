@@ -77,6 +77,15 @@ class ProposalReview(QWidget):
         ]:
             button.setStyleSheet(StyleHelper.get_action_role_style(role))
 
+    def notify(self) -> None:
+        """Avoid overwriting a local revision when new proposals arrive."""
+        if self.box.isEnabled() and not self.save.isEnabled():
+            self.reload()
+        else:
+            self.status.setText(
+                "New proposals available. Finish your revision before refreshing."
+            )
+
     def reload(self) -> None:
         """Refresh from the current world, including after a restart."""
         self.requested.emit({"native": "list"})
@@ -93,6 +102,7 @@ class ProposalReview(QWidget):
             self.reload()
             return
         self.rows = data["rows"]
+        self.selector.setEnabled(True)
         self.refresh.setText(f"Review proposals ({len(self.rows)})")
         self.selector.clear()
         for row in self.rows:

@@ -60,6 +60,24 @@ def test_receipt_history_roundtrip(db_service):
     assert db.get_relation(ids["c"]) and store.latest("client", "k") == receipt
 
 
+def test_package_copy_keeps_lore_but_excludes_authoring_history(db_service, tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from src.services.world_transfer import strip_authoring_records
+
+    db = db_service
+    command, ids = issue(db, lambda: None)
+    assert execute_with_history(db, HistoryService(db, "w"), command, "execute").success
+    with closing(sqlite3.connect(tmp_path / "out.kraken")) as target:
+        db.require_connection().backup(target)
+        strip_authoring_records(target)
+        assert not Changes(target, "w").latest("client", "k")
+        assert not target.execute("SELECT id FROM command_history").fetchall()
+        assert target.execute("SELECT id FROM entities").fetchone()[0] == ids["a"]
+    assert Changes(db.require_connection(), "w").latest("client", "k")
+
+
 def test_matrix_updates_preserve_omitted_values(db_service):
     from src.services.mcp_baselines import baseline
 

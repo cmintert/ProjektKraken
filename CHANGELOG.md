@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-21
-**Commit:** e50801ad
+**Commit:** 72218ce7
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-21)* **MCP (KRT-183)**. Guard drafts, scope and disconnects, strip private package records, document permissions and verify crashes and packaged connector recovery.
 
 - *(2026-12-21)* **MCP (KRT-183)**. Add native revision controls, saved field comparisons, attribution and operation matrix tests.
 

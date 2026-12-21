@@ -100,7 +100,7 @@ connector_analysis = Analysis(
     [str(ROOT / "mcp_launcher.py")], pathex=[str(ROOT)],
     hiddenimports=[
         "win32security", "win32api", "win32file", "win32crypt", "win32com.shell.shell",
-    ] + semantic_hiddenimports,
+    ] + semantic_hiddenimports + collect_submodules("keyring.backends"),
     excludes=excluded_modules + [
         "PySide6", "IPython",
     ],

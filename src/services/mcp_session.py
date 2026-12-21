@@ -63,6 +63,7 @@ class McpSession:
             self._pending[identifier] = (time.monotonic() + DEADLINE_SECONDS, future)
             client, sid = principal.get()
             request = {
+                "deadline": self._pending[identifier][0],
                 "client": client,
                 "sid": sid,
                 "epoch": self.authority.describe(client, sid)["epoch"],
@@ -78,6 +79,12 @@ class McpSession:
             result = await asyncio.wait_for(
                 asyncio.wrap_future(future), DEADLINE_SECONDS
             )
+            if tool in ("get_active_world", "get_world_overview") and isinstance(
+                result.get("data"), dict
+            ):
+                result["data"]["read_only"] = (
+                    self.authority.describe(client, sid)["mode"] != "direct"
+                )
             if tool == "get_capabilities" and isinstance(result.get("data"), dict):
                 data = result["data"]
                 data["authoring"] = self.authority.describe(client, sid)

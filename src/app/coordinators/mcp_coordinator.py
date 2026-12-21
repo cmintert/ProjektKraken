@@ -30,6 +30,7 @@ class McpCoordinator(QObject):
     requested = Signal(dict)
     authoring = Signal(dict)
     review_result = Signal(dict)
+    proposal_added = Signal()
     _admitted = Signal(dict)
     _started = Signal(dict)
     _prepare = Signal(dict)
@@ -82,6 +83,7 @@ class McpCoordinator(QObject):
         self.native_generation = str(uuid4())
         self.native_authority = Authority()
         self.pending_writes: dict[str, dict[str, Any]] = {}
+        self.creation_tags: Callable[[], list[str]] = lambda: []
         self.submit_command: Callable[[Any, list[str]], bool] = lambda cmd, keys: False
 
         def authority(generation: str) -> Any:
@@ -434,7 +436,8 @@ class McpCoordinator(QObject):
                 "submit_changeset",
                 "get_changeset_status",
             ):
-                request["deadline"] = time.monotonic() + 10
+                request["creation_tags"] = self.creation_tags()
+                request.setdefault("deadline", time.monotonic() + 10)
                 self.authoring.emit(request)
             else:
                 self.requested.emit(request)
@@ -503,6 +506,11 @@ class McpCoordinator(QObject):
             }
         )
         session.complete(response)
+        if (
+            request[0] == "submit_changeset"
+            and (result.get("data") or {}).get("outcome") == "proposed"
+        ):
+            self.proposal_added.emit()
         self._emit()
 
     def invalidate(self, *_args: Any) -> None:

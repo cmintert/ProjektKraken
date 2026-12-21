@@ -41,7 +41,7 @@ def validate_assets(connection: sqlite3.Connection, world_path: Path) -> None:
             "SELECT name FROM sqlite_master "
             "WHERE type='table' AND name NOT LIKE 'sqlite_%'"
         )
-        if r[0] not in {"command_history", "embeddings", "edit_sessions"}
+        if r[0] not in {"command_history", "embeddings", "edit_sessions", "mcp_changes"}
     ]
     for table in tables:
         quoted = '"' + table.replace('"', '""') + '"'
@@ -81,6 +81,36 @@ def _asset_references(value: Any) -> set[str]:
     return set(re.findall(r'(?:\(|["\'])((?:assets/|assets\\)[^"\'<>\)\]]+)', value))
 
 
+def strip_authoring_records(conn: sqlite3.Connection) -> None:
+    """Remove private drafts and receipts only from a new-identity package copy."""
+    from src.services.history_store import HistoryStore
+
+    if not conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_changes'"
+    ).fetchone():
+        return
+    conn.execute("PRAGMA secure_delete=ON")
+    with conn:
+        conn.execute("DELETE FROM mcp_changes")
+        removed: dict[str, set[str]] = {}
+        for world, payload in conn.execute(
+            "SELECT world_id,command_data FROM command_history WHERE command_type='McpChangesCommand'"
+        ):
+            removed.setdefault(world, set()).add(
+                json.loads(payload)["_command_base"]["command_id"]
+            )
+        for world, ids in removed.items():
+            store = HistoryStore(conn, world)
+            state = store.read()
+            for stack in ("undo", "redo"):
+                state[stack] = [key for key in state[stack] if key not in ids]
+            store.write(state)
+        conn.execute(
+            "DELETE FROM command_history WHERE command_type='McpChangesCommand'"
+        )
+    conn.execute("VACUUM")
+
+
 def export_world(
     connection: sqlite3.Connection,
     world: dict[str, Any],
@@ -102,6 +132,7 @@ def export_world(
                 connection.backup(
                     target, pages=256, progress=lambda *_: check_cancel(cancelled)
                 )
+                strip_authoring_records(target)
             with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr(
                     "package.json", json.dumps({"package_version": PACKAGE_VERSION})

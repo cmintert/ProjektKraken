@@ -92,6 +92,32 @@ def read_guard(
         connection.set_authorizer(None)
 
 
+def _attach_revisions(
+    db: DatabaseService, request: dict[str, Any], data: dict[str, Any]
+) -> None:
+    from src.services.mcp_baselines import baseline
+
+    tool = request["tool"]
+    if tool == "get_object":
+        records = [data]
+    elif tool == "get_objects":
+        records = [r["data"] for r in data["results"] if r.get("data")]
+    elif tool == "browse_relationships":
+        records = [
+            r
+            for r in data["rows"]
+            if all(
+                r[side]["kind"] in ("event", "entity") for side in ("source", "target")
+            )
+        ]
+    else:
+        return
+    for row in records:
+        row["expected_revision"] = baseline(
+            db, request["world_id"], row["kind"], row["id"]
+        )["expected_revision"]
+
+
 class McpReadService:
     """Adapt saved facts without exposing arbitrary DB or command operations."""
 
@@ -131,6 +157,8 @@ class McpReadService:
             check_preconditions(args, request, revision)
             with db.transaction():
                 data = self._dispatch(db, tool, args, request, revision)
+                if request.get("client"):
+                    _attach_revisions(db, request, data)
             if expired():
                 raise McpFailure("TIMEOUT")
             if self.revision(db) != revision:

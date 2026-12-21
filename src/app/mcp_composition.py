@@ -86,6 +86,30 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
             command
         )
 
+    def unique_world(world_id: str) -> bool:
+        from src.core.paths import get_worlds_dir
+        from src.core.world import WorldManager
+        from src.services.world_storage_settings import WorldStorageSettings
+
+        manager = WorldManager(
+            get_worlds_dir(), WorldStorageSettings().registered_world_paths()
+        )
+        return sum(world.id == world_id for world in manager.inspect_worlds()) == 1
+
+    coordinator.author_task.unique_world = unique_world
+    for kind in ("entity", "event"):
+        panel = getattr(window, kind + "_editor", None)
+        if panel:
+            panel.dirty_changed.connect(
+                lambda dirty, p=panel, k=kind: coordinator.author_task.drafts.changed(
+                    getattr(p, "current_" + k + "_id", "")
+                )
+                if dirty
+                else None
+            )
+    coordinator.creation_tags = lambda: list(
+        window.app_coordinator.scope.scope.creation_tags
+    )
     coordinator.submit_command = submit
     worker.command_finished.connect(
         coordinator.command_finished, Qt.ConnectionType.QueuedConnection
@@ -124,9 +148,20 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
 
     connect_theme(indicator, theme)
     theme()
-    coordinator.changed.connect(
-        lambda state: indicator.setVisible(state["state"] in {"Starting", "Active"})
-    )
+
+    def show_access(state: dict[str, Any]) -> None:
+        authors = state["authors"].values()
+        pending = sum(bool(grant["pending"]) for grant in authors)
+        direct = sum(grant["mode"] == "direct" for grant in authors)
+        label = "MCP sharing on"
+        if pending:
+            label += f" · {pending} permission request(s)"
+        if direct:
+            label += f" · {direct} direct"
+        indicator.setText(label)
+        indicator.setVisible(state["state"] in {"Starting", "Active"})
+
+    coordinator.changed.connect(show_access)
 
     def attach(view: SettingsCenter) -> None:
         form = McpAccessWidget(view)
@@ -134,6 +169,7 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
         form.decision.connect(coordinator.decide)
         form.review.requested.connect(coordinator.review)
         coordinator.review_result.connect(form.review.render_result)
+        coordinator.proposal_added.connect(form.review.notify)
         form.enable_requested.connect(coordinator.enable)
         form.scopes_requested.connect(coordinator.set_scopes)
         form.prepare_requested.connect(coordinator.prepare_semantic)
