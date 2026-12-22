@@ -36,9 +36,23 @@ class ClientSetupController(QObject):
             return
         view.read.setVisible(not setup.installed)
         view.read.setEnabled(not setup.installed)
-        view.edit.setEnabled(not setup.profile and not setup.disabled)
-        view.copy.setEnabled(True)
-        if setup.profile:
+        view.edit.setText(
+            "Resolve configuration"
+            if setup.conflict
+            else "Upgrade configuration"
+            if setup.upgrade
+            else "Enable editing requests"
+        )
+        view.edit.setEnabled(
+            bool(setup.conflict or setup.upgrade or not setup.profile)
+            and not setup.disabled
+        )
+        view.copy.setEnabled(not setup.conflict)
+        if setup.conflict:
+            state = f"Profile names differ. Resolve to use the saved environment profile {setup.profile}."
+        elif setup.upgrade:
+            state = f"Legacy profile {setup.profile}. Upgrade to pass it directly at launch."
+        elif setup.profile:
             state = (
                 f"Editing profile {setup.profile}. Reconnect {client} and ask it "
                 "to request authoring. Review each session request below."
@@ -64,6 +78,8 @@ class ClientSetupController(QObject):
                 if setup.installed
                 else "Add the ProjektKraken connector"
             )
+            if setup.conflict:
+                action = f"Replace launch profile {setup.conflict}"
             if setup.profile:
                 action += f" with profile {setup.profile}"
             if not self.view.confirm(

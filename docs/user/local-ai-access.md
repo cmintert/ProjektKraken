@@ -11,7 +11,7 @@ Your assistant has its own account and availability requirements.
 
 1. In **Settings Center → Kraken → Integrations → Client setup**, select
    **Codex** or **Claude Desktop**. Choose **Set up read-only access** or
-   **Set up editing profile**. Check the destination and choose **Save**.
+   **Enable editing requests**. Check the destination and choose **Save**.
    This updates the client file immediately. Reconnect or restart the client.
    For other clients, use the manual examples below.
 2. Open the world you want to discuss in Kraken.
@@ -24,7 +24,10 @@ Your assistant has its own account and availability requirements.
 ## Authorise an editing session
 
 If your client already has a read-only connector, select it under **Client setup**
-and choose **Set up editing profile**. Save and reconnect the client before
+and choose **Enable editing requests**. For an older profile, choose
+**Upgrade configuration** to keep the same identity. If the names differ,
+**Resolve configuration** replaces the launch name with the environment name
+after confirmation. Save and reconnect the client before
 requesting authoring. **Copy connector configuration** copies just the launch
 entry for the current setup, excluding credentials and unrelated settings.
 Kraken leaves unfamiliar commands and unreadable files alone.

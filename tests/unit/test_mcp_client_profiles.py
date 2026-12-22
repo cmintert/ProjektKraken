@@ -47,9 +47,8 @@ def test_codex_upgrade_preserves_settings(local, env):
     assert local.read_bytes().startswith(b"\xef\xbb\xbf# local\r\n")
     result = tomllib.loads(local.read_text(encoding="utf-8-sig"))
     entry = result["mcp_servers"]["projektkraken"]
-    assert entry["env"].pop(profiles.PROFILE) == preview.profile
-    if not env:
-        del entry["env"]
+    assert entry["args"][-2:] == ["--profile", preview.profile]
+    del entry["args"][-2:]
     assert result == tomllib.loads(original)
     assert profiles.prepare("Codex", True).replacement == local.read_bytes()
 
@@ -61,7 +60,7 @@ def test_claude_keeps_other_servers_and_rejects_stale_preview(local):
     servers = json.loads(local.read_bytes())["mcpServers"]
     assert servers["other"] == {"command": "secret"}
     assert "secret" not in setup.snippet
-    assert servers["projektkraken"]["env"][profiles.PROFILE] == setup.profile
+    assert servers["projektkraken"]["args"][-2:] == ["--profile", setup.profile]
     local.write_text("{}")
     with pytest.raises(ValueError):
         setup.save()
@@ -104,9 +103,10 @@ def test_settings_to_relay_requires_explicit_save_and_separate_grant(
     qtbot.keyClick(view.edit, Qt.Key.Key_Space)
     assert not view.edit.isEnabled()
     entry = tomllib.loads(local.read_text())["mcp_servers"]["projektkraken"]
-    name = entry["env"][profiles.PROFILE]
+    name = entry["args"][-1]
     assert name in view.status.text()
-    monkeypatch.setenv(profiles.PROFILE, name)
+    monkeypatch.delenv(profiles.PROFILE, raising=False)
+    monkeypatch.setattr(connector, "_arguments", entry["args"][-2:])
     monkeypatch.setattr(connector, "_identity", "")
     vault = {}
     monkeypatch.setattr(keyring, "get_password", lambda s, n: vault.get((s, n)))
@@ -142,6 +142,27 @@ def test_packaged_setup_in_settings_center(
     config = json.loads((tmp_path / "Claude Desktop").read_bytes())
     entry = config["mcpServers"]["projektkraken"]
     assert entry["command"] == str(tmp_path / "KrakenMCP.exe")
-    assert entry["env"][profiles.PROFILE] in view.status.text()
+    assert entry["args"][-1] in view.status.text()
     assert center.collect() == before
     assert not (tmp_path / "Codex").exists()
+
+
+@pytest.mark.parametrize("conflict", [True, False])
+def test_upgrade_preserves_legacy_name_and_comments(local, conflict):
+    base = profiles.prepare("Codex", conflict).snippet
+    original = base.replace("args = [", "args = [\n # keep\n").replace("]\n", "]\n", 1)
+    local.write_text(
+        original + 'env = { KRAKEN_MCP_PROFILE = "existing", OTHER = "value" }\n'
+    )
+    state = profiles.prepare("Codex", False)
+    assert bool(state.conflict) == conflict
+    assert state.upgrade != conflict
+    assert state.original == state.replacement
+    preview = profiles.prepare("Codex", True)
+    preview.save()
+    assert "# keep" in local.read_text()
+    entry = tomllib.loads(local.read_text())["mcp_servers"]["projektkraken"]
+    assert entry["args"][-2:] == ["--profile", "existing"]
+    assert entry["env"]["OTHER"] == "value"
+    assert not profiles.prepare("Codex", False).upgrade
+    assert "OTHER" not in preview.snippet

@@ -40,55 +40,78 @@ def _launch() -> dict[str, Any]:
     return {"command": str(executable), "args": [str(launcher)]}
 
 
-def _validate(entry: dict[str, Any]) -> str:
+def _validate(entry: dict[str, Any]) -> tuple[str, str]:
     launch = _launch()
     command = entry.get("command")
     args = entry.get("args", [])
     if not isinstance(command, str) or Path(command) != Path(launch["command"]):
         raise ValueError
-    if args != launch["args"] or "url" in entry:
+    base = launch["args"]
+    if not isinstance(args, list) or args[: len(base)] != base or "url" in entry:
         raise ValueError
+    match args[len(base) :]:
+        case []:
+            argument = ""
+        case ["--profile", str(value)] if value:
+            argument = value
+        case _:
+            raise ValueError
     env = entry.get("env", {})
     if not isinstance(env, dict):
         raise ValueError
     name = env.get(PROFILE, "")
-    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{0,48}", name):
-        raise ValueError
-    return name
+    for item in (name, argument):
+        if not isinstance(item, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{0,48}", item):
+            raise ValueError
+    return name, argument
 
 
 def _snippet(client: str, profile: str) -> str:
     entry = _launch()
+    if profile:
+        entry["args"].extend(["--profile", profile])
     if client == "Claude Desktop":
-        if profile:
-            entry["env"] = {PROFILE: profile}
         return json.dumps({"mcpServers": {SERVER: entry}}, indent=2)
     lines = ["[mcp_servers.projektkraken]"]
     lines.extend(f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in entry.items())
-    if profile:
-        lines.append(f'env = {{ {PROFILE} = "{profile}" }}')
     return "\n".join(lines) + "\n"
 
 
-def _insert(text: str, env: dict[str, Any], profile: str) -> str:
-    """Keep TOML comments, spacing and other servers. Caller verifies the result."""
-    key = f'{PROFILE} = "{profile}"'
-    if PROFILE in env:
-        pattern = rf"""(\b{PROFILE}\s*=\s*)(?:""|'')"""
-        return re.sub(pattern, rf'\g<1>"{profile}"', text, count=1)
-    section = r"(?m)^\[mcp_servers\.projektkraken"
-    table = re.search(section + r"\.env\][^\n]*", text)
-    if table:
-        return text[: table.end()] + "\n" + key + text[table.end() :]
-    header = re.search(section + r"\][^\n]*", text)
+def _insert(text: str, args: list[str], conflict: str) -> str:
+    """Replace only the launch array and verify the full parsed result downstream."""
+    header = re.search(r"(?m)^\[mcp_servers\.projektkraken\][^\n]*", text)
     if not header:
         raise ValueError
-    rest = text[header.end() :]
-    inline = re.search(r"(?m)^[ \t]*env[ \t]*=[ \t]*\{", rest.split("\n[", 1)[0])
-    if inline:
-        index = header.end() + inline.end()
-        return text[:index] + key + (", " if env else "") + text[index:]
-    return text[: header.end()] + "\nenv = { " + key + " }" + rest
+    offset = header.end()
+    section = text[offset:].split("\n[", 1)[0]
+    start = re.search(r"(?m)^[ \t]*args[ \t]*=[ \t]*(?=\[)", section)
+    encoded = json.dumps(args, ensure_ascii=False)
+    if not start:
+        return text[:offset] + "\nargs = " + encoded + text[offset:]
+    array = section[start.end() :]
+    # Match quoted strings as units so paths can contain # and ].
+    tokens = re.finditer(r"""#[^\n]*|"(?:\\.|[^"\\])*"|'[^']*'|\]""", array)
+    last = None
+    for token in tokens:
+        if token.group() == "]":
+            break
+        if not token.group().startswith("#"):
+            last = token
+    index = offset + start.end()
+    if not last:
+        return text[: index + 1] + encoded[1:-1] + text[index + 1 :]
+    if conflict:
+        return (
+            text[: index + last.start()]
+            + json.dumps(args[-1])
+            + text[index + last.end() :]
+        )
+    return (
+        text[: index + last.end()]
+        + ', "--profile", '
+        + json.dumps(args[-1])
+        + text[index + last.end() :]
+    )
 
 
 def _read(path: Path) -> bytes | None:
@@ -109,6 +132,8 @@ class ClientSetup:
     profile: str
     installed: bool
     disabled: bool
+    upgrade: bool = False
+    conflict: str = ""
 
     def save(self) -> None:
         """Replace only the reviewed version, using a sibling temporary file."""
@@ -156,23 +181,34 @@ def prepare(client: str, editing: bool) -> ClientSetup:
     entry = servers.setdefault(SERVER, _launch())
     if not isinstance(entry, dict):
         raise ValueError
-    existing = _validate(entry)
+    legacy, argument = _validate(entry)
+    existing = legacy or argument
+    conflict = argument if legacy and argument and legacy != argument else ""
+    upgrade = bool(legacy and not argument)
     profile = existing or (
         client.split()[0].lower() + "-" + secrets.token_hex(8) if editing else ""
     )
     snippet = _snippet(client, profile)
-    if installed and profile == existing:
+    if installed and (not editing or profile == argument):
         return ClientSetup(
-            path, raw, data, snippet, profile, True, entry.get("enabled") is False
+            path,
+            raw,
+            data,
+            snippet,
+            profile,
+            True,
+            entry.get("enabled") is False,
+            upgrade,
+            conflict,
         )
+    if profile:
+        entry["args"] = [*_launch()["args"], "--profile", profile]
     if codex:
         candidate = (
-            _insert(text, entry.get("env", {}), profile)
+            _insert(text, entry["args"], conflict)
             if installed
             else text + ("\n" if text else "") + snippet
         )
-    if profile:
-        entry.setdefault("env", {})[PROFILE] = profile
     if not codex:
         candidate = (
             json.dumps(config, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
@@ -190,4 +226,6 @@ def prepare(client: str, editing: bool) -> ClientSetup:
         profile,
         installed,
         entry.get("enabled") is False,
+        upgrade,
+        conflict,
     )

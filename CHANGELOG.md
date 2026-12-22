@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** e3960341
+**Commit:** 58deb4d9
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-22)* **MCP (KRT-183)**. Upgrade existing Codex and Claude profiles with confirmation. Preserve other settings and test migration and conflict recovery.
 
 - *(2026-12-22)* **MCP (KRT-183)**. Support explicit profile arguments and legacy environment settings. Test anonymous access, conflicts and unavailable keyrings.
 
