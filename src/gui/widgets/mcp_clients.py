@@ -20,7 +20,9 @@ class ClientControls(QWidget):
         StyleHelper.apply_standard_list_spacing(layout)
         layout.setContentsMargins(0, 0, 0, 0)
         label = QLabel("Client &connections")
-        self.client = QComboBox()
+        self.client = declare_inspection(
+            QComboBox(), "mcp.enable|integrations.mcp|help-mcp-enable"
+        )
         label.setBuddy(self.client)
         self.client.setAccessibleName("MCP client")
         self.status = QLabel()

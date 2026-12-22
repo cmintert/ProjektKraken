@@ -610,6 +610,9 @@ clients. Access lasts until you stop it or Kraken's world/session ends. It never
 persists as an enabled preference. Optional scope choices apply to that session
 only. Selecting semantic search also opts into automatic local preparation and
 refresh for that session; tool calls cannot enable it or install models.
+Client connections identifies the configured assistant and shows recent session
+activity. Review proposals lets you select a pending change, revise its fields,
+and apply or reject the revision after inspecting it.
 
 (help-mcp-activity)=
 

@@ -13375,8 +13375,8 @@
     {
       "source": "src/gui/widgets/entity_list.py",
       "symbol": "EntityListWidget.__init__",
-      "sha256": "d3489e6bb7d52d3ff98daba9bf76a0b656068f1b1d463defe8888434ade4b2cb",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "fd63ae8bfad5642556b7cb54a4d6aaa0ea6aa933bd86b59556fd25290ec0d252",
+      "review_note": "Reviewed layout sizing and wrapping changes. Existing control actions and Help explanations remain accurate."
     },
     {
       "source": "src/gui/widgets/entity_list.py",
@@ -13579,8 +13579,8 @@
     {
       "source": "src/gui/widgets/event_list.py",
       "symbol": "EventListWidget.__init__",
-      "sha256": "ec91a167a89ca3cc5bf82600e21db6ed5bbdcdad7a87f169d63a8b7e4c5957a1",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d82459930f1c96e2134086bccd9165fbd4059153b86bc9f2985f5ddbbfa26d02",
+      "review_note": "Reviewed layout sizing and wrapping changes. Existing control actions and Help explanations remain accurate."
     },
     {
       "source": "src/gui/widgets/event_list.py",
@@ -16915,8 +16915,8 @@
     {
       "source": "src/gui/widgets/timeline/__init__.py",
       "symbol": "TimelineWidget.__init__",
-      "sha256": "592bb5ff0c289a7885327c535dcc1f7b5e653c1fe991e716536edc95b40e91ff",
-      "review_note": "KRT-184. Adds context-dependent actions to reveal related history and open unplaced Events. The unplaced menu is available from narrow-toolbar overflow. Existing viewing and movement controls retain their meaning."
+      "sha256": "bae5c75a306e787eacce5ba52a0ee58f5e9dec47a755c91aa3aedc75b0cecf7d",
+      "review_note": "Reviewed layout sizing and wrapping changes. Existing control actions and Help explanations remain accurate."
     },
     {
       "source": "src/gui/widgets/timeline/__init__.py",

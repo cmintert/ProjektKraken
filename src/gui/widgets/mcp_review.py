@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.wrapping_buttons import WrappingPushButton
@@ -50,7 +51,9 @@ class ProposalReview(QWidget):
         self.box = QWidget()
         layout.addWidget(self.box)
         body = QVBoxLayout(self.box)
-        self.selector = QComboBox()
+        self.selector = declare_inspection(
+            QComboBox(), "mcp.enable|integrations.mcp|help-mcp-enable"
+        )
         self.selector.setAccessibleName("Pending proposals")
         self.selector.currentIndexChanged.connect(self._select)
         self.selector.setSizeAdjustPolicy(
@@ -284,7 +287,9 @@ class ProposalReview(QWidget):
                 if not value and value != 0 and field != "caption":
                     title += " · Clear value"
                 layout.addWidget(_label(title))
-                edit = QPlainTextEdit()
+                edit = declare_inspection(
+                    QPlainTextEdit(), "mcp.enable|integrations.mcp|help-mcp-enable"
+                )
                 edit.setTabChangesFocus(True)
                 edit.setAccessibleName(title)
                 edit.setPlainText(
