@@ -1,19 +1,64 @@
 """Wire the Settings page to per-client configuration previews."""
 
-from PySide6.QtCore import QObject
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
 
 from src.gui.widgets.mcp_clients import ClientControls
 from src.services.mcp_client_profiles import CLIENTS, prepare
 
+_GUIDANCE = {
+    "anonymous": "Unidentified connector. For editing, upgrade or enable the profile and restart the client.",
+    "conflict": "Conflicting profile names. Resolve the configuration and restart the client.",
+    "invalid": "Invalid launch profile. Check the connector settings.",
+    "keyring_unavailable": "Credential storage unavailable. Unlock the operating system keyring and try again.",
+    "rejected": "Identity rejected. Check the profile and credential storage.",
+}
+
+
+def _describe(row: dict[str, Any], details: bool = False) -> str:
+    age = f"{row['age']} s ago"
+    if row["stale"]:
+        age += " (inactive)"
+    if row["identity"] == "identified":
+        mode = {
+            "read": "Read only",
+            "reviewed": "Reviewed authoring",
+            "direct": "Direct authoring",
+        }[row["mode"]]
+        text = f"Identified client {row['client']} · Session {row['session']}\n{mode}"
+        if row["groups"]:
+            text += " (" + ", ".join(row["groups"]) + ")"
+        if row["pending"]:
+            text += " · Request pending below"
+        elif row["mode"] == "read" and not row["stale"]:
+            text += " · Ask the assistant to request authoring"
+    else:
+        text = _GUIDANCE[row["identity"]]
+    if details:
+        version = row["relay_version"] or "unknown"
+        protocol = "supported" if row["authoring_protocol"] else "unknown"
+        text += f"\nRelay version {version} · Authoring protocol {protocol}"
+    return f"{text}\nLast activity {age}"
+
 
 class ClientSetupController(QObject):
     """Save only on explicit consent and never grant session access here."""
 
-    def __init__(self, view: ClientControls) -> None:
+    def __init__(
+        self, view: ClientControls, snapshot: Callable[[], dict[str, Any]] | None = None
+    ) -> None:
         """Bind client setup for the lifetime of the settings view."""
         super().__init__(view)
         self.view = view
+        self.snapshot = snapshot
+        view.check.clicked.connect(self.refresh)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        if snapshot:
+            self.timer.start(5000)
         view.client.addItems(CLIENTS)
         view.client.currentTextChanged.connect(self.refresh)
         view.edit.clicked.connect(lambda: self.save(True))
@@ -21,9 +66,34 @@ class ClientSetupController(QObject):
         view.copy.clicked.connect(self.copy)
         self.refresh()
 
+    def _tick(self) -> None:
+        if self.snapshot and self.view.isVisible():
+            self.render(self.snapshot())
+
+    def render(self, state: dict[str, Any]) -> None:
+        """Show observed sessions independently of the configuration selector."""
+        rows = state.get("connections", [])
+        if state.get("state") != "Active":
+            message = (
+                "Sharing is off. Enable sharing to check a connection."
+                if state.get("state") == "Off"
+                else "Waiting for sharing to become active."
+            )
+        elif not rows:
+            message = "No connector observed. Ask the assistant to check Kraken capabilities. Restart the client if you just changed its configuration."
+        else:
+            message = "Latest activity across all clients\n" + _describe(rows[0])
+        self.view.live.setText(message)
+        self.view.history.setText(
+            "\n\n".join(_describe(row, True) for row in rows)
+            or "No recent calls during this sharing session."
+        )
+
     def refresh(self) -> None:
         """Read configuration without creating a keyring entry or enabling sharing."""
         view = self.view
+        if self.snapshot:
+            self.render(self.snapshot())
         client = view.client.currentText()
         try:
             setup = prepare(client, False)
@@ -53,12 +123,11 @@ class ClientSetupController(QObject):
         elif setup.upgrade:
             state = f"Legacy profile {setup.profile}. Upgrade to pass it directly at launch."
         elif setup.profile:
-            state = (
-                f"Editing profile {setup.profile}. Reconnect {client} and ask it "
-                "to request authoring. Review each session request below."
-            )
+            state = f"Configuration ready for profile {setup.profile}. Compare the session code below with your assistant’s capability check."
         elif setup.installed:
-            state = "Read only. Set up an editing profile to request authoring."
+            state = (
+                "Read-only configuration. Enable editing requests to set up a profile."
+            )
         else:
             state = "No connector configured. An editing profile lets the client request authoring. All sessions start read only."
         if setup.disabled:
@@ -93,8 +162,10 @@ class ClientSetupController(QObject):
             )
             return
         self.refresh()
-        if not editing:
-            self.view.status.setText(f"Read-only connector saved. Reconnect {client}.")
+        self.view.status.setText(
+            self.view.status.text()
+            + f" Restart {client} once, then ask for a capability check."
+        )
 
     def copy(self) -> None:
         """Copy only launch parameters, excluding all existing private settings."""

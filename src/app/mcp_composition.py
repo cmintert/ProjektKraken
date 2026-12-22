@@ -169,7 +169,8 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
 
     def attach(view: SettingsCenter) -> None:
         form = McpAccessWidget(view)
-        ClientSetupController(form.clients)
+        clients = ClientSetupController(form.clients, coordinator.snapshot)
+        coordinator.changed.connect(clients.render)
         view.add_page("kraken", "Integrations", form)
         form.decision.connect(coordinator.decide)
         form.review.requested.connect(coordinator.review)

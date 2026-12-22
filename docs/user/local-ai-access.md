@@ -9,7 +9,7 @@ Your assistant has its own account and availability requirements.
 
 ## Connect and enable sharing
 
-1. In **Settings Center → Kraken → Integrations → Client setup**, select
+1. In **Settings Center → Kraken → Integrations → Client connections**, select
    **Codex** or **Claude Desktop**. Choose **Set up read-only access** or
    **Enable editing requests**. Check the destination and choose **Save**.
    This updates the client file immediately. Reconnect or restart the client.
@@ -21,9 +21,21 @@ Your assistant has its own account and availability requirements.
 5. In your assistant, ask it to identify the shared world, then retrieve a known
    Entity or Event. Check the returned record IDs and dates against Kraken.
 
+## Check a connection
+
+Under **Client connections**, select the client to inspect its saved configuration.
+**Check connection** refreshes that file and the activity Kraken has seen since
+sharing started. It does not launch a test client. Ask the assistant to check
+Kraken capabilities to produce a fresh observation.
+
+Activity covers all clients. Use **Connection details** to compare the session
+code with the one returned to your assistant. An unidentified call cannot be
+assigned to a named client. Two minutes without a call marks the observation
+inactive. This does not revoke a grant.
+
 ## Authorise an editing session
 
-If your client already has a read-only connector, select it under **Client setup**
+If your client already has a read-only connector, select it under **Client connections**
 and choose **Enable editing requests**. For an older profile, choose
 **Upgrade configuration** to keep the same identity. If the names differ,
 **Resolve configuration** replaces the launch name with the environment name

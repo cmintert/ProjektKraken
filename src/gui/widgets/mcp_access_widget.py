@@ -100,6 +100,9 @@ class McpAccessWidget(QWidget):
         layout.addWidget(self.stop_button)
         self.clients = ClientControls(self)
         layout.addWidget(self.clients)
+        self.permission_heading = QLabel("Authoring permissions")
+        self.permission_heading.hide()
+        layout.addWidget(self.permission_heading)
         self.authors = QVBoxLayout()
         self.rows: dict[str, Any] = {}
         layout.addLayout(self.authors)
@@ -139,6 +142,7 @@ class McpAccessWidget(QWidget):
         if rows == self.rows:
             return
         self.rows = rows
+        self.permission_heading.setVisible(bool(rows))
         while self.authors.count():
             old = self.authors.takeAt(0).widget()
             if old:
@@ -163,7 +167,7 @@ class McpAccessWidget(QWidget):
                         )
                     )
                 choices.update(
-                    allow=f"Allow {mode} authoring ({', '.join(groups)})",
+                    allow=f"Allow {mode} authoring for this session ({', '.join(groups)})",
                     deny="Deny request",
                 )
             for key, caption in choices.items():

@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** ae5b265b
+**Commit:** cd4f771c
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-22)* **MCP (KRT-183)**. Show recent sessions, identity errors, permissions and recovery actions in Integrations. Exercise refresh with keyboard, narrow layout and theme changes.
 
 - *(2026-12-22)* **MCP (KRT-183)**. Report recent connector activity and identity in capability diagnostics. Verify isolation, bounded history and revocation.
 

@@ -166,3 +166,51 @@ def test_upgrade_preserves_legacy_name_and_comments(local, conflict):
     assert entry["env"]["OTHER"] == "value"
     assert not profiles.prepare("Codex", False).upgrade
     assert "OTHER" not in preview.snippet
+
+
+def test_connection_check_does_not_launch_or_infer_client(
+    local, qtbot, isolated_theme_manager
+):
+    form = McpAccessWidget()
+    qtbot.addWidget(form)
+    view = form.clients
+    state = dict(state="Off", connections=[])
+    controller = ClientSetupController(view, lambda: state)
+    form.resize(360, 900)
+    form.show()
+    assert "Sharing is off" in view.live.text()
+    state["state"] = "Active"
+    view.check.setFocus()
+    qtbot.keyClick(view.check, Qt.Key.Key_Space)
+    assert "No connector" in view.live.text()
+    row = dict(
+        identity="anonymous",
+        age=1,
+        stale=False,
+        relay_version=1,
+        authoring_protocol=True,
+    )
+    state["connections"].append(row)
+    controller.render(state)
+    assert "Unidentified" in view.live.text() and "Codex" not in view.live.text()
+    view.details.click()
+    assert view.history.isVisible()
+    row.update(
+        identity="identified",
+        client="abcdef",
+        session="654321",
+        mode="reviewed",
+        groups=["create"],
+        pending=True,
+    )
+    for theme in isolated_theme_manager.themes:
+        isolated_theme_manager.set_theme(theme, persist=False)
+        controller.render(state)
+        assert "654321" in view.live.text() and "pending" in view.live.text()
+        assert "Reviewed authoring" in view.history.text()
+        assert view.width() <= 360
+        assert view.check.isEnabled()
+    state["connections"].clear()
+    controller.render(state)
+    assert "654321" not in view.history.text()
+    assert not local.exists()

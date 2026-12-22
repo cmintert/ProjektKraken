@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QComboBox, QLabel, QMessageBox, QVBoxLayout, QWidg
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.editor_presentation import DisclosureButton
 from src.gui.widgets.wrapping_buttons import WrappingPushButton
 
 
@@ -18,7 +19,7 @@ class ClientControls(QWidget):
         layout = QVBoxLayout(self)
         StyleHelper.apply_standard_list_spacing(layout)
         layout.setContentsMargins(0, 0, 0, 0)
-        label = QLabel("Client &setup")
+        label = QLabel("Client &connections")
         self.client = QComboBox()
         label.setBuddy(self.client)
         self.client.setAccessibleName("MCP client")
@@ -26,7 +27,17 @@ class ClientControls(QWidget):
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         self.read = WrappingPushButton("Set up read-only access")
-        self.edit = WrappingPushButton("Set up editing profile")
+        self.edit = WrappingPushButton("Enable editing requests")
+        self.check = WrappingPushButton("Check connection")
+        self.live = QLabel()
+        self.live.setTextFormat(Qt.TextFormat.PlainText)
+        self.live.setWordWrap(True)
+        self.details = DisclosureButton("Connection details", self)
+        self.history = QLabel()
+        self.history.setTextFormat(Qt.TextFormat.PlainText)
+        self.history.setWordWrap(True)
+        self.history.hide()
+        self.details.toggled.connect(self.history.setVisible)
         self.copy = WrappingPushButton("Copy connector configuration")
         for control in (
             label,
@@ -34,6 +45,10 @@ class ClientControls(QWidget):
             self.status,
             self.read,
             self.edit,
+            self.live,
+            self.check,
+            self.details,
+            self.history,
             self.copy,
         ):
             layout.addWidget(control)
@@ -42,7 +57,7 @@ class ClientControls(QWidget):
         self._theme()
 
     def _theme(self) -> None:
-        for button in (self.read, self.edit, self.copy):
+        for button in (self.read, self.edit, self.copy, self.check):
             button.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
 
     def confirm(self, message: str) -> bool:
