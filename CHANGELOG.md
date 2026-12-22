@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-21
-**Commit:** 72218ce7
+**Last Updated:** 2026-12-22
+**Commit:** 57b6f76e
 ---
 
 # Changelog
@@ -12,6 +12,14 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-22)* **MCP documentation and testing**. Document client setup and media sharing, extend packaged connector checks, and cover configuration safety, review drafts, gallery recovery and exports.
+
+- *(2026-12-22)* **MCP (KRT-183)**. Set up Codex and Claude Desktop editing profiles in Integrations. Authoring still requires separate session approval.
+
+- *(2026-12-22)* **MCP (KRT-259)**. Attach generated or locally selected images to Entities and Events with a media grant, native preview, reversible imports and gallery conflict checks.
+
+- *(2026-12-22)* **MCP (KRT-183)**. Preserve unsaved proposal edits during refresh and keep the revised proposal selected after saving.
 
 - *(2026-12-21)* **MCP (KRT-183)**. Guard drafts, scope and disconnects, strip private package records, document permissions and verify crashes and packaged connector recovery.
 

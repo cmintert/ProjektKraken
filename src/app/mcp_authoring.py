@@ -10,10 +10,11 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from src.commands.mcp_changes import McpChangesCommand
 from src.commands.mcp_planning import LIMIT, Prepared, prepare, require
-from src.core.mcp_access import MAX_RESULT_BYTES, McpFailure, failure
+from src.core.mcp_access import MAX_RESULT_BYTES, MEDIA_TOOLS, McpFailure, failure
+from src.services import mcp_gallery
 from src.services.db_service import DatabaseService
 from src.services.mcp_authority import Authority
-from src.services.mcp_baselines import baseline, digest
+from src.services.mcp_baselines import baseline, digest, gallery_revision
 from src.services.mcp_contracts import check_preconditions
 from src.services.mcp_facts import saved_tags
 from src.services.mcp_read_service import McpReadService
@@ -24,6 +25,7 @@ from src.services.repositories.mcp_changes import Changes
 class AuthoringTask(QObject):
     """Run on the existing database thread with detached request data."""
 
+    selection = Signal(dict)
     finished = Signal(dict)
     ready = Signal(dict)
     reviewed = Signal(dict)
@@ -83,7 +85,29 @@ class AuthoringTask(QObject):
         world = r["world_id"]
         check_preconditions(args, r, McpReadService.revision(db))
         if r["tool"] == "get_authoring_baseline":
-            return baseline(db, world, args["kind"], args["id"])
+            saved = baseline(db, world, args["kind"], args["id"])
+            if (
+                args["kind"] in ("entity", "event")
+                and "media" in auth.describe(r["client"], r["sid"])["groups"]
+            ):
+                saved["gallery_revision"] = gallery_revision(
+                    db, world, args["kind"], args["id"]
+                )
+            return saved
+        if r["tool"] in MEDIA_TOOLS:
+            who = (r["client"], r["sid"], r["epoch"])
+            auth.check(r["sid"], r["epoch"], "propose", {"media"})
+            pending_bytes = 0
+            if r["tool"] in ("request_image_selection", "prepare_image_import"):
+                pending_bytes = mcp_gallery.pending_bytes(
+                    db.require_connection(), r["client"]
+                )
+            with auth.lock:
+                auth.check(r["sid"], r["epoch"], "propose", {"media"})
+                result = auth.media.request(who, r["tool"], args, pending_bytes)
+            if r["tool"] == "request_image_selection":
+                self.selection.emit(dict(request=r, import_id=result["import_id"]))
+            return result
         mode = args.get("mode", "propose")
         require(mode in ("commit", "propose"))
         auth.check(r["sid"], r["epoch"], mode, set(), start=True)
@@ -134,6 +158,11 @@ class AuthoringTask(QObject):
             ]
         )
         ids, stamp = self.previews.get(cache_key, (None, time.time()))
+        if any(
+            isinstance(op, dict) and op.get("operation") == "attach_image"
+            for op in data.get("operations", [])
+        ):
+            auth.check(r["sid"], r["epoch"], mode, {"media"})
         plan = prepare(db, store.world, data, ids, stamp)
 
         def check() -> None:
@@ -142,6 +171,13 @@ class AuthoringTask(QObject):
             auth.check(r["sid"], r["epoch"], mode, plan.groups)
 
         check()
+        tokens = {
+            op["staged_image_id"]
+            for op in data["operations"]
+            if op["operation"] == "attach_image"
+        }
+        who = (r["client"], r["sid"], r["epoch"])
+        images = auth.media.resolve(who, tokens) if tokens else {}
         if validate:
             self.previews[cache_key] = (plan.ids, stamp)
             if len(self.previews) > LIMIT:
@@ -161,7 +197,18 @@ class AuthoringTask(QObject):
             ids=plan.ids,
             fingerprint=data.get("confirmation"),
         )
+        if images:
+            row["media"] = {key: image.metadata() for key, image in images.items()}
         if mode == "commit":
+            if images:
+                row["_images"] = images
+                row["_consume"] = lambda: auth.media.consume(tokens)
+
+                def media_check() -> None:
+                    check()
+                    auth.media.resolve(who, tokens)
+
+                return self._queue(db, r, row, plan, media_check)
             return self._queue(db, r, row, plan, check)
         with db.transaction():
             require(len(store.pending(client)) < LIMIT, "PROPOSAL_LIMIT")
@@ -171,8 +218,12 @@ class AuthoringTask(QObject):
                 observed=_values(db, data),
                 timing=plan.timing.review() if plan.timing else None,
             )
+            mcp_gallery.reserve(db.require_connection(), client, images)
             store.append(row)
             check()
+            if tokens:
+                auth.media.resolve(who, tokens)
+        auth.media.consume(tokens)
         return _public(row)
 
     def _queue(
@@ -224,10 +275,7 @@ class AuthoringTask(QObject):
         store = Changes(db.require_connection(), r["world_id"])
         action = r["native"]
         if action == "list":
-            rows = store.pending()
-            for item in rows:
-                item["current"] = _values(db, item["changeset"])
-            return {"rows": rows}
+            return _review_rows(db, store)
         row = store.latest(r["client"], r["key"])
         if (
             not row
@@ -241,6 +289,17 @@ class AuthoringTask(QObject):
                 raise McpFailure("WORLD_CHANGED")
 
         check()
+        if action == "preview":
+            previews = {}
+            for key, meta in row.get("media", {}).items():
+                image = mcp_gallery.load(
+                    db.require_connection(), key, row["client"], "pending"
+                )
+                if image.metadata()["digest"] != meta["digest"]:
+                    raise McpFailure("CONFLICT", "MEDIA_CHANGED")
+                previews[key] = image.preview
+            return dict(previews=previews)
+        old = set(row.get("media", {}))
         if action == "reject":
             row.update(outcome="rejected")
         else:
@@ -268,6 +327,19 @@ class AuthoringTask(QObject):
                     timing=plan.timing.review() if plan.timing else None,
                 )
         with db.transaction():
+            keep = (
+                {
+                    op["staged_image_id"]
+                    for op in row["changeset"]["operations"]
+                    if op["operation"] == "attach_image"
+                }
+                if action != "reject"
+                else set()
+            )
+            require(keep <= old)
+            if old:
+                mcp_gallery.release(db.require_connection(), old - keep, row["client"])
+                row["media"] = {k: row["media"][k] for k in keep}
             row["revision"] += 1
             store.append(row)
             check()
@@ -331,3 +403,31 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
     return row.get("receipt") or dict(
         outcome=row["outcome"], revision=row["revision"], idempotency_key=row["key"]
     )
+
+
+def _review_rows(db: DatabaseService, store: Changes) -> dict[str, Any]:
+    rows = store.pending()
+    for item in rows:
+        item["current"] = _values(db, item["changeset"])
+        for op in item["changeset"]["operations"]:
+            if op["operation"] == "attach_image":
+                ref = op["owner"]
+                name = ref.get("temp_id", "")
+                if "id" in ref:
+                    owner = (
+                        db.get_entity(ref["id"])
+                        if ref["kind"] == "entity"
+                        else db.get_event(ref["id"])
+                    )
+                    name = owner.name if owner else "(missing)"
+                else:
+                    name = next(
+                        (
+                            x.get("name", name)
+                            for x in item["changeset"]["operations"]
+                            if x.get("temp_id") == name
+                        ),
+                        name,
+                    )
+                item["media"][op["staged_image_id"]]["owner_name"] = name
+    return {"rows": rows}

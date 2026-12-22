@@ -9,9 +9,11 @@ Your assistant has its own account and availability requirements.
 
 ## Connect and enable sharing
 
-1. Configure your client once to launch **KrakenMCP.exe** from your Kraken
-   installation. Keep the executable beside its `_internal` runtime folder.
-   The examples below use a placeholder installation path; replace it with yours.
+1. In **Settings Center → Kraken → Integrations → Client setup**, select
+   **Codex** or **Claude Desktop**. Choose **Set up read-only access** or
+   **Set up editing profile**. Check the destination and choose **Save**.
+   This updates the client file immediately. Reconnect or restart the client.
+   For other clients, use the manual examples below.
 2. Open the world you want to discuss in Kraken.
 3. Open **Settings Center → Kraken → Integrations**. Read the sharing disclosure.
 4. Choose **Enable for this session**. Wait for **Active** and the persistent
@@ -21,7 +23,13 @@ Your assistant has its own account and availability requirements.
 
 ## Authorise an editing session
 
-For an assistant you want to edit with, set the connector environment variable
+If your client already has a read-only connector, select it under **Client setup**
+and choose **Set up editing profile**. Save and reconnect the client before
+requesting authoring. **Copy connector configuration** copies just the launch
+entry for the current setup, excluding credentials and unrelated settings.
+Kraken leaves unfamiliar commands and unreadable files alone.
+
+For manual setup, set the connector environment variable
 `KRAKEN_MCP_PROFILE` to a unique local profile name such as `writing-desk`.
 Use a different profile for each client. The connector keeps its profile
 credential in your operating system's keyring. Omit the variable for read-only
@@ -46,6 +54,37 @@ and prepare a fresh change. After a lost response, use the same profile and
 request key to check status before retrying. Reauthorise after restart.
 A proposal is never proof that the world changed. Undo preserves the original
 receipt, so retrying the same request will not reapply an undone edit.
+
+### Attach images to Entities and Events
+
+Request **media** with reviewed or direct authoring. Media alone can append
+images to existing records. Add **create** to create the owner in the same
+batch. Direct imports take effect immediately. With reviewed access, open
+**Review proposals**, check the target and preview, edit the caption or remove
+an image, then save revisions before applying. **Discard unsaved edits** restores
+the saved proposal. Undo reverses the batch. Redo uses Kraken's copy.
+
+For generated art, the local assistant calls `prepare_image_import`, copies
+one PNG, JPEG or WebP to the exact returned destination, then calls
+`stage_image` with the import ID. It needs local permission to copy that file.
+If the client cannot copy files, save the artwork locally and ask the client
+to call `request_image_selection`. Select the images in Kraken. The picker
+does not send your original paths to the assistant.
+
+Poll `get_image_import_status` until ready. For each image use `attach_image`
+in a changeset with its `staged_image_id`, optional caption, and an owner
+with kind and ID. Supply the owner's `gallery_revision` from
+`get_authoring_baseline` as `expected_revision`. For an earlier create
+operation use kind and `temp_id` instead and omit the revision. Refresh stale
+gallery baselines before making a new proposal. Reading existing captions or
+previews still needs the separate sharing options.
+
+Static images only, up to 32 MiB and 64 million pixels each. A batch accepts
+up to ten images. Staging and pending proposals share a 256 MiB budget per
+client. Use `discard_staged_image` with the import ID to discard unused images.
+Unused reservations expire in an hour or when access ends. Submitted proposals
+remain in the world until resolved and are excluded from portable exports.
+Only accepted images and thumbnails travel with the exported world.
 
 ## Test local generation prompts
 

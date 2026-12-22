@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.core.mcp_access import McpFailure
+from src.services.mcp_media import MediaQueue
 
 _MAX_SESSIONS = 32
 _PROMPT_INTERVAL = 30
@@ -45,17 +46,20 @@ class Authority:
         self.lock = threading.RLock()
         self.sessions: dict[str, Grant] = {}
         self.active = True
+        self.media = MediaQueue()
 
     def disconnect(self, sid: str) -> None:
         """Invalidate the process grant before accepting another request."""
         with self.lock:
             self.sessions.pop(sid, None)
+            self.media.purge(sid)
 
     def close(self) -> None:
         """Invalidate all queued work."""
         with self.lock:
             self.active = False
             self.sessions.clear()
+            self.media.purge()
 
     def request(self, client: str, sid: str, mode: str, groups: list[str]) -> None:
         """Queue a bounded request for human review."""
@@ -64,7 +68,7 @@ class Authority:
         if (
             mode not in ("reviewed", "direct")
             or not groups
-            or set(groups) - {"create", "modify"}
+            or set(groups) - {"create", "modify", "media"}
         ):
             raise McpFailure("INVALID_ARGUMENT")
         with self.lock:
@@ -93,6 +97,7 @@ class Authority:
                 grant.mode, grant.groups = "read", ()
             grant.pending = None
             grant.epoch += 1
+            self.media.purge(sid)
 
     def describe(self, client: str, sid: str) -> dict[str, Any]:
         """Return public fingerprints and effective permissions."""

@@ -223,6 +223,9 @@ class DatabaseWorker(QObject):
             # Initialize AttachmentService
             # Get the repo from db_service (it was initialized in connect())
             attachment_repo = self.db_service.get_attachment_repo()
+            from src.services.mcp_gallery import recover
+
+            recover(self.asset_store, attachment_repo)
             self.attachment_service = AttachmentService(
                 attachment_repo, self.asset_store
             )

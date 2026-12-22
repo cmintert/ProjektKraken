@@ -61,6 +61,35 @@ def preview(job: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def media_main() -> None:
+    """Return sanitized WebP gallery assets and a review preview via a private pipe."""
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    data = sys.stdin.buffer.read(32 * 1024 * 1024 + 1)
+    if len(data) > 32 * 1024 * 1024:
+        raise ValueError
+    with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
+        if source.width * source.height > MAX_PIXELS or getattr(
+            source, "is_animated", False
+        ):
+            raise ValueError
+        clean = ImageOps.exif_transpose(source).convert("RGBA")
+        clean.info.clear()
+
+    def encode(image: Image.Image, quality: int) -> bytes:
+        result = io.BytesIO()
+        image.save(result, "WEBP", quality=quality)
+        return result.getvalue()
+
+    image = encode(clean, 90)
+    w, h = clean.size
+    clean.thumbnail((1024, 1024))
+    review = encode(clean, 85)
+    clean.thumbnail((256, 256))
+    thumb = encode(clean, 80)
+    header = json.dumps([w, h, len(image), len(image) + len(thumb)]).encode()
+    sys.stdout.buffer.write(header + b"\n" + image + thumb + review)
+
+
 def main() -> None:
     """Return only a bounded encoder result; failures contain no asset paths."""
     try:
@@ -72,4 +101,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--media-helper"]:
+        media_main()
+    else:
+        main()

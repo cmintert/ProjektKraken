@@ -35,6 +35,7 @@ def _init_registry() -> None:
         RunIntelligenceAnalysisCommand,
         ValidateWorldCommand,
     )
+    from src.commands.attach_media import AttachMediaCommand
     from src.commands.batch_metadata_command import BatchMetadataCommand
     from src.commands.calendar_commands import (
         CreateCalendarConfigCommand,
@@ -158,6 +159,7 @@ def _init_registry() -> None:
             "CompositeCommand": CompositeCommand,
             "McpChangesCommand": McpChangesCommand,
             "StrictChanges": StrictChanges,
+            "AttachMediaCommand": AttachMediaCommand,
             "ProcessWikiLinksCommand": ProcessWikiLinksCommand,
             "CreateEntityCommand": CreateEntityCommand,
             "UpdateEntityCommand": UpdateEntityCommand,

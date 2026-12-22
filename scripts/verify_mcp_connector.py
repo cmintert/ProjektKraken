@@ -68,6 +68,11 @@ async def _exercise(
             } == {facts["relation_id"], facts["event_relation_id"]}
         tested.append(name)
     denied = {
+        "prepare_image_import": {},
+        "stage_image": {"import_id": "missing"},
+        "request_image_selection": {},
+        "get_image_import_status": {"import_id": "missing"},
+        "discard_staged_image": {"import_id": "missing"},
         "request_capabilities": {"mode": "direct", "groups": ["create"]},
         "validate_changeset": {"changeset": {}},
         "submit_changeset": {"mode": "commit", "changeset": {}},
@@ -175,7 +180,7 @@ async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
                 "status"
             ] == "PERMISSION_DENIED"
             response = await call(
-                "request_capabilities", mode="direct", groups=["create"]
+                "request_capabilities", mode="direct", groups=["create", "media"]
             )
             assert response["status"] == "OK", response["status"]
             session = response["data"]["session"]
@@ -196,12 +201,66 @@ async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
                 idempotency_key="probe",
             )
             assert recovered["data"] == result["data"]
+            await _media_probe(call, executable, result["data"]["ids"]["a"])
             await decide("revoke")
             assert (await call("submit_changeset", mode="commit", changeset=data))[
                 "status"
             ] == "PERMISSION_DENIED"
     finally:
         keyring.delete_password(service, profile)
+
+
+async def _media_probe(call: Any, executable: Path, owner: str) -> None:
+    """Check the frozen image helper and direct attachment through stdio."""
+    import os
+    import shutil
+    import subprocess
+
+    from PIL import Image
+
+    job = (await call("prepare_image_import"))["data"]
+    path = Path(job["destination"])
+    if source := os.getenv("KRAKEN_TEST_MEDIA"):
+        shutil.copyfile(source, path)
+    else:
+        Image.new("RGB", (64, 48), "blue").save(path, "PNG")
+    encoded = await asyncio.to_thread(
+        subprocess.run,
+        [str(executable.resolve()), "--media-helper"],
+        input=path.read_bytes(),
+        stdout=subprocess.PIPE,
+        timeout=45,
+        check=True,
+    )
+    assert encoded.stdout.split(b"\n", 1)[1].startswith(b"RIFF")
+    await call("stage_image", import_id=job["import_id"])
+    for _ in range(100):
+        state = (await call("get_image_import_status", import_id=job["import_id"]))[
+            "data"
+        ]
+        if state["state"] != "processing":
+            break
+        await asyncio.sleep(0.1)
+    assert state["state"] == "ready"
+    saved = (await call("get_authoring_baseline", kind="entity", id=owner))["data"]
+    op = dict(
+        operation="attach_image",
+        owner=dict(kind="entity", id=owner),
+        caption="Portrait",
+        expected_revision=saved["gallery_revision"],
+        staged_image_id=state["images"][0]["staged_image_id"],
+    )
+    batch = dict(
+        world_id="connector-test",
+        version=1,
+        title="Portrait",
+        idempotency_key="image",
+        operations=[op],
+    )
+    result = await call("submit_changeset", mode="commit", changeset=batch)
+    assert result["status"] == "OK", result["status"]
+    attachment = result["data"]["attachments"][0]["id"]
+    assert attachment in str(await call("list_attachments", kind="entity", id=owner))
 
 
 def _decide(coordinator: McpCoordinator, decisions: queue.Queue) -> None:

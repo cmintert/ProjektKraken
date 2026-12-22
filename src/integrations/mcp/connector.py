@@ -98,6 +98,11 @@ async def _disconnect() -> None:
 
 def main() -> None:
     """Serve only protocol messages on stdout; no Qt or app startup."""
+    if sys.argv[1:] == ["--media-helper"]:
+        from src.services.mcp_image_helper import media_main
+
+        media_main()
+        return
     if sys.argv[1:] == ["--image-helper"]:
         from src.services.mcp_image_helper import main as image_main
 

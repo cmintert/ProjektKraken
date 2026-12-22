@@ -8,8 +8,10 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.core.image_attachment import ImageAttachment
+from src.services import mcp_gallery
 from src.services.asset_store import AssetStore
 from src.services.command_transactions import AssetRecoveryError, asset_operation
+from src.services.mcp_media import Picture
 from src.services.repositories.attachment_repository import (
     AttachmentRepository,
     AttachmentRollbackError,
@@ -43,6 +45,14 @@ class AttachmentService:
             raise ValueError(f"Invalid attachment owner type: {owner_type}")
         if not owner_id:
             raise ValueError("Attachment owner ID is required")
+
+    def publish_media(self, item: ImageAttachment, image: Picture) -> None:
+        """Publish a validated staged attachment inside the worker transaction."""
+        mcp_gallery.publish(self._store, self._repo, item, image)
+
+    def retire_media(self, item: ImageAttachment) -> Picture:
+        """Prepare reversible removal of an MCP gallery item."""
+        return mcp_gallery.retire(self._store, self._repo, item)
 
     def add_images(
         self, owner_type: str, owner_id: str, source_paths: List[str]

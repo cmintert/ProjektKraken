@@ -18,6 +18,15 @@ def digest(value: Any) -> str:
     ).hexdigest()
 
 
+def gallery_revision(db: DatabaseService, world: str, kind: str, key: str) -> str:
+    """Bind the owner and ordered gallery without exposing its contents."""
+    saved = baseline(db, world, kind, key)
+    items = db.get_attachment_repo().list_by_owner(kind, key)
+    return digest(
+        [saved, [(i.id, i.caption, i.order_index, i.resolution) for i in items]]
+    )
+
+
 def baseline(
     db: DatabaseService, world: str, kind: str, identifier: str
 ) -> dict[str, Any]:

@@ -87,6 +87,9 @@ class McpSession:
                 )
             if tool == "get_capabilities" and isinstance(result.get("data"), dict):
                 data = result["data"]
+                from src.services.mcp_media import LIMITS
+
+                data["media_import"] = dict(LIMITS)
                 data["authoring"] = self.authority.describe(client, sid)
                 data["saved_world_writes"] = data["authoring"]["mode"] == "direct"
                 if data["authoring"]["mode"] != "read":

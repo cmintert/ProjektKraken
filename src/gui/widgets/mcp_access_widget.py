@@ -10,6 +10,7 @@ from src.core.mcp_access import DISCLOSURE
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.widgets.editor_presentation import DisclosureButton
+from src.gui.widgets.mcp_clients import ClientControls
 from src.gui.widgets.wrapping_buttons import WrappingPushButton
 from src.gui.widgets.wrapping_choices import WrappingCheckBox as QCheckBox
 
@@ -97,6 +98,8 @@ class McpAccessWidget(QWidget):
         self.stop_button.clicked.connect(self.stop_requested.emit)
         layout.addWidget(self.enable_button)
         layout.addWidget(self.stop_button)
+        self.clients = ClientControls(self)
+        layout.addWidget(self.clients)
         self.authors = QVBoxLayout()
         self.rows: dict[str, Any] = {}
         layout.addLayout(self.authors)
@@ -105,10 +108,8 @@ class McpAccessWidget(QWidget):
         self.review = ProposalReview(self)
         layout.addWidget(self.review)
         setup = QLabel(
-            "Configure your client once to launch KrakenMCP.exe from the Kraken "
-            "installation folder. Source checkouts use Python with "
-            "-m src.integrations.mcp.connector. No credential belongs in the "
-            "client configuration. See Help for client examples and limitations."
+            "For other clients, see Help for setup examples. Credentials stay "
+            "in your operating system’s keyring."
         )
         setup.setWordWrap(True)
         layout.addWidget(setup)
@@ -151,6 +152,16 @@ class McpAccessWidget(QWidget):
             choices = {"revoke": "Revoke authoring"} if row["mode"] != "read" else {}
             if row["pending"]:
                 mode, groups = row["pending"]
+                if "media" in groups:
+                    label.setText(
+                        label.text()
+                        + "\nAttach images to Entities and Events. "
+                        + (
+                            "Direct imports take effect immediately."
+                            if mode == "direct"
+                            else "Review each proposal before applying."
+                        )
+                    )
                 choices.update(
                     allow=f"Allow {mode} authoring ({', '.join(groups)})",
                     deny="Deny request",

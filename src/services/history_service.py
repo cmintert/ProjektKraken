@@ -22,6 +22,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _discard_media(conn: Any, payload: dict[str, Any]) -> None:
+    from src.services.mcp_gallery import release
+
+    release(conn, set(payload.get("media_ids", [])), "", "undo")
+
+
 class HistoryService:
     """Manages command history persistence to database.
 
@@ -122,7 +128,11 @@ class HistoryService:
         payload["_command_base"] = command.base_state_dict()
         with self.db_service.transaction() as conn:
             store = HistoryStore(conn, self.world_id)
-            store.rows()
+            rows = store.rows()
+            for key in store.read()["redo"]:
+                prior = rows[key]
+                if prior["command_type"] == "McpChangesCommand":
+                    _discard_media(conn, json.loads(prior["command_data"]))
             store.write(
                 store.read()
             )  # Initialize a first manifest before its first row.
@@ -370,6 +380,9 @@ class HistoryService:
                 command_id = str(data.get("_command_base", {}).get("command_id", ""))
                 if command_id:
                     store.discard(command_id)
+                if data.get("media_ids"):
+                    with self.db_service.transaction() as conn:
+                        _discard_media(conn, data)
             except (TypeError, ValueError, OSError) as exc:
                 logger.warning("Could not prune command artifacts: %s", exc)
 

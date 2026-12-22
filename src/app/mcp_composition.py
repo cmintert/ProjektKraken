@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMenu
 
+from src.app.coordinators.mcp_client_setup import ClientSetupController
 from src.app.coordinators.mcp_coordinator import McpCoordinator
 from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.gui.utils.settings_navigation import request_settings
@@ -71,6 +73,8 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
             "playhead": window.timeline.get_playhead_time(),
         },
     )
+
+    _connect_media(window, coordinator)
 
     def submit(command: Any, keys: list[str]) -> bool:
         for kind in ("entity", "event"):
@@ -165,6 +169,7 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
 
     def attach(view: SettingsCenter) -> None:
         form = McpAccessWidget(view)
+        ClientSetupController(form.clients)
         view.add_page("kraken", "Integrations", form)
         form.decision.connect(coordinator.decide)
         form.review.requested.connect(coordinator.review)
@@ -180,3 +185,24 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
 
     settings.view_created.connect(attach)
     return coordinator
+
+
+def _connect_media(window: Any, coordinator: McpCoordinator) -> None:
+    def pick_images(payload: dict[str, Any]) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        dialog = QFileDialog(
+            window, "Select images for MCP client " + payload["client"]
+        )
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
+        dialog.setNameFilter("Images (*.png *.jpg *.jpeg *.webp)")
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(
+            lambda accepted: payload["queue"].start(
+                payload["import_id"],
+                [Path(p) for p in dialog.selectedFiles()] if accepted else [],
+            )
+        )
+        dialog.open()
+
+    coordinator.select_images.connect(pick_images)

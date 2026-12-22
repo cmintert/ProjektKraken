@@ -6,15 +6,17 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from src.commands.attach_media import AttachMediaCommand
 from src.commands.base_command import BaseCommand, CommandResult
 from src.commands.composite_command import CompositeCommand
 from src.commands.event_timing_commands import ApplyEventTimingPlanCommand
 from src.commands.mcp_planning import prepare
 from src.core.mcp_access import McpFailure
-from src.services.command_transactions import before_commit
+from src.services import mcp_gallery
+from src.services.command_transactions import after_command, before_commit
 from src.services.db_service import DatabaseService
 from src.services.event_timing.store import register
-from src.services.mcp_baselines import baseline
+from src.services.mcp_baselines import baseline, gallery_revision
 from src.services.repositories.mcp_changes import Changes
 
 
@@ -57,6 +59,8 @@ class McpChangesCommand(BaseCommand):
         super().__init__()
         self.title = title
         self.effect: BaseCommand | None = None
+        self.media_owners: list[str] = []
+        self.media_ids: list[str] = []
 
     def issue(
         self,
@@ -79,6 +83,8 @@ class McpChangesCommand(BaseCommand):
         """Recheck saved state and stage effects plus receipt atomically."""
         if self.effect:
             result = self.effect.execute(db_service)
+            if self.media_owners:
+                result.data["media_owners"] = self.media_owners
             self._is_executed = result.success
             return result
         deadline, owner, row, check = _tickets.pop(self.command_id)
@@ -94,6 +100,18 @@ class McpChangesCommand(BaseCommand):
         world = data["world_id"]
         store = Changes(db_service.require_connection(), world)
         plan = prepare(db_service, world, data, row["ids"], row.get("stamp"))
+        images = row.pop("_images", {})
+        consume = row.pop("_consume", None)
+        if images:
+            mcp_gallery.reserve(db_service.require_connection(), row["client"], images)
+            if consume:
+                after_command(consume, lambda: None)
+        attachments = [
+            c for c in plan.root.commands if isinstance(c, AttachMediaCommand)
+        ]
+        for cmd in attachments:
+            cmd.client = row["client"]
+            cmd.expected = row["media"][cmd.token]["digest"]
         root = StrictChanges(plan.root.commands, self.title)
         self.effect = root
         if plan.timing:
@@ -121,6 +139,25 @@ class McpChangesCommand(BaseCommand):
                 for key, kind in plan.touched.items()
             ],
         )
+        if attachments:
+            self.media_owners = list(
+                dict.fromkeys(c.item.owner_id for c in attachments)
+            )
+            self.media_ids = [c.item.id for c in attachments]
+            result.data["media_owners"] = self.media_owners
+            receipt["attachments"] = [
+                dict(
+                    id=c.item.id,
+                    owner_id=c.item.owner_id,
+                    owner_type=c.item.owner_type,
+                    dimensions=c.item.resolution,
+                    order_index=c.item.order_index,
+                    gallery_revision=gallery_revision(
+                        db_service, world, c.item.owner_type, c.item.owner_id
+                    ),
+                )
+                for c in attachments
+            ]
         store.append({**row, **receipt, "receipt": receipt})
         result.data.update(
             receipt=receipt, select_after_apply=False, refresh_editor_relations=True
@@ -133,6 +170,8 @@ class McpChangesCommand(BaseCommand):
         if not self.effect:
             raise ValueError("Missing recorded changes")
         result = self.effect.undo(db_service)
+        if self.media_owners and result:
+            result.data["media_owners"] = self.media_owners
         self._is_executed = False
         return result
 
@@ -140,6 +179,8 @@ class McpChangesCommand(BaseCommand):
         """Persist effects only. A request cannot grant itself admission."""
         return dict(
             title=self.title,
+            media_owners=self.media_owners,
+            media_ids=self.media_ids,
             kind=type(self.effect).__name__,
             effect=self.effect.to_dict() if self.effect else None,
         )
@@ -148,6 +189,8 @@ class McpChangesCommand(BaseCommand):
     def from_dict(cls, data: dict) -> McpChangesCommand:
         """Reconstruct history without live grants."""
         obj = cls(data["title"])
+        obj.media_owners = data.get("media_owners", [])
+        obj.media_ids = data.get("media_ids", [])
         if data.get("effect"):
             if data["kind"] == "StrictChanges":
                 obj.effect = StrictChanges.from_dict(data["effect"])

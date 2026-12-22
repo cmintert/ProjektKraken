@@ -11,36 +11,47 @@ SHARING_SCOPES = ("longform", "maps", "attachments", "images", "semantic", "gene
 PAGE_SIZE = 25
 MAX_PENDING = 4
 DEADLINE_SECONDS = 10.0
-TOOLS = EXPERIMENT_TOOLS + (
-    "list_calendars",
-    "read_calendar_section",
-    "get_time_context",
-    "browse_relationships",
-    "get_capabilities",
-    "request_capabilities",
-    "validate_changeset",
-    "submit_changeset",
-    "get_changeset_status",
-    "get_authoring_baseline",
-    "get_object_summary",
-    "read_object_section",
-    "read_context_section",
-    "browse_facets",
-    "read_longform",
-    "browse_maps",
-    "read_map",
-    "list_attachments",
-    "get_image_preview",
-    "semantic_search",
-    "search_shared_content",
-    "get_active_world",
-    "search_world",
-    "get_object",
-    "get_objects",
-    "get_world_overview",
-    "browse_world",
-    "get_context",
-    "list_connections",
+MEDIA_TOOLS = (
+    "prepare_image_import",
+    "stage_image",
+    "request_image_selection",
+    "get_image_import_status",
+    "discard_staged_image",
+)
+TOOLS = (
+    EXPERIMENT_TOOLS
+    + MEDIA_TOOLS
+    + (
+        "list_calendars",
+        "read_calendar_section",
+        "get_time_context",
+        "browse_relationships",
+        "get_capabilities",
+        "request_capabilities",
+        "validate_changeset",
+        "submit_changeset",
+        "get_changeset_status",
+        "get_authoring_baseline",
+        "get_object_summary",
+        "read_object_section",
+        "read_context_section",
+        "browse_facets",
+        "read_longform",
+        "browse_maps",
+        "read_map",
+        "list_attachments",
+        "get_image_preview",
+        "semantic_search",
+        "search_shared_content",
+        "get_active_world",
+        "search_world",
+        "get_object",
+        "get_objects",
+        "get_world_overview",
+        "browse_world",
+        "get_context",
+        "list_connections",
+    )
 )
 DISCLOSURE = (
     "Connected AI clients can read saved content in this world. Returned content "

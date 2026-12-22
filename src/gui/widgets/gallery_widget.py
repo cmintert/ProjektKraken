@@ -191,6 +191,15 @@ class GalleryWidget(QWidget):
         self.btn_edit.setEnabled(count == 1)
         self.btn_remove.setEnabled(count > 0)
 
+    def refresh_media(self) -> None:
+        """Request fresh attachments without navigating away from the editor."""
+        invoke_queued(
+            cast(QObject, getattr(self.main_window, "worker")),
+            "load_attachments",
+            Q_ARG(str, self.owner_type),
+            Q_ARG(str, self.owner_id),
+        )
+
     def set_owner(self, owner_type: str, owner_id: str) -> None:
         """Sets the current owner and refreshes the view."""
         logger.debug(
@@ -233,6 +242,10 @@ class GalleryWidget(QWidget):
             return  # Stale data
 
         logger.info(f"GalleryWidget: Data loaded. Count={len(attachments)}")
+        selected = {
+            i.data(Qt.ItemDataRole.UserRole) for i in self.list_widget.selectedItems()
+        }
+        scroll = self.list_widget.verticalScrollBar().value()
         self.attachments = attachments
         self.list_widget.clear()
         self._pending_thumbnails.clear()
@@ -249,6 +262,7 @@ class GalleryWidget(QWidget):
             item.setIcon(placeholder_icon)
 
             self.list_widget.addItem(item)
+            item.setSelected(att.id in selected)
 
             # Store reference for async update
             self._pending_thumbnails[att.id] = item
@@ -265,6 +279,9 @@ class GalleryWidget(QWidget):
             self._thread_pool.start(loader)
 
         self.list_widget.sortItems()
+        if scroll:
+            self.list_widget.doItemsLayout()
+            self.list_widget.verticalScrollBar().setValue(scroll)
         self._update_button_states()
         if not attachments:
             self.content_settled.emit(owner_type, owner_id, False)
@@ -272,6 +289,7 @@ class GalleryWidget(QWidget):
     def _finish_thumbnail(self, attachment_id: str) -> None:
         del self._pending_thumbnails[attachment_id]
         if not self._pending_thumbnails and self.owner_type and self.owner_id:
+            self.list_widget.doItemsLayout()
             self.content_settled.emit(self.owner_type, self.owner_id, True)
 
     @Slot(str, QIcon)
@@ -316,6 +334,11 @@ class GalleryWidget(QWidget):
         if not isinstance(result, CommandResult):
             return
         if not result.success:
+            return
+
+        owners = result.data.get("media_owners")
+        if isinstance(owners, list) and self.owner_id in owners:
+            self.refresh_media()
             return
 
         should_refresh = False

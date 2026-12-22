@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from src.commands.attach_media import AttachMediaCommand
 from src.commands.base_command import BaseCommand
 from src.commands.composite_command import CompositeCommand
 from src.commands.entity_commands import CreateEntityCommand, UpdateEntityCommand
@@ -17,10 +18,12 @@ from src.services.authored_relation_service import AuthoredRelationService
 from src.services.db_service import DatabaseService
 from src.services.event_timing.planning import TimingChangePlan, prepare_change
 from src.services.event_timing.store import capture
-from src.services.mcp_baselines import baseline
+from src.services.mcp_baselines import baseline, gallery_revision
 from src.services.mcp_facts import saved_tags
+from src.services.mcp_media import MAX_BATCH
 
 LIMIT = 20
+CAPTION_LIMIT = 2048
 _FIELDS = {"name", "type", "description", "tags"}
 _TIMING = {"lore_date", "lore_duration"}
 _REL = {"rel_type", "notes", "citation"}
@@ -223,6 +226,52 @@ def _bounded(value: Any, depth: int = 0) -> None:
             _bounded(item, depth + 1)
 
 
+def _attachments(
+    db: DatabaseService,
+    world: str,
+    ops: list[dict[str, Any]],
+    created: dict[str, tuple[str, str]],
+    touched: dict[str, str],
+) -> list[AttachMediaCommand]:
+    result = []
+    tokens: set[str] = set()
+    for op in ops:
+        if op.get("operation") != "attach_image":
+            continue
+        require(
+            set(op)
+            <= {"operation", "owner", "expected_revision", "staged_image_id", "caption"}
+        )
+        token = _text(op.get("staged_image_id"))
+        require(
+            token == op["staged_image_id"]
+            and token not in tokens
+            and len(tokens) < MAX_BATCH,
+            "IMAGE_LIMIT",
+        )
+        tokens.add(token)
+        ref = op.get("owner", {})
+        require(isinstance(ref, dict) and ref.get("kind") in ("entity", "event"))
+        kind = ref["kind"]
+        if "temp_id" in ref:
+            require("expected_revision" not in op)
+            key = _endpoint(db, world, ref, created)
+        else:
+            require(set(ref) == {"kind", "id"})
+            key = _text(ref["id"])
+            if gallery_revision(db, world, kind, key) != op.get("expected_revision"):
+                raise McpFailure("CONFLICT", "STALE_GALLERY")
+            touched[key] = kind
+        caption = op.get("caption")
+        require(
+            caption is None
+            or isinstance(caption, str)
+            and len(caption) <= CAPTION_LIMIT
+        )
+        result.append(AttachMediaCommand(kind, key, token, caption))
+    return result
+
+
 def prepare(
     db: DatabaseService,
     world: str,
@@ -239,6 +288,11 @@ def prepare(
     groups: set[str] = set()
     commands: list[BaseCommand] = []
     for op in sorted(ops, key=lambda x: str(x.get("operation")).endswith("_relation")):
+        if op.get("operation") == "attach_image":
+            ref = op.get("owner")
+            if isinstance(ref, dict) and "temp_id" in ref:
+                require(_text(ref["temp_id"]) in created, "INVALID_REFERENCE")
+            continue
         fields = dict(op)
         verb, _, kind = _text(fields.pop("operation", None)).partition("_")
         require(
@@ -268,6 +322,10 @@ def prepare(
             if kind == "relation"
             else _record(db, kind, key, create, fields)
         )
+    attachments = _attachments(db, world, ops, created, touched)
+    if attachments:
+        groups.add("media")
+        commands.extend(attachments)
     if stamp is not None:
         for child in commands:
             if isinstance(child, CreateEventCommand):

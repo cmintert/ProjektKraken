@@ -1,0 +1,307 @@
+"""Local handoff of raster files. No tool accepts a path from the caller."""
+
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from threading import RLock
+from typing import Any
+from uuid import uuid4
+
+from src.core.mcp_access import McpFailure
+from src.core.paths import get_user_data_path
+
+
+def import_root() -> Path:
+    """Keep local imports outside worlds and roaming profiles."""
+    if os.name == "nt":
+        # The packaged pywin32 shell module ships without type stubs.
+        from win32com.shell import shell  # type: ignore[import-untyped]
+
+        return Path(shell.SHGetFolderPath(0, 28, 0, 0)) / "ProjektKraken"
+    return Path(get_user_data_path())
+
+
+MAX_BYTES = 32 * 1024 * 1024
+QUOTA = 256 * 1024 * 1024
+MAX_BATCH = 10
+TTL = 3600
+MAX_JOBS = 64
+CLIENT_JOBS = 20
+LIMITS = dict(
+    formats=["PNG", "JPEG", "WEBP"],
+    max_bytes=MAX_BYTES,
+    max_pixels=64_000_000,
+    max_images=MAX_BATCH,
+    quota_bytes=QUOTA,
+    expires_seconds=TTL,
+    sources=["reserved_file", "native_picker"],
+)
+_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="KrakenMedia")
+
+
+@dataclass(frozen=True)
+class Picture:
+    """Final normalized bytes. Only the metadata is exposed to connectors."""
+
+    image: bytes
+    thumb: bytes
+    preview: bytes
+    width: int
+    height: int
+
+    @property
+    def size(self) -> int:
+        """Count all staged bytes."""
+        return len(self.image) + len(self.thumb) + len(self.preview)
+
+    def metadata(self) -> dict[str, Any]:
+        """Return bounded public image facts."""
+        return dict(
+            width=self.width,
+            height=self.height,
+            bytes=len(self.image),
+            digest=hashlib.sha256(self.image + self.thumb + self.preview).hexdigest(),
+        )
+
+
+def _plain(path: Path) -> bool:
+    if path.is_symlink() or path.is_junction():
+        return False
+    return not (
+        path.exists()
+        and getattr(path.lstat(), "st_file_attributes", 0)
+        & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def _read(path: Path) -> bytes:
+    if not all(_plain(p) for p in (path, *path.parents)):
+        raise ValueError
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES:
+        raise ValueError
+    with path.open("rb") as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise ValueError
+        data = stream.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError
+    return data
+
+
+def normalize(path: Path) -> Picture:
+    """Isolate untrusted decoding using the packaged connector helper."""
+    command = (
+        [str(Path(sys.executable).with_name("KrakenMCP.exe")), "--media-helper"]
+        if getattr(sys, "frozen", False)
+        else [sys.executable, "-m", "src.services.mcp_image_helper", "--media-helper"]
+    )
+    raw = subprocess.run(
+        command,
+        input=_read(path),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=45,
+        check=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ).stdout
+    header, body = raw.split(b"\n", 1)
+    w, h, a, b = json.loads(header)
+    if not (0 < a < b < len(body) and a <= MAX_BYTES):
+        raise ValueError
+    return Picture(body[:a], body[a:b], body[b:], w, h)
+
+
+@dataclass
+class Job:
+    """One reservation or asynchronous picker selection."""
+
+    owner: tuple[str, str, int]
+    state: str
+    path: Path | None = None
+    expires: float = field(default_factory=lambda: time.monotonic() + TTL)
+    images: dict[str, Picture] = field(default_factory=dict)
+    pending_bytes: int = 0
+
+
+class MediaQueue:
+    """Share jobs only within the granting session and epoch."""
+
+    def __init__(self) -> None:
+        """Initialize per-generation import state."""
+        self.jobs: dict[str, Job] = {}
+        self.lock = RLock()
+
+    def _drop(self, key: str) -> None:
+        job = self.jobs.pop(key)
+        if job.path and all(_plain(p) for p in job.path.parents):
+            try:
+                job.path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def purge(self, sid: str | None = None, *, expired_only: bool = False) -> None:
+        """Forget expired jobs or invalidate a session."""
+        with self.lock:
+            for key, job in list(self.jobs.items()):
+                if (sid is None or sid == job.owner[1]) and (
+                    not expired_only or time.monotonic() >= job.expires
+                ):
+                    self._drop(key)
+
+    def _job(self, owner: tuple[str, str, int], key: str) -> Job:
+        job = self.jobs.get(key)
+        if not job or job.owner != owner or job.expires <= time.monotonic():
+            raise McpFailure("NOT_FOUND")
+        return job
+
+    def request(
+        self,
+        owner: tuple[str, str, int],
+        tool: str,
+        args: dict[str, Any],
+        pending_bytes: int = 0,
+    ) -> dict[str, Any]:
+        """Handle reservation, status and discard."""
+        with self.lock:
+            self.purge(expired_only=True)
+            if tool in ("prepare_image_import", "request_image_selection"):
+                if (
+                    len(self.jobs) >= MAX_JOBS
+                    or sum(j.owner[0] == owner[0] for j in self.jobs.values())
+                    >= CLIENT_JOBS
+                ):
+                    raise McpFailure("BUSY")
+                key = uuid4().hex
+                if tool == "request_image_selection":
+                    if any(j.state == "selecting" for j in self.jobs.values()):
+                        raise McpFailure("BUSY")
+                    self.jobs[key] = Job(
+                        owner, "selecting", pending_bytes=pending_bytes
+                    )
+                    return dict(import_id=key, state="selecting")
+                folder = (
+                    import_root()
+                    / "mcp-imports"
+                    / hashlib.sha256(owner[0].encode()).hexdigest()
+                )
+                if not all(_plain(p) for p in (folder, *folder.parents)):
+                    raise McpFailure("INVALID_ARGUMENT")
+                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+                self._expire_files(folder)
+                path = folder / (key + ".image")
+                self.jobs[key] = Job(
+                    owner, "reserved", path, pending_bytes=pending_bytes
+                )
+                return dict(import_id=key, destination=str(path), state="reserved")
+            key = args["import_id"]
+            job = self._job(owner, key)
+            if tool == "discard_staged_image":
+                self._drop(key)
+                return dict(state="discarded")
+            if tool == "stage_image" and job.state == "reserved" and job.path:
+                self.start(key, [job.path])
+            return dict(
+                import_id=key,
+                state=job.state,
+                images=[
+                    dict(staged_image_id=k, **v.metadata())
+                    for k, v in job.images.items()
+                ],
+            )
+
+    @staticmethod
+    def _expire_files(folder: Path) -> None:
+        """Remove abandoned reserved destinations after an interrupted session."""
+        import re
+
+        for path in folder.glob("*.image"):
+            try:
+                if (
+                    re.fullmatch("[a-f0-9]{32}", path.stem)
+                    and _plain(path)
+                    and time.time() - path.stat().st_mtime > TTL
+                ):
+                    path.unlink()
+            except OSError:
+                continue
+
+    def start(self, key: str, paths: list[Path]) -> None:
+        """Queue image processing outside GUI and database threads."""
+        with self.lock:
+            job = self.jobs.get(key)
+            if not job or job.state not in ("selecting", "reserved"):
+                return
+            if not paths or len(paths) > MAX_BATCH:
+                job.state = "failed" if paths else "cancelled"
+                return
+            job.state = "processing"
+            _POOL.submit(self._process, key, job, paths)
+
+    def _process(self, key: str, job: Job, paths: list[Path]) -> None:
+        try:
+            images = {}
+            for path in paths:
+                with self.lock:
+                    self._job(job.owner, key)
+                images[uuid4().hex] = normalize(path)
+                if sum(im.size for im in images.values()) > QUOTA:
+                    raise ValueError
+            with self.lock:
+                self._job(job.owner, key)
+                used = sum(
+                    im.size
+                    for j in self.jobs.values()
+                    if j.owner[0] == job.owner[0]
+                    for im in j.images.values()
+                )
+                if (
+                    used + job.pending_bytes + sum(im.size for im in images.values())
+                    > QUOTA
+                ):
+                    raise ValueError
+                job.images = images
+                job.state = "ready"
+        except Exception:
+            with self.lock:
+                job.state = "failed"
+        finally:
+            if job.path and all(_plain(p) for p in job.path.parents):
+                try:
+                    job.path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    def resolve(
+        self, owner: tuple[str, str, int], keys: set[str]
+    ) -> dict[str, Picture]:
+        """Resolve images only within the granting session."""
+        with self.lock:
+            self.purge(expired_only=True)
+            images = {
+                k: v
+                for j in self.jobs.values()
+                if j.owner == owner
+                for k, v in j.images.items()
+                if k in keys
+            }
+            if images.keys() != keys:
+                raise McpFailure("NOT_FOUND", "STAGED_IMAGE")
+            return images
+
+    def consume(self, keys: set[str]) -> None:
+        """Release images transferred into a durable proposal or command."""
+        with self.lock:
+            for key, job in list(self.jobs.items()):
+                if keys.intersection(job.images):
+                    for image in keys:
+                        job.images.pop(image, None)
+                    if not job.images:
+                        self._drop(key)

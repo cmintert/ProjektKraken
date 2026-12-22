@@ -41,7 +41,14 @@ def validate_assets(connection: sqlite3.Connection, world_path: Path) -> None:
             "SELECT name FROM sqlite_master "
             "WHERE type='table' AND name NOT LIKE 'sqlite_%'"
         )
-        if r[0] not in {"command_history", "embeddings", "edit_sessions", "mcp_changes"}
+        if r[0]
+        not in {
+            "command_history",
+            "embeddings",
+            "edit_sessions",
+            "mcp_changes",
+            "mcp_media",
+        }
     ]
     for table in tables:
         quoted = '"' + table.replace('"', '""') + '"'
@@ -91,6 +98,10 @@ def strip_authoring_records(conn: sqlite3.Connection) -> None:
         return
     conn.execute("PRAGMA secure_delete=ON")
     with conn:
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_media'"
+        ).fetchone():
+            conn.execute("DELETE FROM mcp_media")
         conn.execute("DELETE FROM mcp_changes")
         removed: dict[str, set[str]] = {}
         for world, payload in conn.execute(

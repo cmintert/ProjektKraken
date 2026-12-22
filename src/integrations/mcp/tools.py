@@ -50,6 +50,7 @@ def create_catalogue(
         open_world_hint=False,
     )
     register_generation_tools(server, call)
+    _media_tools(server, call, annotations)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -65,7 +66,10 @@ def create_catalogue(
     ) -> dict[str, Any]:
         """Submit version 1 with world_id, title, idempotency_key and operations.
         Use create_entity, update_entity, create_event, update_event, create_relation
-        or update_relation. Creates need temp_id. Updates need id and expected_revision.
+        or update_relation. For attach_image supply staged_image_id, optional caption,
+        owner {kind,id} and expected_revision from gallery_revision of get_authoring_baseline,
+        or owner {kind,temp_id} for an earlier create without expected_revision.
+        Creates need temp_id. Updates need id and expected_revision.
         Only outcome committed means lore changed. Retry with the identical payload.
         """
         return await call("submit_changeset", dict(mode=mode, changeset=changeset))
@@ -102,7 +106,8 @@ def create_catalogue(
     )
     @tool_adapter
     async def request_capabilities(
-        mode: Literal["reviewed", "direct"], groups: list[Literal["create", "modify"]]
+        mode: Literal["reviewed", "direct"],
+        groups: list[Literal["create", "modify", "media"]],
     ) -> dict[str, Any]:
         """Ask Kraken for a session grant. Check get_capabilities for the decision."""
         return await call("request_capabilities", dict(mode=mode, groups=groups))
@@ -397,3 +402,43 @@ def _register_rich_tools(
         return await call(
             "semantic_search", {k: v for k, v in locals().items() if k != "call"}
         )
+
+
+def _media_tools(
+    server: MCPServer,
+    call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
+    annotations: ToolAnnotations,
+) -> None:
+    media = ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, open_world_hint=False
+    )
+
+    @server.tool(annotations=media)
+    @tool_adapter
+    async def prepare_image_import() -> dict[str, Any]:
+        """With media permission, reserve a destination. Copy one generated PNG, JPEG or WebP there, then call stage_image."""
+        return await call("prepare_image_import", {})
+
+    @server.tool(annotations=media)
+    @tool_adapter
+    async def stage_image(import_id: str) -> dict[str, Any]:
+        """Stage a reserved file asynchronously. Poll get_image_import_status."""
+        return await call("stage_image", dict(import_id=import_id))
+
+    @server.tool(annotations=media)
+    @tool_adapter
+    async def request_image_selection() -> dict[str, Any]:
+        """Ask the user to select local images in Kraken. Poll the returned import_id."""
+        return await call("request_image_selection", {})
+
+    @server.tool(annotations=annotations)
+    @tool_adapter
+    async def get_image_import_status(import_id: str) -> dict[str, Any]:
+        """Poll until ready, failed or cancelled. Ready images have staged_image_id."""
+        return await call("get_image_import_status", dict(import_id=import_id))
+
+    @server.tool(annotations=media)
+    @tool_adapter
+    async def discard_staged_image(import_id: str) -> dict[str, Any]:
+        """Discard the unused images in this reservation or selection."""
+        return await call("discard_staged_image", dict(import_id=import_id))

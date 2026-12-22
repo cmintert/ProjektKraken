@@ -265,7 +265,14 @@ CREATE TABLE IF NOT EXISTS mcp_changes (
     PRIMARY KEY (world,client,request_key,revision)
 );
 """
-SCHEMA_SQL += MCP_SQL
+MEDIA_SQL = """
+CREATE TABLE IF NOT EXISTS mcp_media (
+    id TEXT PRIMARY KEY, client TEXT NOT NULL, state TEXT NOT NULL,
+    width INTEGER NOT NULL, height INTEGER NOT NULL,
+    image BLOB NOT NULL, thumb BLOB NOT NULL, preview BLOB NOT NULL
+);
+"""
+SCHEMA_SQL += MCP_SQL + MEDIA_SQL
 
 LEDGER_SQL = """
 CREATE TABLE migration_history (

@@ -1,11 +1,14 @@
 """Native editorial review of immutable MCP proposal revisions."""
 
+import re
 from copy import deepcopy
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
     QLabel,
     QPlainTextEdit,
     QScrollArea,
@@ -19,7 +22,9 @@ from src.gui.widgets.wrapping_buttons import WrappingPushButton
 
 
 def _label(text: str) -> QLabel:
-    label = QLabel(text)
+    # Keep long IDs and timing fingerprints readable in narrow galleries.
+    label = QLabel(re.sub(r"(\S{20})(?=\S)", r"\1" + chr(0x200B), text))
+    label.setAccessibleName(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setWordWrap(True)
     return label
@@ -33,6 +38,8 @@ class ProposalReview(QWidget):
     def __init__(self, parent: QWidget) -> None:
         """Keep review available independently of external sharing."""
         super().__init__(parent)
+        self._edited = False
+        self._submitting = False
         self.rows: list[dict[str, Any]] = []
         layout = QVBoxLayout(self)
         self.refresh = WrappingPushButton("Review proposals")
@@ -64,6 +71,10 @@ class ProposalReview(QWidget):
         ]:
             button.clicked.connect(lambda checked=False, a=action: self._send(a))
             body.addWidget(button)
+        self.discard = WrappingPushButton("Discard unsaved edits")
+        self.discard.hide()
+        self.discard.clicked.connect(self._discard)
+        body.addWidget(self.discard)
         connect_theme(self, self._theme)
         self._theme()
         self.box.hide()
@@ -74,12 +85,13 @@ class ProposalReview(QWidget):
             (self.apply, "primary"),
             (self.reject, "destructive"),
             (self.save, "secondary"),
+            (self.discard, "secondary"),
         ]:
             button.setStyleSheet(StyleHelper.get_action_role_style(role))
 
     def notify(self) -> None:
         """Avoid overwriting a local revision when new proposals arrive."""
-        if self.box.isEnabled() and not self.save.isEnabled():
+        if not self._submitting and not self._edited:
             self.reload()
         else:
             self.status.setText(
@@ -92,23 +104,53 @@ class ProposalReview(QWidget):
 
     def render_result(self, result: dict[str, Any]) -> None:
         """Keep failed revisions reviewable and require an explicit retry."""
-        self.box.setEnabled(True)
+        if result.get("native") == "preview":
+            self._preview_result(result)
+            return
         data = result.get("data") or {}
+        if "rows" in data or result.get("native") == "list":
+            if self._submitting:
+                return
+            if self._edited:
+                self.status.setText("Refresh deferred. Save or discard your edits.")
+                return
+            if result["status"] != "OK":
+                self.refresh.setText("Refresh failed. Retry Review proposals")
+                return
+        self._submitting = False
+        self.refresh.setEnabled(True)
+        self.box.setEnabled(True)
         if result["status"] != "OK":
             self.status.setText(result.get("reason_code") or result["status"])
             return
         if "rows" not in data:
+            self._edited = False
+            self.box.setEnabled(False)
             self.status.setText("Proposal " + data["outcome"])
             self.reload()
             return
-        self.rows = data["rows"]
+        self._show_rows(data["rows"])
+
+    def _show_rows(self, rows: list[dict[str, Any]]) -> None:
+        current = self.selector.currentIndex()
+        previous = None
+        if current >= 0:
+            selected = self.rows[current]
+            previous = (selected["client"], selected["key"])
+        self.rows = rows
         self.selector.setEnabled(True)
-        self.refresh.setText(f"Review proposals ({len(self.rows)})")
-        self.selector.clear()
-        for row in self.rows:
-            self.selector.addItem(
-                f"{row['changeset']['title']} · {row['client'][:12]} · {row['outcome']} · revision {row['revision']}"
-            )
+        self.refresh.setText(f"Review proposals ({len(rows)})")
+        with QSignalBlocker(self.selector):
+            self.selector.clear()
+            for index, row in enumerate(rows):
+                identity = (row["client"], row["key"])
+                self.selector.addItem(
+                    f"{row['changeset']['title']} · {row['client'][:12]} · "
+                    f"{row['outcome']} · revision {row['revision']}",
+                )
+                if identity == previous:
+                    self.selector.setCurrentIndex(index)
+        self._select(self.selector.currentIndex())
         self.box.setVisible(bool(self.rows))
         if not self.rows:
             self.status.setText("No pending proposals")
@@ -116,11 +158,87 @@ class ProposalReview(QWidget):
     def _select(self, index: int) -> None:
         if index < 0:
             return
+        self._edited = False
+        self.discard.hide()
         row = self.rows[index]
         self.ops = deepcopy(row["changeset"]["operations"])
-        self.apply.setEnabled(row["outcome"] == "proposed")
+        self.previews: dict[str, bytes] = {}
+        self.apply.setEnabled(row["outcome"] == "proposed" and not row.get("media"))
+        if row.get("media"):
+            self.requested.emit(
+                dict(
+                    native="preview",
+                    client=row["client"],
+                    key=row["key"],
+                    revision=row["revision"],
+                )
+            )
         self.save.setEnabled(False)
         self._fields()
+
+    def _preview_result(self, result: dict[str, Any]) -> None:
+        index = self.selector.currentIndex()
+        if index < 0 or self._submitting:
+            return
+        row = self.rows[index]
+        if result.get("target") != (row["client"], row["key"], row["revision"]):
+            return
+        self.previews = (result.get("data") or {}).get("previews", {})
+        if not self.previews or self.previews.keys() != row["media"].keys():
+            self.status.setText("Image unavailable. Refresh before applying.")
+            return
+        self._fields()
+        self.apply.setEnabled(
+            bool(self.previews) and not self._edited and row["outcome"] == "proposed"
+        )
+
+    def _image(
+        self, layout: QVBoxLayout, row: dict[str, Any], op: dict[str, Any]
+    ) -> None:
+        key = op["staged_image_id"]
+        meta = row["media"][key]
+        layout.addWidget(
+            _label(
+                f"Attach image · {op['owner']['kind']} · {meta['owner_name']} · {op['owner'].get('id', op['owner'].get('temp_id'))}"
+            )
+        )
+        layout.addWidget(
+            _label(f"{meta['width']} × {meta['height']} · {meta['bytes']:,} bytes")
+        )
+        if key in self.previews:
+            pix = QPixmap()
+            if not pix.loadFromData(self.previews[key]):
+                self.previews.clear()
+                layout.addWidget(_label("Cannot display image."))
+                return
+            label = QLabel()
+            label.setPixmap(
+                pix.scaled(
+                    180,
+                    160,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+            layout.addWidget(label)
+            zoom = WrappingPushButton("Enlarge image")
+            zoom.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
+            zoom.clicked.connect(lambda: self._zoom(pix))
+            layout.addWidget(zoom)
+        else:
+            layout.addWidget(_label("Loading image…"))
+        op.setdefault("caption", "")
+
+    def _zoom(self, pix: QPixmap) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Image preview")
+        area = QScrollArea()
+        label = QLabel()
+        label.setPixmap(pix)
+        area.setWidget(label)
+        QVBoxLayout(dialog).addWidget(area)
+        dialog.resize(760, 640)
+        dialog.exec()
 
     def _fields(self) -> None:
         page = QWidget()
@@ -128,11 +246,21 @@ class ProposalReview(QWidget):
         row = self.rows[self.selector.currentIndex()]
         for op in self.ops:
             key = op.get("id", op.get("temp_id"))
-            layout.addWidget(
-                _label(op["operation"].replace("_", " ").capitalize() + " · " + key)
-            )
+            if op["operation"] == "attach_image":
+                self._image(layout, row, op)
+            else:
+                layout.addWidget(
+                    _label(op["operation"].replace("_", " ").capitalize() + " · " + key)
+                )
             for field, value in op.items():
-                if field in ("operation", "temp_id", "id", "expected_revision"):
+                if field in (
+                    "operation",
+                    "temp_id",
+                    "id",
+                    "expected_revision",
+                    "owner",
+                    "staged_image_id",
+                ):
                     continue
                 if field in ("source", "target"):
                     layout.addWidget(
@@ -153,7 +281,7 @@ class ProposalReview(QWidget):
                     observed = row.get("observed", {}).get(key, {}).get(field)
                     if observed != row.get("current", {}).get(key, {}).get(field):
                         title += f" · Originally {observed}"
-                if not value and value != 0:
+                if not value and value != 0 and field != "caption":
                     title += " · Clear value"
                 layout.addWidget(_label(title))
                 edit = QPlainTextEdit()
@@ -186,7 +314,15 @@ class ProposalReview(QWidget):
         self._dirty()
         self._fields()
 
+    def _discard(self) -> None:
+        self._select(self.selector.currentIndex())
+        self.selector.setEnabled(True)
+        self.status.setText("Unsaved edits discarded.")
+        self.reload()
+
     def _dirty(self) -> None:
+        self._edited = True
+        self.discard.show()
         self.apply.setEnabled(False)
         self.save.setEnabled(True)
         self.selector.setEnabled(False)
@@ -208,8 +344,9 @@ class ProposalReview(QWidget):
 
     def _send(self, action: str) -> None:
         row = self.rows[self.selector.currentIndex()]
+        self._submitting = True
+        self.refresh.setEnabled(False)
         self.box.setEnabled(False)
-        self.selector.setEnabled(True)
         self.status.setText("Checking proposal…")
         self.requested.emit(
             dict(

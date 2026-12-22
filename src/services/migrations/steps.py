@@ -13,6 +13,7 @@ from src.services.migrations.schema import (
     HISTORY_COMMAND_ID_INDEX_SQL,
     LEGACY_HISTORY_PAYLOAD_INDEX_SQL,
     MCP_SQL,
+    MEDIA_SQL,
     SCHEMA_SQL,
 )
 
@@ -26,6 +27,7 @@ MIGRATION_IDS = (
     "007_history_identity_compatibility",
     "008_portable_history_index",
     "009_mcp_changes",
+    "010_mcp_media",
 )
 CURRENT_VERSION = len(MIGRATION_IDS)
 STRUCTURAL_VERSION = 1
@@ -36,6 +38,7 @@ REGION_HOLES_VERSION = 5
 ORDERED_HISTORY_VERSION = 6
 PORTABLE_HISTORY_INDEX_VERSION = 8
 MCP_VERSION = 9
+MEDIA_VERSION = 10
 LEGACY_POINT_FIELDS = 3
 COORDINATE_FIELDS = 2
 LEGACY_FOREIGN_KEY_TABLES = ("markers", "event_tags", "entity_tags")
@@ -58,6 +61,8 @@ def schema_statements(version: int = CURRENT_VERSION) -> Iterator[str]:
         if version >= EVENT_TIMING_VERSION
         else SCHEMA_SQL.replace("lore_date REAL,", "lore_date REAL NOT NULL,")
     )
+    if version < MEDIA_VERSION:
+        sql = sql.replace(MEDIA_SQL, "")
     if version < MCP_VERSION:
         sql = sql.replace(MCP_SQL, "")
     if version < ORDERED_HISTORY_VERSION:
@@ -158,6 +163,8 @@ def validate_structure(
     if unexpected:
         raise MigrationError(f"Unsupported world tables: {sorted(unexpected)}")
     for table, names in expected.items():
+        if table == "mcp_media" and version < MEDIA_VERSION and table not in actual:
+            continue
         if table == "mcp_changes" and version < MCP_VERSION and table not in actual:
             continue
         if table not in actual:
@@ -172,7 +179,12 @@ def validate_structure(
                 f"Unsupported {table} layout; missing columns: {sorted(missing)}"
             )
         contract = _table_contract(conn, table)
-        reference = reference_contracts(version)[table]
+        # An older ledger can already contain an additive table. Verify its
+        # complete canonical layout before CREATE IF NOT EXISTS leaves it intact.
+        table_version = (
+            CURRENT_VERSION if table in {"mcp_changes", "mcp_media"} else version
+        )
+        reference = reference_contracts(table_version)[table]
         if (
             any(
                 column not in names or details != reference["columns"][column]

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
-from src.core.mcp_access import SHARING_SCOPES, McpFailure, failure
+from src.core.mcp_access import MEDIA_TOOLS, SHARING_SCOPES, McpFailure, failure
 from src.services.generation_experiments import GenerationExperiments
 from src.services.mcp_compact import record_ids
 from src.services.mcp_read_task import DatabaseProvider, McpReadTask
@@ -31,6 +31,7 @@ class McpCoordinator(QObject):
     authoring = Signal(dict)
     review_result = Signal(dict)
     proposal_added = Signal()
+    select_images = Signal(dict)
     _admitted = Signal(dict)
     _started = Signal(dict)
     _prepare = Signal(dict)
@@ -97,6 +98,9 @@ class McpCoordinator(QObject):
             )
 
         self.author_task = AuthoringTask(database, authority)
+        self.author_task.selection.connect(
+            self._selection, Qt.ConnectionType.QueuedConnection
+        )
         self.author_task.moveToThread(db_thread)
         self.author_task.ready.connect(self._ready, Qt.ConnectionType.QueuedConnection)
         self.author_task.reviewed.connect(
@@ -125,6 +129,23 @@ class McpCoordinator(QObject):
         self._poll.setInterval(100)
         self._poll.timeout.connect(self._check)
 
+    @Slot(dict)
+    def _selection(self, payload: dict[str, Any]) -> None:
+        r = payload["request"]
+        if self._session and self._session.generation == r["generation"]:
+            auth = self._session.authority
+            try:
+                auth.check(r["sid"], r["epoch"], "propose", {"media"})
+            except McpFailure:
+                return
+            self.select_images.emit(
+                dict(
+                    client=r["client"][:12],
+                    queue=auth.media,
+                    import_id=payload["import_id"],
+                )
+            )
+
     def review(self, action: dict[str, Any]) -> None:
         """Queue a human decision even if external sharing has stopped."""
         self.authoring.emit(
@@ -140,7 +161,13 @@ class McpCoordinator(QObject):
     def _reviewed(self, response: dict[str, Any]) -> None:
         r = response["request"]
         if self._current(r):
-            self.review_result.emit(response["result"])
+            self.review_result.emit(
+                {
+                    **response["result"],
+                    "native": r["native"],
+                    "target": (r.get("client"), r.get("key"), r.get("revision")),
+                }
+            )
 
     def _current(self, r: dict[str, Any]) -> bool:
         context = self._context()
@@ -182,6 +209,10 @@ class McpCoordinator(QObject):
                         "client": r["client"][:12],
                         "outcome": "committed",
                         "count": receipt["count"],
+                        "attachment_count": len(receipt.get("attachments", [])),
+                        "record_ids": [
+                            a["owner_id"] for a in receipt.get("attachments", [])
+                        ],
                         "time": time.time(),
                     }
                 )
@@ -431,6 +462,7 @@ class McpCoordinator(QObject):
             )
             request["semantic_state"] = self._semantic_state
             if request["tool"] in (
+                *MEDIA_TOOLS,
                 "validate_changeset",
                 "get_authoring_baseline",
                 "submit_changeset",
@@ -601,6 +633,8 @@ class McpCoordinator(QObject):
         if self._session is not None and self._context() != self._session.world:
             self._stop_changed_world()
             return
+        if self._session:
+            self._session.authority.media.purge(expired_only=True)
         self._retiring = [thread for thread in self._retiring if thread.is_alive()]
         if self._state == "Stopping" and not self._retiring:
             self._state = "Off"
