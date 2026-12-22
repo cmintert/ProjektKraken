@@ -78,7 +78,7 @@ class McpCoordinator(QObject):
         self._semantic_refresh.timeout.connect(self.prepare_semantic)
         from uuid import uuid4
 
-        from src.app.mcp_authoring import AuthoringTask
+        from src.commands.mcp_authoring import AuthoringTask
         from src.services.mcp_authority import Authority
 
         self.native_generation = str(uuid4())

@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** 8a948df3
+**Commit:** 2471de90
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-22)* **Architecture**. Keep worker-owned MCP authoring outside the application layer.
 
 - *(2026-12-22)* **Documentation**. Include the MCP authoring guide in the developer manual navigation.
 

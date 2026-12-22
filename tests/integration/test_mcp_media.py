@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 from PySide6.QtWidgets import QPlainTextEdit
 
-from src.app.mcp_authoring import AuthoringTask
+from src.commands.mcp_authoring import AuthoringTask
 from src.commands.mcp_changes import McpChangesCommand
 from src.commands.registry import get_command_types
 from src.core.mcp_access import McpFailure

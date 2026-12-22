@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from src.app.mcp_authoring import AuthoringTask
+from src.commands.mcp_authoring import AuthoringTask
 from src.commands.mcp_changes import McpChangesCommand
 from src.core.mcp_access import McpFailure
 from src.services.command_execution import execute_with_history
