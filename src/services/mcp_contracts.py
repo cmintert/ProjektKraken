@@ -17,6 +17,10 @@ from src.core.mcp_access import (
 class ReadPayload(TypedDict, total=False):
     """Common result shapes; authored attributes and tool-specific facts stay extensible."""
 
+    connection: dict[str, Any]
+    authoring: dict[str, Any]
+    tools: list[str]
+    saved_world_writes: bool
     rows: list[Any]
     results: list[dict[str, Any]]
     text: str

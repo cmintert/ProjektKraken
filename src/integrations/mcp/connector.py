@@ -19,6 +19,7 @@ from src.integrations.mcp.tools import create_catalogue
 
 _instance = secrets.token_hex(32)
 _identity = ""
+_observation_id = secrets.token_hex(12)
 _arguments: list[str] = []
 
 
@@ -56,7 +57,11 @@ def profile_header() -> dict[str, str]:
     """Report safe diagnostics separately from the proof of possession."""
     global _identity
     name, state = _selection()
-    headers = {"X-Kraken-Identity": state, "X-Kraken-Relay": "1"}
+    headers = {
+        "X-Kraken-Identity": state,
+        "X-Kraken-Relay": "1",
+        "X-Kraken-Instance": _observation_id,
+    }
     if name:
         try:
             _identity = _identity or _credential(name)
@@ -110,8 +115,6 @@ async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _disconnect() -> None:
-    if not _identity:
-        return
     try:
         descriptor = SessionDiscovery().read()
         async with httpx2.AsyncClient(trust_env=False, timeout=1) as http:

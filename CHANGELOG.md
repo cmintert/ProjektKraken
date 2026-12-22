@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** 58deb4d9
+**Commit:** ae5b265b
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-22)* **MCP (KRT-183)**. Report recent connector activity and identity in capability diagnostics. Verify isolation, bounded history and revocation.
 
 - *(2026-12-22)* **MCP (KRT-183)**. Upgrade existing Codex and Claude profiles with confirmation. Preserve other settings and test migration and conflict recovery.
 

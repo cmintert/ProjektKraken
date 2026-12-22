@@ -242,13 +242,17 @@ class McpCoordinator(QObject):
     def snapshot(self) -> dict[str, Any]:
         """Return presentation state without connection secrets or paths."""
         world = self._context()
+        authors = self._session.authority.rows() if self._session else {}
         return {
             "state": self._state,
             "message": self._message,
             "world_name": world.get("world_name", "No world loaded"),
             "available": bool(world.get("database")) and self._db_thread.isRunning(),
             "activity": list(self._activity),
-            "authors": self._session.authority.rows() if self._session else {},
+            "authors": authors,
+            "connections": self._session.connections.snapshot(authors)
+            if self._session
+            else [],
             "scopes": list(self._scopes),
             "semantic_state": self._semantic_state,
         }

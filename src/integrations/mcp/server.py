@@ -17,6 +17,7 @@ from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, MAX_REQUEST_BYTES
 from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.tools import create_catalogue
 from src.services.mcp_authority import authenticate, principal
+from src.services.mcp_connections import describe_relay, relay
 from src.services.mcp_session import McpSession
 
 
@@ -43,12 +44,17 @@ class LocalAccessGuard:
                 scope, receive, send
             )
             return
-        credentials = authenticate(values.get(b"x-kraken-author", [b""])[0])
+        proofs = values.get(b"x-kraken-author", [])
+        credentials = authenticate(proofs[0] if len(proofs) == 1 else b"")
+        info = describe_relay(values, bool(credentials[0]))
         if values.get(b"x-kraken-end") == [b"1"]:
-            self.session.authority.disconnect(credentials[1])
+            if credentials[1]:
+                self.session.authority.disconnect(credentials[1])
+            self.session.connections.disconnect(credentials[1], info)
             await PlainTextResponse("", 204)(scope, receive, send)
             return
         identity = principal.set(credentials)
+        observation = relay.set(info)
         self._pending += 1
         started = False
 
@@ -69,6 +75,7 @@ class LocalAccessGuard:
                     {"type": "http.response.body", "body": b"", "more_body": False}
                 )
         finally:
+            relay.reset(observation)
             principal.reset(identity)
             self._pending -= 1
 

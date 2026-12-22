@@ -10,6 +10,7 @@ from typing import Any
 
 from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, TOOLS, failure
 from src.services.mcp_authority import Authority, principal
+from src.services.mcp_connections import Connections, relay
 
 
 class McpSession:
@@ -23,6 +24,7 @@ class McpSession:
     ) -> None:
         """Capture immutable world context when the user explicitly enables access."""
         self.authority = Authority()
+        self.connections = Connections()
         self.world = dict(world)
         self.scopes = tuple(scopes)
         self.generation = secrets.token_urlsafe(24)
@@ -62,6 +64,8 @@ class McpSession:
             )
             self._pending[identifier] = (time.monotonic() + DEADLINE_SECONDS, future)
             client, sid = principal.get()
+            info = relay.get()
+            self.connections.observe(client, sid, info)
             request = {
                 "deadline": self._pending[identifier][0],
                 "client": client,
@@ -90,6 +94,7 @@ class McpSession:
                 from src.services.mcp_media import LIMITS
 
                 data["media_import"] = dict(LIMITS)
+                data["connection"] = info.public()
                 data["authoring"] = self.authority.describe(client, sid)
                 data["saved_world_writes"] = data["authoring"]["mode"] == "direct"
                 if data["authoring"]["mode"] != "read":
@@ -121,6 +126,7 @@ class McpSession:
             if not self._active:
                 return
             self.authority.close()
+            self.connections.clear()
             self._active = False
             self._revoked_result = failure(
                 "WORLD_CHANGED" if reason == "WORLD_CHANGED" else "UNAVAILABLE", reason

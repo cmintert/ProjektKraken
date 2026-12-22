@@ -76,6 +76,12 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch):
             == "PERMISSION_DENIED"
         )
         assert call("prepare_image_import")["status"] == "PERMISSION_DENIED"
+        capabilities = call("get_capabilities")["data"]
+        assert capabilities["connection"]["identity"] == "identified"
+        assert not host.snapshot()["authors"]
+        observed = host.snapshot()["connections"][0]
+        assert observed["session"] == capabilities["authoring"]["session"]
+        assert observed["client"] and observed["mode"] == "read"
         request = call(
             "request_capabilities", mode="direct", groups=["create", "media"]
         )

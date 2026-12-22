@@ -262,7 +262,7 @@ snapshot.
 | `get_objects` | Between 1 and 25 selected Entity/Event reads, in request order, under one world/revision envelope. Missing IDs have individual `NOT_FOUND` results. |
 | `get_context` | Bounded Entity/Event context, including available historical sources, qualified timing and omissions. |
 | `list_connections` | Relationships touching one selected Entity, with endpoint identities and temporal evidence; not a world-wide edge inventory. |
-| `get_capabilities` | Enabled scopes, available tools, limits and semantic preparation state. |
+| `get_capabilities` | Enabled scopes, server tools, limits, relay identity status, session permissions and semantic preparation state. |
 | `get_object_summary` | Identity, timing and sizes of saved sections, without full prose. |
 | `read_object_section` | Exact description pages or whole public attributes/tags. |
 | `read_context_section` | Historical context sections before the presentation budget, retaining sources and omissions. |
