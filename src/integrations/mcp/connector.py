@@ -19,24 +19,55 @@ from src.integrations.mcp.tools import create_catalogue
 
 _instance = secrets.token_hex(32)
 _identity = ""
+_arguments: list[str] = []
+
+
+def _selection() -> tuple[str, str]:
+    env = os.environ.get("KRAKEN_MCP_PROFILE", "")
+    if _arguments:
+        match _arguments:
+            case ["--profile", name]:
+                pass
+            case _:
+                return "", "invalid"
+        if env and name != env:
+            return "", "conflict"
+    elif env:
+        name = env
+    else:
+        return "", "anonymous"
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", name):
+        return "", "invalid"
+    return name, "identified"
+
+
+def _credential(name: str) -> str:
+    import keyring
+
+    service = "ProjektKraken.MCP"
+    value = keyring.get_password(service, name)
+    if not value:
+        value = secrets.token_hex(32)
+        keyring.set_password(service, name, value)
+    return value
 
 
 def profile_header() -> dict[str, str]:
-    """Opt in by profile name. Secrets stay out of tool arguments and discovery."""
+    """Report safe diagnostics separately from the proof of possession."""
     global _identity
-    name = os.environ.get("KRAKEN_MCP_PROFILE", "")
-    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", name):
-        return {}
-    if not _identity:
-        import keyring
-
-        service = "ProjektKraken.MCP"
-        value = keyring.get_password(service, name)
-        if not value:
-            value = secrets.token_hex(32)
-            keyring.set_password(service, name, value)
-        _identity = value
-    return {"X-Kraken-Author": _identity + "." + _instance}
+    name, state = _selection()
+    headers = {"X-Kraken-Identity": state, "X-Kraken-Relay": "1"}
+    if name:
+        try:
+            _identity = _identity or _credential(name)
+        except Exception:
+            headers["X-Kraken-Identity"] = "keyring_unavailable"
+            return headers
+        if not re.fullmatch("[0-9a-f]{64}", _identity):
+            headers["X-Kraken-Identity"] = "rejected"
+            return headers
+        headers["X-Kraken-Author"] = _identity + "." + _instance
+    return headers
 
 
 async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -113,6 +144,7 @@ def main() -> None:
 
         semantic_main()
         return
+    _arguments[:] = sys.argv[1:]
     logging.basicConfig(level=logging.CRITICAL)
     try:
         create_catalogue(forward).run(transport="stdio")

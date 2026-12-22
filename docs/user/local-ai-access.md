@@ -29,8 +29,10 @@ requesting authoring. **Copy connector configuration** copies just the launch
 entry for the current setup, excluding credentials and unrelated settings.
 Kraken leaves unfamiliar commands and unreadable files alone.
 
-For manual setup, set the connector environment variable
-`KRAKEN_MCP_PROFILE` to a unique local profile name such as `writing-desk`.
+For manual setup, append `"--profile", "writing-desk"` to the launch arguments,
+after the launcher script for a source installation. The existing
+`KRAKEN_MCP_PROFILE` environment variable also works. If both are set, the
+names must match. Use 1–48 letters (A–Z or a–z), digits, underscores or hyphens.
 Use a different profile for each client. The connector keeps its profile
 credential in your operating system's keyring. Omit the variable for read-only
 access. A profile identifies a client across restarts but grants no permission.

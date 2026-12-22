@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** 57b6f76e
+**Commit:** e3960341
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-22)* **MCP (KRT-183)**. Support explicit profile arguments and legacy environment settings. Test anonymous access, conflicts and unavailable keyrings.
 
 - *(2026-12-22)* **MCP documentation and testing**. Document client setup and media sharing, extend packaged connector checks, and cover configuration safety, review drafts, gallery recovery and exports.
 
