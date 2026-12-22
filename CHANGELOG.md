@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** 0222e706
+**Commit:** 8a948df3
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-22)* **Documentation**. Include the MCP authoring guide in the developer manual navigation.
 
 - *(2026-12-22)* **Help**. Connect MCP client and proposal controls to contextual Help and review existing layout changes.
 

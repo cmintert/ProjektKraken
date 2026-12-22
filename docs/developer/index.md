@@ -10,6 +10,7 @@ release-regression
 logging-diagnostics
 worker-failure-contracts
 architecture
+mcp-authoring
 relation-handling
 relation-vocabulary
 commands-and-history
