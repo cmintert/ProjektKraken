@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** 003f547a
+**Commit:** 3531623f
 ---
 
 # Changelog
@@ -10,6 +10,10 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Fixed
+
+- *(2026-12-22)* **Project Explorer (KRT-260)**. Refresh Entities and Events after multi-record MCP changesets, undo and redo. Added regression tests for direct commits, reviewed changes and restored history.
 
 ### Changed
 

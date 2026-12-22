@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from src.commands.attach_media import AttachMediaCommand
 from src.commands.base_command import BaseCommand, CommandResult
 from src.commands.composite_command import CompositeCommand
+from src.commands.entity_commands import CreateEntityCommand, UpdateEntityCommand
+from src.commands.event_commands import CreateEventCommand, UpdateEventCommand
 from src.commands.event_timing_commands import ApplyEventTimingPlanCommand
 from src.commands.mcp_planning import prepare
+from src.core.command import LoreMutationEffect, parse_lore_mutation_effects
 from src.core.mcp_access import McpFailure
 from src.services import mcp_gallery
 from src.services.command_transactions import after_command, before_commit
@@ -79,12 +82,50 @@ class McpChangesCommand(BaseCommand):
         """Identify the originating client in ordinary history."""
         return self.title
 
+    def _complete_refresh(self, db: DatabaseService, result: CommandResult) -> None:
+        """Fill gaps left by single-object composite aggregation, including history."""
+        if not result.success:
+            return
+        root = self.effect
+        if isinstance(root, ApplyEventTimingPlanCommand):
+            root = root.command
+        if not isinstance(root, StrictChanges):
+            raise ValueError("Missing changeset root")
+
+        # Keep projected and indirectly rescheduled Events from the timing wrapper.
+        # Derive direct targets from persisted children so old history works too.
+        effects = parse_lore_mutation_effects(result.data.get("lore_effects")) or []
+        present = {(e["object_type"], e["object_id"]) for e in effects}
+        for child in root.commands:
+            kind: Literal["entity", "event"]
+            if isinstance(child, (CreateEntityCommand, UpdateEntityCommand)):
+                kind, key = "entity", child.entity_id
+            elif isinstance(child, (CreateEventCommand, UpdateEventCommand)):
+                kind, key = "event", child.event_id
+            else:
+                continue
+            if (kind, key) in present:
+                continue
+            item = db.get_entity(key) if kind == "entity" else db.get_event(key)
+            effect: LoreMutationEffect = {
+                "object_type": kind,
+                "object_id": key,
+                "operation": "upsert" if item else "delete",
+                "snapshot": item.to_dict() if item else None,
+                "relations_changed": False,
+            }
+            effects.append(effect)
+        if effects:
+            result.data["lore_effects"] = effects
+        result.data.update(select_after_apply=False, refresh_editor_relations=True)
+        if self.media_owners:
+            result.data["media_owners"] = self.media_owners
+
     def execute(self, db_service: DatabaseService) -> CommandResult:
         """Recheck saved state and stage effects plus receipt atomically."""
         if self.effect:
             result = self.effect.execute(db_service)
-            if self.media_owners:
-                result.data["media_owners"] = self.media_owners
+            self._complete_refresh(db_service, result)
             self._is_executed = result.success
             return result
         deadline, owner, row, check = _tickets.pop(self.command_id)
@@ -144,7 +185,6 @@ class McpChangesCommand(BaseCommand):
                 dict.fromkeys(c.item.owner_id for c in attachments)
             )
             self.media_ids = [c.item.id for c in attachments]
-            result.data["media_owners"] = self.media_owners
             receipt["attachments"] = [
                 dict(
                     id=c.item.id,
@@ -159,9 +199,8 @@ class McpChangesCommand(BaseCommand):
                 for c in attachments
             ]
         store.append({**row, **receipt, "receipt": receipt})
-        result.data.update(
-            receipt=receipt, select_after_apply=False, refresh_editor_relations=True
-        )
+        result.data["receipt"] = receipt
+        self._complete_refresh(db_service, result)
         self._is_executed = True
         return result
 
@@ -170,8 +209,8 @@ class McpChangesCommand(BaseCommand):
         if not self.effect:
             raise ValueError("Missing recorded changes")
         result = self.effect.undo(db_service)
-        if self.media_owners and result:
-            result.data["media_owners"] = self.media_owners
+        if result:
+            self._complete_refresh(db_service, result)
         self._is_executed = False
         return result
 

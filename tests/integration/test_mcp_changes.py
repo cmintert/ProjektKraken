@@ -4,8 +4,10 @@ import pytest
 
 from src.commands.mcp_changes import McpChangesCommand
 from src.commands.mcp_planning import prepare
+from src.core.events import Event
 from src.services.command_execution import execute_with_history
 from src.services.history_service import HistoryService
+from src.services.repositories.event_repository import _authored_attributes
 from src.services.repositories.mcp_changes import Changes
 
 
@@ -38,6 +40,27 @@ def issue(db, check):
     return command, ids
 
 
+def _check_effects(result, db, ids):
+    assert result.success, result.message
+    assert result.data["select_after_apply"] is False
+    assert result.data["refresh_editor_relations"]
+    expected = {
+        ("entity", ids["a"]): db.get_entity(ids["a"]),
+        ("event", ids["b"]): db.get_event(ids["b"]),
+    }
+    effects = result.data["lore_effects"]
+    assert len(effects) == len(expected)
+    for effect in effects:
+        item = expected.pop((effect["object_type"], effect["object_id"]))
+        assert effect["operation"] == ("upsert" if item else "delete")
+        snapshot = effect["snapshot"]
+        if isinstance(item, Event):
+            # The timeline also receives a rendering projection excluded from storage.
+            event = Event.from_dict(snapshot)
+            snapshot = {**snapshot, "attributes": _authored_attributes(event)}
+        assert snapshot == (item.to_dict() if item else None)
+
+
 def test_receipt_history_roundtrip(db_service):
     db = db_service
     history = HistoryService(db, "w")
@@ -47,16 +70,18 @@ def test_receipt_history_roundtrip(db_service):
         history.register_command_type(name, cls)
     command, ids = issue(db, lambda: None)
     result = execute_with_history(db, history, command, "execute")
-    assert result.success, result.message
+    _check_effects(result, db, ids)
+    event = next(e for e in result.data["lore_effects"] if e["object_type"] == "event")
+    assert event["snapshot"]["attributes"]["_temporal_v2"]["projection"]
     store = Changes(db.require_connection(), "w")
     receipt = store.latest("client", "k")
     assert receipt["transaction_id"] == command.command_id and db.get_relation(ids["c"])
     assert len(history.load_stacks()["undo"]) == 1
     restored = McpChangesCommand.from_dict(command.to_dict())
     restored.restore_base_state(command.base_state_dict())
-    assert execute_with_history(db, history, restored, "undo").success
+    _check_effects(execute_with_history(db, history, restored, "undo"), db, ids)
     assert not db.get_entity(ids["a"]) and not db.get_event(ids["b"])
-    assert execute_with_history(db, history, restored, "redo").success
+    _check_effects(execute_with_history(db, history, restored, "redo"), db, ids)
     assert db.get_relation(ids["c"]) and store.latest("client", "k") == receipt
 
 
@@ -115,12 +140,12 @@ def test_matrix_updates_preserve_omitted_values(db_service):
         time.monotonic() + 10,
     )
     result = execute_with_history(db, history, edit, "execute")
-    assert result.success, result.message
+    _check_effects(result, db, ids)
     assert db.get_entity(ids["a"]).tags == ["North"]
     assert db.get_event(ids["b"]).lore_date == 3
     assert db.get_relation(ids["c"])["attributes"]["notes"] == "Confirmed"
     assert db.get_relation(ids["c"])["source_id"] == ids["a"]
-    assert execute_with_history(db, history, edit, "undo").success
+    _check_effects(execute_with_history(db, history, edit, "undo"), db, ids)
     assert db.get_relation(ids["c"])["rel_type"] == "joined"
     assert db.get_event(ids["b"]).lore_date == 1
 

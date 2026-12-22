@@ -3,13 +3,18 @@
 import asyncio
 import threading
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from PySide6.QtCore import Q_ARG, QMetaObject, Qt, QThread
+from PySide6.QtWidgets import QWidget
 
 from src.app.command_coordinator import CommandCoordinator
+from src.app.coordinators.data_coordinator import DataCoordinator
 from src.app.coordinators.mcp_coordinator import McpCoordinator
+from src.app.data_handler import DataHandler
 from src.commands.registry import get_command_types
+from src.gui.widgets.unified_list import UnifiedListWidget
 from src.integrations.mcp import connector, discovery
 from src.services.worker import DatabaseWorker
 
@@ -26,8 +31,25 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
     monkeypatch.setattr(connector, "_instance", "b" * 64)
     path = str(tmp_path / "author.kraken")
     context = dict(world_id="test", database=path, world_name="Test")
+    window = QWidget()
+    qtbot.addWidget(window)
+    handler = DataHandler()
+    handler.setParent(window)
+    explorer = UnifiedListWidget(window)
+    explorer.set_data([], [])
+    window.unified_list = explorer
+    window.workspace = MagicMock()
+    window.event_editor = MagicMock()
+    window.timeline = MagicMock()
+    window.map_widget = MagicMock()
+    window.longform_manager = MagicMock()
+    coordinator = DataCoordinator(window)
+    handler.lore_mutation_ready.connect(coordinator.on_lore_mutation_ready)
+    selections = []
+    handler.selection_requested.connect(lambda *args: selections.append(args))
     thread = QThread()
     worker = DatabaseWorker(path, get_command_types())
+    window.worker = worker
     worker.moveToThread(thread)
     thread.finished.connect(worker.deleteLater)
     thread.start()
@@ -37,6 +59,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
     )
     queued = Qt.ConnectionType.QueuedConnection
     commands.command_requested.connect(worker.run_command, queued)
+    worker.command_finished.connect(handler.on_command_finished, queued)
     worker.command_finished.connect(host.command_finished, queued)
     host.submit_command = lambda command, keys: commands.try_execute_command(command)
 
@@ -68,7 +91,11 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
             worker.command_finished.connect(commands.on_command_result, queued)
             monkeypatch.delenv("KRAKEN_MCP_PROFILE")
             monkeypatch.setattr(connector, "_arguments", ["--profile", "fixture"])
-            _reviewed_case(call, host, commands, qtbot)
+            commands.redo_requested.connect(worker.run_redo, queued)
+            _reviewed_case(call, host, commands, qtbot, explorer)
+            assert len(coordinator.cached_entities) == 6
+            assert len(coordinator.cached_events) == 4
+            assert not selections
             return
         data = dict(
             world_id="test",
@@ -76,7 +103,8 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
             version=1,
             idempotency_key="k",
             operations=[
-                dict(operation="create_entity", temp_id="a", name="A", type="Person")
+                dict(operation="create_entity", temp_id="a", name="A", type="Person"),
+                dict(operation="create_entity", temp_id="b", name="B", type="Person"),
             ],
         )
         assert (
@@ -84,6 +112,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
             == "PERMISSION_DENIED"
         )
         assert call("prepare_image_import")["status"] == "PERMISSION_DENIED"
+        assert explorer.list_widget.model().rowCount() == 0
         capabilities = call("get_capabilities")["data"]
         assert capabilities["connection"]["identity"] == "identified"
         assert not host.snapshot()["authors"]
@@ -100,6 +129,11 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         result = call("submit_changeset", mode="commit", changeset=data)
         assert result["status"] == "OK", result
         assert result["data"]["outcome"] == "committed"
+        assert explorer.list_widget.model().rowCount() == 2
+        assert {e.id for e in coordinator.cached_entities} == set(
+            result["data"]["ids"].values()
+        )
+        assert not selections
         key = result["data"]["ids"]["a"]
         entity = call("get_object", kind="entity", id=key)["data"]
         assert (
@@ -164,7 +198,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert thread.wait(5000)
 
 
-def _reviewed_case(call, host, commands, qtbot):
+def _reviewed_case(call, host, commands, qtbot, explorer):
     """Synthetic case matching the 6/4/10 record mix at the batch limit."""
     people = ["Dispatcher", "Caller", "Technician", "Operator", "Hospital", "Roster"]
     events = ["Closure", "Call", "Disappearance", "Deadline"]
@@ -228,12 +262,26 @@ def _reviewed_case(call, host, commands, qtbot):
     )
     row = review("list")["rows"][0]
     assert len(row["changeset"]["operations"]) == 20
+    assert explorer.list_widget.model().rowCount() == 0
+    explorer.search_bar.setText("Dispatcher")
     saved = review("apply", client=row["client"], key=row["key"], revision=1)
     assert len(saved["ids"]) == 20
     qtbot.waitUntil(lambda: len(commands.undo_stack) == 1)
+    model = explorer.list_widget.model()
+    assert explorer.search_bar.text() == "Dispatcher"
+    assert model.rowCount() == 1
+    explorer.search_bar.clear()
+    assert model.rowCount() == 10
+    assert {e.id for e in explorer._entities} == {
+        saved["ids"][f"p{i}"] for i in range(6)
+    }
     with qtbot.waitSignal(commands.history_changed, timeout=5000):
         commands.undo()
     assert not commands.undo_stack and len(commands.redo_stack) == 1
+    assert model.rowCount() == 0
+    with qtbot.waitSignal(commands.history_changed, timeout=5000):
+        commands.redo()
+    assert model.rowCount() == 10
     host.decide(sid, "revoke", 1)
     assert (
         call("submit_changeset", mode="propose", changeset=data)["status"]
