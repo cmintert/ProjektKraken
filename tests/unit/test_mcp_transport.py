@@ -159,7 +159,8 @@ def test_real_stdio_relay_new_tools_and_compact_arguments(server, mode):
         "import sys; from pathlib import Path; "
         "from src.integrations.mcp import connector; "
         "from src.integrations.mcp.discovery import SessionDiscovery; "
-        "connector.SessionDiscovery=lambda: SessionDiscovery(Path(sys.argv[1])); "
+        "directory=Path(sys.argv.pop(1)); "
+        "connector.SessionDiscovery=lambda: SessionDiscovery(directory); "
         "connector.main()"
     )
 
@@ -174,6 +175,12 @@ def test_real_stdio_relay_new_tools_and_compact_arguments(server, mode):
         ) as client:
             catalogue = await client.list_tools()
             assert {tool.name for tool in catalogue.tools} == set(TOOLS)
+            capabilities = await client.call_tool("get_capabilities", {})
+            assert (
+                capabilities.structured_content["data"]["connection"]["identity"]
+                == "anonymous"
+            )
+            assert not session.authority.sessions
             arguments = {
                 "objects": [{"kind": "entity", "id": "a"}],
                 "detail": "compact",

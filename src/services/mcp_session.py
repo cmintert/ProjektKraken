@@ -83,6 +83,14 @@ class McpSession:
             result = await asyncio.wait_for(
                 asyncio.wrap_future(future), DEADLINE_SECONDS
             )
+            if result.get("reason_code") == "CONFIGURE_CONNECTOR_PROFILE":
+                reason = {
+                    "conflict": "PROFILE_CONFLICT",
+                    "invalid": "PROFILE_INVALID",
+                    "keyring_unavailable": "KEYRING_UNAVAILABLE",
+                    "rejected": "IDENTITY_REJECTED",
+                }.get(info.state, "CONFIGURE_CONNECTOR_PROFILE")
+                return failure("AUTH_REQUIRED", reason)
             if tool in ("get_active_world", "get_world_overview") and isinstance(
                 result.get("data"), dict
             ):

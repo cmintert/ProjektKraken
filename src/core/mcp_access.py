@@ -102,6 +102,11 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "PROTOCOL_ERROR": "INVALID_BRIDGE_RESPONSE",
     }
     recovery = {
+        "CONFIGURE_CONNECTOR_PROFILE": "open_kraken_integrations_client_connections_then_restart_client",
+        "PROFILE_CONFLICT": "resolve_profile_in_kraken_client_connections",
+        "PROFILE_INVALID": "check_profile_in_kraken_client_connections",
+        "KEYRING_UNAVAILABLE": "unlock_operating_system_keyring",
+        "IDENTITY_REJECTED": "check_connector_profile_and_credential_storage",
         "NO_ACTIVE_SESSION": "open_kraken_select_world_enable_sharing",
         "SHARING_DISABLED": "enable_sharing_locally",
         "SESSION_ENDED": "rediscover_session_and_restart_investigation",

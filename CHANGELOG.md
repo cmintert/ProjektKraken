@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-22
-**Commit:** cd4f771c
+**Commit:** 003f547a
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2026-12-22)* **MCP (KRT-183)**. Clarify server tools and host availability. Test recovery guidance, packaged profile launch and a reviewed 20-operation case with undo.
 
 - *(2026-12-22)* **MCP (KRT-183)**. Show recent sessions, identity errors, permissions and recovery actions in Integrations. Exercise refresh with keyboard, narrow layout and theme changes.
 

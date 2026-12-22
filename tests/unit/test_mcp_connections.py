@@ -2,6 +2,9 @@
 
 import asyncio
 
+import pytest
+
+from src.core.mcp_access import failure
 from src.services import mcp_connections as connections
 from src.services.mcp_authority import principal
 from src.services.mcp_session import McpSession
@@ -40,6 +43,36 @@ def test_observations_and_grants_are_separate(monkeypatch):
     assert session.authority.describe(client, sid)["mode"] == "reviewed"
     session.revoke()
     assert registry.snapshot({}) == []
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("anonymous", "CONFIGURE_CONNECTOR_PROFILE"),
+        ("conflict", "PROFILE_CONFLICT"),
+        ("invalid", "PROFILE_INVALID"),
+        ("keyring_unavailable", "KEYRING_UNAVAILABLE"),
+        ("rejected", "IDENTITY_REJECTED"),
+    ],
+)
+def test_actionable_recovery(state, expected):
+    def deny(request):
+        session.complete(
+            dict(
+                request_id=request["request_id"],
+                result=failure("AUTH_REQUIRED", "CONFIGURE_CONNECTOR_PROFILE"),
+            )
+        )
+
+    session = McpSession({}, deny)
+    token = connections.relay.set(connections.Relay(state, 1))
+    try:
+        result = asyncio.run(session.call("request_capabilities", {}))
+    finally:
+        connections.relay.reset(token)
+    assert result["reason_code"] == expected
+    assert result["suggested_action"] != "check_request"
+    assert not session.authority.sessions
 
 
 def test_no_spoofing_and_bounded_history():

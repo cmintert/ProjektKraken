@@ -1,4 +1,11 @@
-"""Verify a built MCP console relay against a disposable queued-worker host."""
+"""Verify a source or packaged MCP relay against a disposable queued-worker host.
+
+On Windows, run packaged probes with native Python. Store Python can redirect
+LocalAppData, hiding the host's discovery file from the packaged relay. When
+borrowing project site-packages, include them in PYTHONPATH for child helpers
+and load their .pth files with site.addsitedir in the host. Use a fresh report
+directory for each run. These checks do not exercise an external desktop client.
+"""
 
 import argparse
 import asyncio
@@ -83,6 +90,14 @@ async def _exercise(
     }
     for name, args in denied.items():
         response = await client.call_tool(name, args)
+        if name == "request_capabilities":
+            assert (
+                response.structured_content["reason_code"]
+                == "CONFIGURE_CONNECTOR_PROFILE"
+            )
+            assert (
+                "client_connections" in response.structured_content["suggested_action"]
+            )
         assert response.structured_content["status"] in {
             "AUTH_REQUIRED",
             "PERMISSION_DENIED",
@@ -148,7 +163,16 @@ async def _exercise(
     return tested
 
 
-async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
+def _launch(executable: Path | None) -> list[str]:
+    if executable:
+        return [str(executable.resolve())]
+    return [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "mcp_launcher.py"),
+    ]
+
+
+async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
     """Check a disposable profile only against the seeded host."""
     profile = "probe-" + uuid.uuid4().hex
     secret = secrets.token_hex(32)
@@ -157,7 +181,8 @@ async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
     keyring.set_password(service, profile, secret)
     try:
         params = StdioServerParameters(
-            command=str(executable.resolve()), env={"KRAKEN_MCP_PROFILE": profile}
+            command=_launch(executable)[0],
+            args=[*_launch(executable)[1:], "--profile", profile],
         )
         async with Client(params, cache=None) as client:
 
@@ -165,6 +190,11 @@ async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
                 result = await client.call_tool(tool, kwargs)
                 return result.structured_content
 
+            capabilities = (await call("get_capabilities"))["data"]
+            assert capabilities["connection"]["identity"] == "identified"
+            assert capabilities["authoring"]["client"] == identity[:12]
+            assert capabilities["authoring"]["mode"] == "read"
+            assert "request_capabilities" in capabilities["tools"]
             data = dict(
                 world_id="connector-test",
                 version=1,
@@ -210,8 +240,8 @@ async def _write_probe(executable: Path, decisions: queue.Queue) -> None:
         keyring.delete_password(service, profile)
 
 
-async def _media_probe(call: Any, executable: Path, owner: str) -> None:
-    """Check the frozen image helper and direct attachment through stdio."""
+async def _media_probe(call: Any, executable: Path | None, owner: str) -> None:
+    """Check the image helper and direct attachment through stdio."""
     import os
     import shutil
     import subprocess
@@ -226,7 +256,7 @@ async def _media_probe(call: Any, executable: Path, owner: str) -> None:
         Image.new("RGB", (64, 48), "blue").save(path, "PNG")
     encoded = await asyncio.to_thread(
         subprocess.run,
-        [str(executable.resolve()), "--media-helper"],
+        [*_launch(executable), "--media-helper"],
         input=path.read_bytes(),
         stdout=subprocess.PIPE,
         timeout=45,

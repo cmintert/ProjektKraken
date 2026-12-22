@@ -16,7 +16,8 @@ from src.services.worker import DatabaseWorker
 pytestmark = pytest.mark.real_qt_invoke
 
 
-def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch):
+@pytest.mark.parametrize("reviewed", [False, True])
+def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, reviewed):
     monkeypatch.setattr(
         discovery, "discovery_directory", lambda: tmp_path / "discovery"
     )
@@ -62,6 +63,13 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch):
         host.set_scopes(["attachments", "images"])
         host.enable()
         qtbot.waitUntil(lambda: host.snapshot()["state"] == "Active", timeout=8000)
+        if reviewed:
+            commands.undo_requested.connect(worker.run_undo, queued)
+            worker.command_finished.connect(commands.on_command_result, queued)
+            monkeypatch.delenv("KRAKEN_MCP_PROFILE")
+            monkeypatch.setattr(connector, "_arguments", ["--profile", "fixture"])
+            _reviewed_case(call, host, commands, qtbot)
+            return
         data = dict(
             world_id="test",
             title="Trip",
@@ -154,6 +162,83 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch):
             QMetaObject.invokeMethod(worker, "cleanup", queued)
         thread.quit()
         assert thread.wait(5000)
+
+
+def _reviewed_case(call, host, commands, qtbot):
+    """Synthetic case matching the 6/4/10 record mix at the batch limit."""
+    people = ["Dispatcher", "Caller", "Technician", "Operator", "Hospital", "Roster"]
+    events = ["Closure", "Call", "Disappearance", "Deadline"]
+    ops = [
+        dict(
+            operation="create_entity",
+            name=name,
+            type="Subject",
+            temp_id=f"p{i}",
+            tags=["case"],
+            description="**Lead**",
+        )
+        for i, name in enumerate(people)
+    ]
+    ops.extend(
+        dict(
+            operation="create_event", name=name, lore_date=float(i + 1), temp_id=f"e{i}"
+        )
+        for i, name in enumerate(events)
+    )
+    ops.extend(
+        dict(
+            operation="create_relation",
+            temp_id=f"r{i}",
+            source=dict(kind="entity", temp_id=f"p{i % 6}"),
+            target=dict(kind="event", temp_id=f"e{i % 4}"),
+            rel_type="linked",
+        )
+        for i in range(10)
+    )
+    data = dict(
+        world_id="test",
+        version=1,
+        title="Dispatch",
+        idempotency_key="case",
+        operations=ops,
+    )
+
+    def review(action, **kwargs):
+        with qtbot.waitSignal(host.review_result, timeout=5000) as signal:
+            host.review(dict(native=action, **kwargs))
+        assert signal.args[0]["status"] == "OK", signal.args[0]
+        return signal.args[0]["data"]
+
+    caps = call("get_capabilities")["data"]
+    assert caps["connection"]["identity"] == "identified"
+    assert "request_capabilities" in caps["tools"]
+    assert (
+        call("request_capabilities", mode="reviewed", groups=["create"])["status"]
+        == "OK"
+    )
+    sid = next(iter(host.snapshot()["authors"]))
+    host.decide(sid, "allow", 0)
+    assert call("get_capabilities")["data"]["authoring"]["mode"] == "reviewed"
+    validated = call("validate_changeset", changeset=data)
+    assert validated["status"] == "OK", validated
+    qtbot.wait(230)
+    assert (
+        call("submit_changeset", mode="propose", changeset=data)["data"]["outcome"]
+        == "proposed"
+    )
+    row = review("list")["rows"][0]
+    assert len(row["changeset"]["operations"]) == 20
+    saved = review("apply", client=row["client"], key=row["key"], revision=1)
+    assert len(saved["ids"]) == 20
+    qtbot.waitUntil(lambda: len(commands.undo_stack) == 1)
+    with qtbot.waitSignal(commands.history_changed, timeout=5000):
+        commands.undo()
+    assert not commands.undo_stack and len(commands.redo_stack) == 1
+    host.decide(sid, "revoke", 1)
+    assert (
+        call("submit_changeset", mode="propose", changeset=data)["status"]
+        == "PERMISSION_DENIED"
+    )
 
 
 def _media_roundtrip(call, qtbot, owner):

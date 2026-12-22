@@ -33,6 +33,18 @@ code with the one returned to your assistant. An unidentified call cannot be
 assigned to a named client. Two minutes without a call marks the observation
 inactive. This does not revoke a grant.
 
+If Kraken has no active session, open the world and enable sharing first.
+If the assistant reports an unidentified connection, check the selected
+configuration, upgrade a legacy profile and restart the **client application**
+once. Restarting Kraken alone does not reload the client configuration.
+
+If the session has an identity but the assistant cannot call
+`request_capabilities`, compare its available tools with the server list from
+`get_capabilities`. Refresh the host's tool list or check its tool restrictions.
+A host may cache or filter tools. The server list alone cannot confirm that
+the assistant can call them. Use `authoring.mode` to check permissions.
+Only `direct` permits immediate saved changes.
+
 ## Authorise an editing session
 
 If your client already has a read-only connector, select it under **Client connections**
