@@ -873,7 +873,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
             self._empty_state.show()
             self._content_widget.hide()
             self.set_dirty(False)
-            self.gallery.set_owner("", "")
+            self.gallery.clear_owner()
             self.reset_draft_tracking()
             self.clear_authoring_context()
             return

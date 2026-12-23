@@ -1126,7 +1126,7 @@ class EventEditorWidget(BaseEditorMixin, QWidget):
             self._empty_state.show()
             self._content_widget.hide()
             self.set_dirty(False)
-            self.gallery.set_owner("", "")
+            self.gallery.clear_owner()
             self.reset_draft_tracking()
             self.authoring_context.clear_context()
             self.authoring_context_refresh_requested.emit()

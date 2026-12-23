@@ -193,6 +193,8 @@ class GalleryWidget(QWidget):
 
     def refresh_media(self) -> None:
         """Request fresh attachments without navigating away from the editor."""
+        if not self.owner_type or not self.owner_id:
+            return
         invoke_queued(
             cast(QObject, getattr(self.main_window, "worker")),
             "load_attachments",
@@ -202,6 +204,9 @@ class GalleryWidget(QWidget):
 
     def set_owner(self, owner_type: str, owner_id: str) -> None:
         """Sets the current owner and refreshes the view."""
+        if owner_type not in {"event", "entity"} or not owner_id:
+            self.clear_owner()
+            return
         logger.debug(
             f"GalleryWidget: set_owner called with type={owner_type}, id={owner_id}"
         )
@@ -209,18 +214,14 @@ class GalleryWidget(QWidget):
         self.owner_id = owner_id
         self.btn_add.setEnabled(True)
         self.clear()
+        self.refresh_media()
 
-        # Request data
-        # We need to invoke method on worker via QMetaObject usually,
-        # or expose a slot on main_window that calls worker.
-        # But connecting signal directly is easier but we are in UI thread,
-        # invoking slot on worker (in bg thread) is safe via queues.
-        invoke_queued(
-            cast(QObject, getattr(self.main_window, "worker")),
-            "load_attachments",
-            Q_ARG(str, self.owner_type),
-            Q_ARG(str, self.owner_id),
-        )
+    def clear_owner(self) -> None:
+        """Detach the gallery so pending replies cannot repopulate it."""
+        self.owner_type = None
+        self.owner_id = None
+        self.btn_add.setEnabled(False)
+        self.clear()
 
     def clear(self) -> None:
         """Clear all displayed attachments from the gallery."""
@@ -503,7 +504,7 @@ class GalleryWidget(QWidget):
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         """Handle drag enter event for files."""
-        if event.mimeData().hasUrls():
+        if self.owner_id and event.mimeData().hasUrls():
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -511,6 +512,7 @@ class GalleryWidget(QWidget):
     def dropEvent(self, event: QDropEvent) -> None:
         """Handle drop event for files."""
         if not self.owner_id:
+            event.ignore()
             return
 
         urls = event.mimeData().urls()

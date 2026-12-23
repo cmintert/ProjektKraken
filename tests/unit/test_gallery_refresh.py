@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtWidgets import QWidget
 
 from src.commands.base_command import CommandResult
@@ -15,6 +15,11 @@ class MockWorker(QObject):
 
     def __init__(self):
         super().__init__()
+        self.loads = []
+
+    @Slot(str, str)
+    def load_attachments(self, kind, owner_id):
+        self.loads.append((kind, owner_id))
 
 
 # Mock MainWindow
@@ -33,13 +38,50 @@ def gallery_widget(qtbot):
     qtbot.addWidget(widget)
     widget.set_owner("event", "e1")
 
-    # We need to mock the worker's invokeMethod or verify that set_owner calls invokeMethod
-    # or just verify connections.
-    # Actually set_owner uses QMetaObject.invokeMethod(worker, "load_attachments"...)
-    # This is hard to mock directly without patching QMetaObject or using a real worker object's slot logic.
-    # But here we want to test on_command_finished.
-
     return widget, mw
+
+
+@pytest.mark.real_qt_invoke
+@pytest.mark.parametrize("kind", ["event", "entity"])
+def test_editor_clear_skips_loads_and_recovers(kind, qtbot, qapp):
+    from src.core.entities import Entity
+    from src.core.events import Event
+    from src.core.image_attachment import ImageAttachment
+    from src.gui.widgets.entity_editor import EntityEditorWidget
+    from src.gui.widgets.event_editor import EventEditorWidget
+
+    host = MockMainWindow()
+    qtbot.addWidget(host)
+    if kind == "event":
+        editor = EventEditorWidget(parent=host)
+        load = editor.load_event
+        records = [Event(id=i, name=i, lore_date=1) for i in ("first", "next")]
+    else:
+        editor = EntityEditorWidget(parent=host)
+        load = editor.load_entity
+        records = [Entity(id=i, name=i, type="Person") for i in ("first", "next")]
+
+    load(records[0])
+    gallery = editor.gallery
+    gallery.list_widget.addItem("Old image")
+    gallery.list_widget.setCurrentRow(0)
+    for _ in range(3):
+        load(None)
+        gallery.refresh_media()
+    stale = ImageAttachment(
+        id="old", owner_type=kind, owner_id="first", image_rel_path="old.png"
+    )
+    host.worker.attachments_loaded.emit(kind, "first", [stale])
+    assert not gallery.attachments
+    assert gallery.owner_type is gallery.owner_id is None
+    assert gallery.list_widget.count() == 0
+    assert not any(
+        b.isEnabled() for b in (gallery.btn_add, gallery.btn_edit, gallery.btn_remove)
+    )
+    load(records[1])
+    qapp.processEvents()
+    assert host.worker.loads == [(kind, "first"), (kind, "next")]
+    assert gallery.btn_add.isEnabled()
 
 
 def test_refresh_on_finish(gallery_widget, qtbot):

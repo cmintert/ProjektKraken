@@ -33,32 +33,47 @@ def test_initialization(gallery_widget, mock_main_window):
     mock_main_window.worker.attachments_loaded.connect.assert_called()
 
 
+@pytest.mark.parametrize("owner", [("", ""), ("event", ""), ("events", "1")])
+def test_invalid_owner_blocks_load_and_drop(gallery_widget, mock_main_window, owner):
+    with patch("src.gui.widgets.gallery_widget.invoke_queued") as invoke:
+        gallery_widget.set_owner(*owner)
+        gallery_widget.refresh_media()
+        invoke.assert_not_called()
+    event = MagicMock()
+    gallery_widget.dragEnterEvent(event)
+    event.ignore.assert_called_once()
+    event.reset_mock()
+    gallery_widget.dropEvent(event)
+    event.ignore.assert_called_once()
+    mock_main_window.command_requested.emit.assert_not_called()
+
+
 def test_set_owner(gallery_widget, mock_main_window):
     # Mock invokeMethod to prevent actual Qt invocation issues or verify it
     # But since it uses QMetaObject.invokeMethod, mocking it is hard without patching QtCore
     # We can check if it enables the button
 
     with patch("PySide6.QtCore.QMetaObject.invokeMethod") as mock_invoke:
-        gallery_widget.set_owner("events", "1")
+        gallery_widget.set_owner("event", "1")
 
-        assert gallery_widget.owner_type == "events"
+        assert gallery_widget.owner_type == "event"
         assert gallery_widget.owner_id == "1"
         assert gallery_widget.btn_add.isEnabled()
         mock_invoke.assert_called()
 
 
 def test_on_attachments_loaded(gallery_widget):
-    gallery_widget.set_owner("events", "1")
+    gallery_widget.set_owner("event", "1")
 
     att1 = ImageAttachment(
         id="a1",
-        owner_type="events",
+        owner_type="event",
         owner_id="1",
         image_rel_path="img1.png",
         caption="Caption 1",
     )
     att2 = ImageAttachment(
-        id="a2", owner_type="events", owner_id="1", image_rel_path="img2.png"
+        id="a2", owner_type="event", owner_id="1", image_rel_path="img2.png"
     )
 
     # Needs valid path for icon check? The code checks full_path.exists().
@@ -71,7 +86,7 @@ def test_on_attachments_loaded(gallery_widget):
     ):
         mock_path.return_value = "/fake/path"
 
-        gallery_widget.on_attachments_loaded("events", "1", [att1, att2])
+        gallery_widget.on_attachments_loaded("event", "1", [att1, att2])
 
         assert gallery_widget.list_widget.count() == 2
 
@@ -94,7 +109,7 @@ def test_on_attachments_loaded(gallery_widget):
 
 
 def test_add_clicked(gallery_widget, mock_main_window):
-    gallery_widget.set_owner("events", "1")
+    gallery_widget.set_owner("event", "1")
 
     with patch(
         "PySide6.QtWidgets.QFileDialog.getOpenFileNames",
@@ -109,7 +124,7 @@ def test_add_clicked(gallery_widget, mock_main_window):
 
 
 def test_remove_clicked(gallery_widget, mock_main_window):
-    gallery_widget.set_owner("events", "1")
+    gallery_widget.set_owner("event", "1")
     # Add item manually
     item = MagicMock()
     item.data.return_value = "att1"
@@ -130,11 +145,11 @@ def test_remove_clicked(gallery_widget, mock_main_window):
 
 
 def test_edit_caption(gallery_widget, mock_main_window):
-    gallery_widget.set_owner("events", "1")
+    gallery_widget.set_owner("event", "1")
 
     att1 = ImageAttachment(
         id="att1",
-        owner_type="events",
+        owner_type="event",
         owner_id="1",
         image_rel_path="i.png",
         caption="Old",
@@ -158,7 +173,7 @@ def test_edit_caption(gallery_widget, mock_main_window):
 
 
 def test_drop_event(gallery_widget, mock_main_window):
-    gallery_widget.set_owner("events", "1")
+    gallery_widget.set_owner("event", "1")
 
     event = MagicMock()
     mime = MagicMock()

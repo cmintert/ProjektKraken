@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-23
-**Commit:** 4792b43a
+**Commit:** 20eb71cd
 ---
 
 # Changelog
@@ -18,6 +18,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-23)* **Gallery**. Clearing an Entity or Event editor now stops attachment requests and disables image drops until another record is selected. Regression tests cover invalid owners, late replies and reloading.
 
 - *(2026-12-22)* **Architecture**. Keep worker-owned MCP authoring outside the application layer.
 
