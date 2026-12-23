@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 
+from src.app.coordinators.mcp_inbox_setup import InboxSetup
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
 from src.core.mcp_access import MEDIA_TOOLS, SHARING_SCOPES, McpFailure, failure
 from src.services.generation_experiments import GenerationExperiments
@@ -52,6 +53,8 @@ class McpCoordinator(QObject):
         self._context = context
         self._db_thread = db_thread
         self._session: McpSession | None = None
+        self.inboxes = InboxSetup(lambda: self._session, self)
+        self.inboxes.changed.connect(self._emit)
         self._server: LocalMcpServer | None = None
         self._retiring: list[LocalMcpServer] = []
         self._state = "Off"
@@ -240,7 +243,7 @@ class McpCoordinator(QObject):
         return session is None or session.expired(identifier)
 
     def snapshot(self) -> dict[str, Any]:
-        """Return presentation state without connection secrets or paths."""
+        """Return native presentation state without connection secrets."""
         world = self._context()
         authors = self._session.authority.rows() if self._session else {}
         return {
@@ -252,6 +255,7 @@ class McpCoordinator(QObject):
             "available": bool(world.get("database")) and self._db_thread.isRunning(),
             "activity": list(self._activity),
             "authors": authors,
+            "inboxes": self.inboxes.snapshot(self._session) if self._session else {},
             "connections": self._session.connections.snapshot(authors)
             if self._session
             else [],
@@ -448,6 +452,7 @@ class McpCoordinator(QObject):
                     session.authority.request(
                         request["client"], request["sid"], args["mode"], args["groups"]
                     )
+                    self.inboxes.load(session, request["client"])
                     answer = {
                         "status": "OK",
                         "data": session.authority.describe(

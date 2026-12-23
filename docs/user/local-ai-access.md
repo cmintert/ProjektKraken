@@ -112,10 +112,29 @@ the owner in the same batch. With **Review changes**, open
 an image, then save revisions before applying. **Discard unsaved edits** restores
 the saved proposal. Undo reverses the batch. Redo uses Kraken's copy.
 
-For generated art, the local assistant calls `prepare_image_import`, copies
-one PNG, JPEG or WebP to the exact returned destination, then calls
-`stage_image` with the import ID. The assistant may still ask for permission
-to generate the image or copy the file under its own access rules.
+For generated art, you can give Codex a local inbox inside its writable
+workspace. Under **Settings → Integrations → Local AI access**, find the
+assistant session and expand **Image transfer settings**.
+
+1. Select **Choose parent folder**. Pick the smallest local folder containing
+   your assistant workspaces, for example `Documents\Codex`. Avoid synced
+   folders and shared repositories. Anyone with access to the folder may see
+   the temporary images.
+2. Confirm session access with image permission enabled. Ask Codex to verify
+   its workspace and attach the artwork. It writes a short test file in
+   `.kraken-inbox` before copying a PNG, JPEG or WebP into a reserved file.
+3. Check for **Image transfer ready**. A new workspace under the same parent
+   needs a fresh test file. Kraken remembers the parent for this connector
+   across worlds, including new worlds. Each session still needs approval.
+
+If verification stalls, select **Reset verification** and ask Codex to try
+again. If you moved or replaced the parent, choose it again. **Forget parent
+folder** stops new transfers through that location for this connector.
+Already staged images and saved attachments remain available within their
+usual limits. The assistant may have its own rules for generating or copying
+files. A client with access to Kraken’s private import folder can still use
+`prepare_image_import` without arguments and then `stage_image`.
+
 If the client cannot copy files, save the artwork locally and ask the client
 to call `request_image_selection`. Select the images in Kraken. The picker
 does not send your original paths to the assistant.

@@ -130,19 +130,7 @@ class AuthoringTask(QObject):
                 )
             return saved
         if r["tool"] in MEDIA_TOOLS:
-            who = (r["client"], r["sid"], r["epoch"])
-            auth.check(r["sid"], r["epoch"], "propose", {"media"})
-            pending_bytes = 0
-            if r["tool"] in ("request_image_selection", "prepare_image_import"):
-                pending_bytes = mcp_gallery.pending_bytes(
-                    db.require_connection(), r["client"]
-                )
-            with auth.lock:
-                auth.check(r["sid"], r["epoch"], "propose", {"media"})
-                result = auth.media.request(who, r["tool"], args, pending_bytes)
-            if r["tool"] == "request_image_selection":
-                self.selection.emit(dict(request=r, import_id=result["import_id"]))
-            return result
+            return self._media(r, db, auth)
         mode = args.get("mode", "propose")
         require(mode in ("commit", "propose"))
         auth.check(r["sid"], r["epoch"], mode, set(), start=r["tool"])
@@ -154,6 +142,49 @@ class AuthoringTask(QObject):
                 raise McpFailure("NOT_FOUND")
             return _public(found)
         return self._submit(db, r, auth, store, mode)
+
+    def _media(
+        self, r: dict[str, Any], db: DatabaseService, auth: Authority
+    ) -> dict[str, Any]:
+        args = r["arguments"]
+        who = (r["client"], r["sid"], r["epoch"])
+        auth.check(r["sid"], r["epoch"], "propose", {"media"})
+        pending_bytes = 0
+        if r["tool"] in ("request_image_selection", "prepare_image_import"):
+            pending_bytes = mcp_gallery.pending_bytes(
+                db.require_connection(), r["client"]
+            )
+        if r["tool"] in ("prepare_image_transfer", "verify_image_transfer") or (
+            r["tool"] == "prepare_image_import" and "transfer_id" in args
+        ):
+            from src.services.mcp_media import MAX_BYTES
+
+            size = args.get("byte_count")
+            if r["tool"] == "prepare_image_import":
+                require(type(size) is int and 0 < size <= MAX_BYTES, "IMAGE_LIMIT")
+            item, reserved = auth.media.inbox.exchange(
+                who[0], who[1], r["tool"], args, size or 0
+            )
+            try:
+                with auth.lock:
+                    if time.monotonic() >= r["deadline"]:
+                        raise McpFailure("TIMEOUT")
+                    auth.check(r["sid"], r["epoch"], "propose", {"media"})
+                    return auth.media.admit_transfer(
+                        who, r["tool"], item, reserved, pending_bytes
+                    )
+            except McpFailure:
+                if reserved:
+                    reserved.discard()
+                elif r["tool"] == "prepare_image_transfer":
+                    item.challenge.discard(retire=True)
+                raise
+        with auth.lock:
+            auth.check(r["sid"], r["epoch"], "propose", {"media"})
+            result = auth.media.request(who, r["tool"], args, pending_bytes)
+        if r["tool"] == "request_image_selection":
+            self.selection.emit(dict(request=r, import_id=result["import_id"]))
+        return result
 
     def _submit(
         self,

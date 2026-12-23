@@ -118,7 +118,7 @@ def create_catalogue(
     ) -> dict[str, Any]:
         """Request session access. New authoring presets include image imports by default.
         Check get_capabilities.authoring.groups after confirmation. If media is
-        already granted, use prepare_image_import without requesting it again.
+        already granted, use prepare_image_transfer without requesting it again.
         """
         return await call("request_capabilities", dict(mode=mode, groups=groups))
 
@@ -429,13 +429,40 @@ def _media_tools(
 
     @server.tool(annotations=media)
     @tool_adapter
-    async def prepare_image_import() -> dict[str, Any]:
-        """Reserve a destination for generated art with the session's media grant.
-        Copy one generated PNG, JPEG or WebP there, then call stage_image.
-        No native picker is needed. Use attach_image in submit_changeset
-        with commit for direct editing or propose for reviewed changes.
+    async def prepare_image_transfer(workspace: str) -> dict[str, Any]:
+        """Start image handoff with media permission. Supply your absolute writable workspace directory.
+        Write the returned challenge exactly as ASCII without newline to destination
+        in place from the assistant sandbox, then call verify_image_transfer.
+        Reuse the verified transfer_id until the workspace or session changes.
         """
-        return await call("prepare_image_import", {})
+        return await call("prepare_image_transfer", dict(workspace=workspace))
+
+    @server.tool(annotations=media)
+    @tool_adapter
+    async def verify_image_transfer(transfer_id: str) -> dict[str, Any]:
+        """Verify the sandbox challenge once. Only ready transfers may reserve images."""
+        return await call("verify_image_transfer", dict(transfer_id=transfer_id))
+
+    @server.tool(annotations=media)
+    @tool_adapter
+    async def prepare_image_import(
+        transfer_id: str | None = None, byte_count: int | None = None
+    ) -> dict[str, Any]:
+        """For generated art prefer prepare_image_transfer and verify_image_transfer.
+        Supply transfer_id and exact source byte_count. Write PNG, JPEG or WebP
+        bytes in place to the reserved destination without replacing the file.
+        Then stage_image, poll status and submit attach_image. Never paste image
+        data into tool arguments. Omit both fields for the legacy private folder.
+        """
+        if transfer_id is None and byte_count is None:
+            return await call("prepare_image_import", {})
+        if not transfer_id or byte_count is None:
+            from src.core.mcp_access import McpFailure
+
+            raise McpFailure("INVALID_ARGUMENT", "INBOX_VERIFY_REQUIRED")
+        return await call(
+            "prepare_image_import", dict(transfer_id=transfer_id, byte_count=byte_count)
+        )
 
     @server.tool(annotations=media)
     @tool_adapter
@@ -447,7 +474,7 @@ def _media_tools(
     @tool_adapter
     async def request_image_selection() -> dict[str, Any]:
         """Open Kraken's picker only for images the user wants to select manually.
-        For generated art use prepare_image_import. Poll the returned import_id.
+        For generated art use prepare_image_transfer. Poll the returned import_id.
         """
         return await call("request_image_selection", {})
 

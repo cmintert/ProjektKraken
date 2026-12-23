@@ -16,6 +16,8 @@ PAGE_SIZE = 25
 MAX_PENDING = 4
 DEADLINE_SECONDS = 10.0
 MEDIA_TOOLS = (
+    "prepare_image_transfer",
+    "verify_image_transfer",
     "prepare_image_import",
     "stage_image",
     "request_image_selection",
@@ -125,6 +127,13 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "PROTOCOL_ERROR": "INVALID_BRIDGE_RESPONSE",
     }
     recovery = {
+        "INBOX_NOT_CONFIGURED": "choose_image_transfer_parent_in_kraken_integrations",
+        "INBOX_OUTSIDE_PARENT": "choose_workspace_under_approved_parent_or_change_parent_in_kraken",
+        "INBOX_PARENT_CHANGED": "reselect_image_transfer_parent_in_kraken",
+        "INBOX_UNAVAILABLE": "check_local_workspace_or_use_native_picker",
+        "INBOX_VERIFY_REQUIRED": "prepare_image_transfer_for_current_workspace",
+        "INBOX_INCOMPLETE": "write_exact_bytes_in_place_before_verification",
+        "INBOX_PROOF_FAILED": "write_exact_challenge_without_newline_then_verify",
         "INVALID_OPERATION": "check_operation_fields_against_changeset_schema",
         "STALE_OBJECT": "compare_original_read_with_current_record_before_retry",
         "STALE_GALLERY": "review_gallery_changes_before_retry",

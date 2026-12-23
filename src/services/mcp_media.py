@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from src.core.mcp_access import McpFailure
 from src.core.paths import get_user_data_path
+from src.services.mcp_inbox import ApprovedParent, InboxFile, McpImageInbox, Transfer
 
 
 def import_root() -> Path:
@@ -41,7 +42,7 @@ LIMITS = dict(
     max_images=MAX_BATCH,
     quota_bytes=QUOTA,
     expires_seconds=TTL,
-    sources=["reserved_file", "native_picker"],
+    sources=["reserved_file", "native_picker", "workspace_inbox"],
 )
 _POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="KrakenMedia")
 
@@ -96,7 +97,7 @@ def _read(path: Path) -> bytes:
     return data
 
 
-def normalize(path: Path) -> Picture:
+def normalize(path: Path | InboxFile) -> Picture:
     """Isolate untrusted decoding using the packaged connector helper."""
     command = (
         [str(Path(sys.executable).with_name("KrakenMCP.exe")), "--media-helper"]
@@ -105,7 +106,7 @@ def normalize(path: Path) -> Picture:
     )
     raw = subprocess.run(
         command,
-        input=_read(path),
+        input=path.read() if isinstance(path, InboxFile) else _read(path),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         timeout=45,
@@ -129,6 +130,7 @@ class Job:
     expires: float = field(default_factory=lambda: time.monotonic() + TTL)
     images: dict[str, Picture] = field(default_factory=dict)
     pending_bytes: int = 0
+    inbox_file: InboxFile | None = None
 
 
 class MediaQueue:
@@ -138,9 +140,78 @@ class MediaQueue:
         """Initialize per-generation import state."""
         self.jobs: dict[str, Job] = {}
         self.lock = RLock()
+        self.inbox = McpImageInbox()
 
-    def _drop(self, key: str) -> None:
+    def reset_transfer(self, sid: str) -> None:
+        """Invalidate outstanding transfer files without discarding staged assets."""
+        with self.lock, self.inbox.lock:
+            old = self.inbox.sessions.pop(sid, None)
+            if old:
+                _POOL.submit(old.challenge.discard, retire=True)
+            for key, job in list(self.jobs.items()):
+                if job.owner[1] == sid and job.inbox_file and job.state != "ready":
+                    self._drop(key, retire=True)
+
+    def set_parent(self, client: str, parent: ApprovedParent | None) -> None:
+        """Only native setup can change the profile's approved root."""
+        with self.lock, self.inbox.lock:
+            old = self.inbox.parents.get(client)
+            if old == parent:
+                return
+            for sid, item in list(self.inbox.sessions.items()):
+                if item.client == client:
+                    self.reset_transfer(sid)
+            if parent:
+                self.inbox.parents[client] = parent
+            else:
+                self.inbox.parents.pop(client, None)
+
+    def admit_transfer(
+        self,
+        owner: tuple[str, str, int],
+        tool: str,
+        item: Transfer,
+        reserved: InboxFile | None,
+        pending_bytes: int,
+    ) -> dict[str, Any]:
+        """Publish only after a second authority check under the grant lock."""
+        client, sid, _ = owner
+        with self.lock, self.inbox.lock:
+            if self.inbox.parents.get(client) != item.parent:
+                raise McpFailure("UNAVAILABLE", "INBOX_PARENT_CHANGED")
+            if tool == "prepare_image_transfer":
+                self.reset_transfer(sid)
+                self.inbox.sessions[sid] = item
+                return dict(
+                    transfer_id=item.token,
+                    state="waiting",
+                    destination=str(item.challenge.path),
+                    challenge=item.nonce,
+                )
+            self.inbox.lookup(client, sid, item.token, ready=reserved is not None)
+            if reserved is None:
+                item.ready = True
+                _POOL.submit(item.challenge.discard)
+                return dict(transfer_id=item.token, state="ready")
+            self.purge(expired_only=True)
+            self._capacity(client)
+            key = uuid4().hex
+            self.jobs[key] = Job(
+                owner, "reserved", pending_bytes=pending_bytes, inbox_file=reserved
+            )
+            return dict(import_id=key, state="reserved", destination=str(reserved.path))
+
+    def _capacity(self, client: str) -> None:
+        if (
+            len(self.jobs) >= MAX_JOBS
+            or sum(job.owner[0] == client for job in self.jobs.values()) >= CLIENT_JOBS
+        ):
+            raise McpFailure("BUSY")
+
+    def _drop(self, key: str, *, retire: bool = False) -> None:
         job = self.jobs.pop(key)
+        if job.inbox_file:
+            _POOL.submit(job.inbox_file.discard, retire=retire)
         if job.path and all(_plain(p) for p in job.path.parents):
             try:
                 job.path.unlink(missing_ok=True)
@@ -149,7 +220,13 @@ class MediaQueue:
 
     def purge(self, sid: str | None = None, *, expired_only: bool = False) -> None:
         """Forget expired jobs or invalidate a session."""
-        with self.lock:
+        with self.lock, self.inbox.lock:
+            for session, transfer in list(self.inbox.sessions.items()):
+                if (sid is None or session == sid) and (
+                    not expired_only
+                    or (not transfer.ready and time.monotonic() >= transfer.expires)
+                ):
+                    self.reset_transfer(session)
             for key, job in list(self.jobs.items()):
                 if (sid is None or sid == job.owner[1]) and (
                     not expired_only or time.monotonic() >= job.expires
@@ -181,12 +258,7 @@ class MediaQueue:
         with self.lock:
             self.purge(expired_only=True)
             if tool in ("prepare_image_import", "request_image_selection"):
-                if (
-                    len(self.jobs) >= MAX_JOBS
-                    or sum(j.owner[0] == owner[0] for j in self.jobs.values())
-                    >= CLIENT_JOBS
-                ):
-                    raise McpFailure("BUSY")
+                self._capacity(owner[0])
                 key = uuid4().hex
                 if tool == "request_image_selection":
                     if any(j.state == "selecting" for j in self.jobs.values()):
@@ -214,8 +286,11 @@ class MediaQueue:
             if tool == "discard_staged_image":
                 self._drop(key)
                 return dict(state="discarded")
-            if tool == "stage_image" and job.state == "reserved" and job.path:
-                self.start(key, [job.path])
+            if tool == "stage_image" and job.state == "reserved":
+                if job.inbox_file:
+                    self.start(key, [job.inbox_file.path])
+                elif job.path:
+                    self.start(key, [job.path])
             return dict(
                 import_id=key,
                 state=job.state,
@@ -259,7 +334,7 @@ class MediaQueue:
             for path in paths:
                 with self.lock:
                     self._job(job.owner, key)
-                images[uuid4().hex] = normalize(path)
+                images[uuid4().hex] = normalize(job.inbox_file or path)
                 if sum(im.size for im in images.values()) > QUOTA:
                     raise ValueError
             with self.lock:
@@ -281,6 +356,8 @@ class MediaQueue:
             with self.lock:
                 job.state = "failed"
         finally:
+            if job.inbox_file:
+                job.inbox_file.discard()
             if job.path and all(_plain(p) for p in job.path.parents):
                 try:
                     job.path.unlink(missing_ok=True)

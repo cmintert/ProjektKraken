@@ -175,6 +175,7 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
         view.add_page("kraken", "Integrations", form)
         preferences = SharingPreferences(form)
         form.decision.connect(coordinator.authorize)
+        form.inbox_requested.connect(coordinator.inboxes.choose)
         form.review.requested.connect(coordinator.review)
         coordinator.review_result.connect(form.review.render_result)
         coordinator.proposal_added.connect(form.review.notify)

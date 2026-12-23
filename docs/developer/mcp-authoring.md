@@ -50,6 +50,27 @@ An error field such as `operations[1].lore_date` uses the original zero-based
 array position. Recover an uncertain submission with `get_changeset_status`
 using the same profile, world and idempotency key before any retry.
 
+### Transfer a local image
+
+After confirming the effective `media` grant, check
+`get_capabilities.data.media_import.transfer_state`. For `unconfigured`,
+ask the user to select a parent in Kraken. Only the native settings panel
+can change this profile preference. A client cannot supply a source filename.
+
+1. Call `prepare_image_transfer(workspace)` with an existing absolute local
+   directory under that parent. Write the returned `challenge` as ASCII
+   without a newline into the existing `destination` from the client sandbox.
+2. Call `verify_image_transfer(transfer_id)` within 120 seconds. Reuse the
+   verified ID only in this workspace and session. Preparing another workspace
+   invalidates the previous ID and unfinished reservations.
+3. Call `prepare_image_import(transfer_id, byte_count)` for each raster file
+   up to 32 MiB. Write exactly that many bytes in place. Avoid atomic replacement
+   and hard links. Keep the image bytes out of MCP arguments.
+4. Call `stage_image(import_id)`, poll `get_image_import_status`, and submit
+   `attach_image` with the staged image ID. Normal validation, quota, review
+   and undo rules apply. If the sandbox cannot write the destination, use
+   `request_image_selection` or the private reservation without arguments.
+
 Run `python -m scripts.benchmark_mcp_authoring` for the local synthetic probe.
 The Windows run used a fresh SQLite database per case, a worker thread,
 mixed Entity, Event and relationship creation, transaction history, receipts,

@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QComboBox, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QVBoxLayout, QWidget
 
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
@@ -30,6 +30,7 @@ class SessionPermissions(QWidget):
     """Show the effective grant separately from the next proposed grant."""
 
     selected = Signal(dict)
+    inbox_requested = Signal(dict)
 
     def __init__(
         self,
@@ -108,11 +109,79 @@ class SessionPermissions(QWidget):
             declare_inspection(restore, _HELP)
             restore.clicked.connect(lambda: self._restore(preferred))
             layout.insertWidget(layout.indexOf(self.mode), restore)
+        self._build_inbox(layout)
         self._preview()
         connect_theme(self, self._theme)
         self._theme()
 
+    def _build_inbox(self, layout: QVBoxLayout) -> None:
+        self.inbox_state = QLabel()
+        self.inbox_state.setWordWrap(True)
+        self.inbox_state.setTextFormat(Qt.TextFormat.PlainText)
+        self.inbox_details = DisclosureButton("Image transfer settings", self)
+        self.inbox_box = QWidget(self)
+        controls = QVBoxLayout(self.inbox_box)
+        StyleHelper.apply_standard_list_spacing(controls)
+        controls.setContentsMargins(0, 0, 0, 0)
+        self.folder = QLabel()
+        self.folder.setTextFormat(Qt.TextFormat.PlainText)
+        self.folder.setWordWrap(True)
+        controls.addWidget(self.folder)
+        self.choose_folder = WrappingPushButton("Choose parent folder")
+        self.forget = WrappingPushButton("Forget parent folder")
+        self.retry = WrappingPushButton("Reset verification")
+        self.choose_folder.clicked.connect(self._choose_folder)
+        self.forget.clicked.connect(
+            lambda: self.inbox_requested.emit(dict(self.identity, folder=""))
+        )
+        self.retry.clicked.connect(
+            lambda: self.inbox_requested.emit(dict(self.identity, retry=True))
+        )
+        for button in (self.choose_folder, self.retry, self.forget):
+            declare_inspection(button, _HELP)
+            controls.addWidget(button)
+        declare_inspection(self.inbox_details, _HELP)
+        self.inbox_details.toggled.connect(self.inbox_box.setVisible)
+        self.inbox_box.hide()
+        layout.addWidget(self.inbox_state)
+        layout.addWidget(self.inbox_details)
+        layout.addWidget(self.inbox_box)
+        self.render_inbox({})
+
+    def _choose_folder(self) -> None:
+        dialog = QFileDialog(self, "Approve parent for this assistant’s image inboxes")
+        dialog.setFileMode(QFileDialog.FileMode.Directory)
+        dialog.setOption(QFileDialog.Option.ShowDirsOnly)
+        dialog.setOption(QFileDialog.Option.DontResolveSymlinks)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.fileSelected.connect(
+            lambda path: self.inbox_requested.emit(dict(self.identity, folder=path))
+        )
+        dialog.open()
+
+    def render_inbox(self, info: dict[str, str]) -> None:
+        """Show the actual transfer proof separately from media approval."""
+        state = info.get("state", "unconfigured")
+        folder = info.get("folder", "")
+        self.inbox_state.setText(
+            {
+                "unconfigured": "Image transfer · Choose a workspace parent in Image transfer settings for generated art.",
+                "unverified": "Image transfer · Ask the assistant to verify its workspace.",
+                "waiting": "Image transfer · Waiting for the assistant to write the test file.",
+                "ready": "Image transfer ready",
+                "unavailable": "Image transfer unavailable. Choose a local folder again. Text editing remains available.",
+            }[state]
+        )
+        self.folder.setText(
+            (folder + "\n" if folder else "")
+            + "Choose a local parent once for this assistant across worlds. Only dedicated inboxes beneath it are used. Folder changes take effect immediately."
+        )
+        self.forget.setVisible(bool(folder))
+        self.retry.setVisible(bool(folder))
+
     def _theme(self) -> None:
+        for button in (self.choose_folder, self.retry, self.forget):
+            button.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
         self.revoke.setStyleSheet(StyleHelper.get_action_role_style("destructive"))
         self.apply.setStyleSheet(StyleHelper.get_action_role_style("primary"))
         self.deny.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
@@ -129,6 +198,9 @@ class SessionPermissions(QWidget):
         mode = self.mode.currentData()
         read = mode == "read"
         groups = [] if read else self._groups()
+        self.inbox_state.setVisible("media" in groups)
+        self.inbox_details.setVisible("media" in groups)
+        self.inbox_box.setVisible("media" in groups and self.inbox_details.isChecked())
         for box in self.checks.values():
             box.setEnabled(not read)
         explanation = {

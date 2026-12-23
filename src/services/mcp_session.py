@@ -109,7 +109,12 @@ class McpSession:
                 if tool == "get_capabilities":
                     from src.services.mcp_media import LIMITS
 
-                    data["media_import"] = dict(LIMITS)
+                    data["media_import"] = dict(
+                        LIMITS,
+                        transfer_state=self.authority.media.inbox.status(client, sid)
+                        if "media" in access["groups"]
+                        else "media_permission_required",
+                    )
                     data["connection"] = info.public()
             return result
         except TimeoutError:

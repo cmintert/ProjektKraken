@@ -31,6 +31,7 @@ from src.app.command_coordinator import CommandCoordinator
 from src.app.coordinators.mcp_coordinator import McpCoordinator
 from src.commands.registry import get_command_types
 from src.core.mcp_access import SHARING_SCOPES, TOOLS
+from src.services.mcp_inbox import ApprovedParent
 from src.services.worker import DatabaseWorker
 
 
@@ -75,6 +76,8 @@ async def _exercise(
             } == {facts["relation_id"], facts["event_relation_id"]}
         tested.append(name)
     denied = {
+        "prepare_image_transfer": {"workspace": "untrusted"},
+        "verify_image_transfer": {"transfer_id": "invalid"},
         "prepare_image_import": {},
         "stage_image": {"import_id": "missing"},
         "request_image_selection": {},
@@ -172,7 +175,9 @@ def _launch(executable: Path | None) -> list[str]:
     ]
 
 
-async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
+async def _write_probe(
+    executable: Path | None, decisions: queue.Queue, workspace: Path
+) -> None:
     """Check a disposable profile only against the seeded host."""
     profile = "probe-" + uuid.uuid4().hex
     secret = secrets.token_hex(32)
@@ -217,7 +222,15 @@ async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
 
             async def decide(action: str) -> None:
                 done = threading.Event()
-                decisions.put((identity, session, action, done))
+                decisions.put(
+                    (
+                        identity,
+                        session,
+                        action,
+                        done,
+                        ApprovedParent.select(str(workspace)),
+                    )
+                )
                 assert await asyncio.to_thread(done.wait, 5)
 
             await decide("allow")
@@ -235,7 +248,7 @@ async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
             access = (await call("get_capabilities"))["data"]["authoring"]
             assert access["groups"] == ["create", "media"]
             assert not access["pending"] and access["decision"] == 1
-            await _media_probe(call, executable, result["data"]["ids"]["a"])
+            await _media_probe(call, executable, result["data"]["ids"]["a"], workspace)
             await decide("revoke")
             assert (await call("submit_changeset", mode="commit", changeset=data))[
                 "status"
@@ -244,20 +257,35 @@ async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
         keyring.delete_password(service, profile)
 
 
-async def _media_probe(call: Any, executable: Path | None, owner: str) -> None:
+async def _media_probe(
+    call: Any, executable: Path | None, owner: str, workspace: Path
+) -> None:
     """Check the image helper and direct attachment through stdio."""
     import os
-    import shutil
     import subprocess
+    from io import BytesIO
 
     from PIL import Image
 
-    job = (await call("prepare_image_import"))["data"]
-    path = Path(job["destination"])
+    proof = (await call("prepare_image_transfer", workspace=str(workspace)))["data"]
+    token = proof["transfer_id"]
+    target = Path(proof["destination"])
+    assert target.is_relative_to(workspace / ".kraken-inbox")
+    target.write_bytes(proof["challenge"].encode("ascii"))
+    verified = await call("verify_image_transfer", transfer_id=token)
+    assert verified["data"]["state"] == "ready"
     if source := os.getenv("KRAKEN_TEST_MEDIA"):
-        shutil.copyfile(source, path)
+        raw = Path(source).read_bytes()
     else:
-        Image.new("RGB", (64, 48), "blue").save(path, "PNG")
+        buffer = BytesIO()
+        Image.new("RGB", (64, 48), "blue").save(buffer, "PNG")
+        raw = buffer.getvalue()
+    job = (await call("prepare_image_import", transfer_id=token, byte_count=len(raw)))[
+        "data"
+    ]
+    path = Path(job["destination"])
+    assert path.parent == target.parent
+    path.write_bytes(raw)
     encoded = await asyncio.to_thread(
         subprocess.run,
         [*_launch(executable), "--media-helper"],
@@ -299,12 +327,13 @@ async def _media_probe(call: Any, executable: Path | None, owner: str) -> None:
 
 def _decide(coordinator: McpCoordinator, decisions: queue.Queue) -> None:
     if not decisions.empty() and coordinator._session:
-        identity, session, action, done = decisions.get_nowait()
+        identity, session, action, done, parent = decisions.get_nowait()
         for sid, grant in coordinator._session.authority.rows().items():
             if (
                 sid.startswith(session)
                 and coordinator._session.authority.sessions[sid].client == identity
             ):
+                coordinator._session.authority.media.set_parent(identity, parent)
                 coordinator.decide(sid, action, grant["decision"])
                 done.set()
 
@@ -376,7 +405,10 @@ def main() -> None:
                 results[f"{mode}_errors"] = errors
                 results[mode] = "passed"
         if arguments.authoring:
-            await _write_probe(arguments.executable, decisions)
+            await _write_probe(
+                arguments.executable, decisions, arguments.report.parent.resolve()
+            )
+            results["workspace_image"] = "passed"
             results["authoring"] = "passed"
 
     def run_client() -> None:

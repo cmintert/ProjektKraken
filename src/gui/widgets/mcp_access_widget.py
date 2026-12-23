@@ -20,6 +20,7 @@ class McpAccessWidget(QWidget):
     """Emit session intent separately from Settings Apply/Cancel drafts."""
 
     decision = Signal(dict)
+    inbox_requested = Signal(dict)
     remember_changed = Signal(bool)
     enable_requested = Signal()
     stop_requested = Signal()
@@ -160,7 +161,10 @@ class McpAccessWidget(QWidget):
         """Keep drafts and focus on unaffected sessions across refreshes."""
         self.permission_heading.setVisible(bool(rows))
         for sid, panel in list(self.panels.items()):
-            if activation != self.activation or rows.get(sid) != panel.row:
+            # Qt converts nested tuples to lists during signal delivery.
+            if activation != self.activation or json.dumps(
+                rows.get(sid), sort_keys=True
+            ) != json.dumps(panel.row, sort_keys=True):
                 self.authors.removeWidget(panel)
                 panel.hide()
                 panel.deleteLater()
@@ -171,6 +175,7 @@ class McpAccessWidget(QWidget):
             if sid not in self.panels:
                 panel = SessionPermissions(sid, row, activation, self.preference, self)
                 panel.selected.connect(self.decision.emit)
+                panel.inbox_requested.connect(self.inbox_requested.emit)
                 self.panels[sid] = panel
                 self.authors.addWidget(panel)
 
@@ -193,6 +198,8 @@ class McpAccessWidget(QWidget):
             else "Open a world before enabling local AI access"
         )
         self.render_authors(state.get("authors", {}), state.get("activation", ""))
+        for sid, panel in self.panels.items():
+            panel.render_inbox(state.get("inboxes", {}).get(sid, {}))
         self.stop_button.setEnabled(state["state"] in {"Starting", "Active"})
         if state["state"] == "Off" and self._sharing_was_on:
             for key, box in self.scope_boxes.items():

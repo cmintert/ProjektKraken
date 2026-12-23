@@ -122,7 +122,11 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         request = call("request_capabilities", mode="direct", groups=["create"])
         assert request["status"] == "OK", request
         sid = next(iter(host.snapshot()["authors"]))
-        _confirm_authoring(qtbot, host, sid)
+        _confirm_authoring(qtbot, host, sid, tmp_path)
+        assert (
+            call("get_capabilities")["data"]["media_import"]["transfer_state"]
+            == "unverified"
+        )
         granted = call("get_capabilities")["data"]
         assert granted["saved_world_writes"]
         assert granted["authoring"]["groups"] == ["create", "media"]
@@ -162,7 +166,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert retry["data"] == result["data"]
         selections_requested = []
         host.select_images.connect(selections_requested.append)
-        _media_roundtrip(call, qtbot, key)
+        _media_roundtrip(call, qtbot, key, tmp_path)
         assert not selections_requested
         assert host.snapshot()["authors"][sid]["decision"] == 1
         assert not host.snapshot()["authors"][sid]["pending"]
@@ -226,17 +230,27 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert thread.wait(5000)
 
 
-def _confirm_authoring(qtbot, host, sid):
+def _confirm_authoring(qtbot, host, sid, tmp_path):
     """Use the ordinary settings confirmation without selecting extra groups."""
     from src.gui.widgets.mcp_access_widget import McpAccessWidget
 
     form = McpAccessWidget()
     qtbot.addWidget(form)
+    from PySide6.QtCore import QSettings
+
+    host.inboxes.settings = QSettings(
+        str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat
+    )
+    form.inbox_requested.connect(host.inboxes.choose)
     form.decision.connect(host.authorize)
     host.changed.connect(form.render_state)
     form.render_state(host.snapshot())
     assert form.panels[sid].checks["media"].isChecked()
-    form.panels[sid].apply.click()
+    panel = form.panels[sid]
+    panel.inbox_requested.emit(dict(panel.identity, folder=str(tmp_path)))
+    qtbot.waitUntil(lambda: host.snapshot()["inboxes"][sid]["state"] == "unverified")
+    assert form.panels[sid] is panel
+    panel.apply.click()
 
 
 def _reviewed_case(call, host, commands, qtbot, explorer):
@@ -332,20 +346,36 @@ def _reviewed_case(call, host, commands, qtbot, explorer):
     )
 
 
-def _media_roundtrip(call, qtbot, owner):
+def _media_roundtrip(call, qtbot, owner, tmp_path):
     import os
     import shutil
     from pathlib import Path
 
     from PIL import Image
 
-    reserved = call("prepare_image_import")
+    workspace = tmp_path / "assistant"
+    workspace.mkdir()
+    probe = call("prepare_image_transfer", workspace=str(workspace))
+    assert probe["status"] == "OK", probe
+    data = probe["data"]
+    token = data["transfer_id"]
+    Path(data["destination"]).write_bytes(data["challenge"].encode("ascii"))
+    verified = call("verify_image_transfer", transfer_id=token)
+    assert verified["status"] == "OK", verified
+    assert call("get_capabilities")["data"]["media_import"]["transfer_state"] == "ready"
+    source = os.getenv("KRAKEN_TEST_MEDIA")
+    if not source:
+        source = str(workspace / "test.png")
+        Image.new("RGB", (80, 60), "navy").save(source, "PNG")
+    reserved = call(
+        "prepare_image_import",
+        transfer_id=token,
+        byte_count=Path(source).stat().st_size,
+    )
     assert reserved["status"] == "OK", reserved
     dest = Path(reserved["data"]["destination"])
-    if source := os.getenv("KRAKEN_TEST_MEDIA"):
-        shutil.copyfile(source, dest)
-    else:
-        Image.new("RGB", (80, 60), "navy").save(dest, "PNG")
+    assert dest.is_relative_to(workspace / ".kraken-inbox")
+    shutil.copyfile(source, dest)
     with Image.open(dest) as original:
         size = list(original.size)
     job = reserved["data"]["import_id"]
