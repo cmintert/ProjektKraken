@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from src.core.mcp_access import McpFailure
+from src.core.mcp_access import McpFailure, permitted_operations
 from src.services.mcp_media import MediaQueue
 
 _MAX_SESSIONS = 32
@@ -33,9 +33,30 @@ class Grant:
     mode: str = "read"
     groups: tuple[str, ...] = ()
     pending: tuple[str, tuple[str, ...]] | None = None
-    requested: float = 0
+    decision: int = 0
+    denied_until: float = 0
     epoch: int = 0
     last_call: float = 0
+    last_validation: float = 0
+    last_status: float = 0
+
+    def approval_groups(self) -> tuple[str, ...]:
+        """Offer images with new authoring access, preserving later opt-outs."""
+        if not self.pending:
+            return self.groups
+        _, requested = self.pending
+        if self.mode == "read" or "media" in self.groups:
+            return tuple(sorted({*requested, "media"}))
+        return requested
+
+
+def restriction(client: str, grant: Grant) -> str | None:
+    """Explain the remaining restriction on direct authoring."""
+    if not client:
+        return "CONFIGURE_CONNECTOR_PROFILE"
+    if grant.mode == "read":
+        return "REQUEST_PENDING" if grant.pending else "REQUEST_CAPABILITIES"
+    return "REVIEW_REQUIRED" if grant.mode == "reviewed" else None
 
 
 class Authority:
@@ -77,27 +98,64 @@ class Authority:
             ):
                 raise McpFailure("BUSY")
             grant = self.sessions.setdefault(sid, Grant(client))
-            now = time.monotonic()
-            if grant.pending or (
-                grant.requested and now - grant.requested < _PROMPT_INTERVAL
-            ):
+            if grant.client != client:
+                raise McpFailure("AUTH_REQUIRED")
+            requested = set(groups)
+            if grant.mode == mode:
+                requested.update(grant.groups)
+                if requested == set(grant.groups):
+                    return
+            target = (mode, tuple(sorted(requested)))
+            if grant.pending == target:
+                return
+            if grant.pending or time.monotonic() < grant.denied_until:
                 raise McpFailure("BUSY", "REQUEST_ALREADY_SENT")
-            grant.requested = now
-            grant.pending = (mode, tuple(sorted(set(groups))))
+            grant.pending = target
 
     def decide(self, sid: str, action: str, epoch: int) -> None:
         """Apply the visible native decision exactly once."""
         with self.lock:
             grant = self.sessions.get(sid)
-            if not grant or epoch != grant.epoch:
+            if not grant or epoch != grant.decision:
                 return
-            if action == "allow" and grant.pending:
-                grant.mode, grant.groups = grant.pending
-            elif action == "revoke":
-                grant.mode, grant.groups = "read", ()
-            grant.pending = None
-            grant.epoch += 1
+            if action == "revoke":
+                self._apply(sid, grant, "read", ())
+            elif action == "allow" and grant.pending:
+                self._apply(sid, grant, grant.pending[0], grant.approval_groups())
+            elif action == "deny" and grant.pending:
+                grant.pending = None
+                grant.decision += 1
+                grant.denied_until = time.monotonic() + _PROMPT_INTERVAL
+
+    def configure(self, sid: str, decision: int, mode: str, groups: list[str]) -> None:
+        """Replace access only from an explicit native preset confirmation."""
+        with self.lock:
+            grant = self.sessions.get(sid)
+            if not grant or decision != grant.decision:
+                return
+            if (
+                mode not in ("reviewed", "direct")
+                or not groups
+                or set(groups) - {"create", "modify", "media"}
+            ):
+                return
+            self._apply(sid, grant, mode, tuple(sorted(set(groups))))
+
+    def _apply(
+        self, sid: str, grant: Grant, mode: str, groups: tuple[str, ...]
+    ) -> None:
+        grant.pending = None
+        grant.decision += 1
+        if mode == "read":
+            grant.denied_until = time.monotonic() + _PROMPT_INTERVAL
+        if (mode, groups) == (grant.mode, grant.groups):
+            return
+        if mode == grant.mode and "media" in grant.groups and "media" in groups:
+            self.media.rebind((grant.client, sid, grant.epoch), grant.decision)
+        else:
             self.media.purge(sid)
+        grant.mode, grant.groups = mode, groups
+        grant.epoch = grant.decision
 
     def describe(self, client: str, sid: str) -> dict[str, Any]:
         """Return public fingerprints and effective permissions."""
@@ -110,17 +168,26 @@ class Authority:
                 groups=list(g.groups),
                 pending=g.pending,
                 epoch=g.epoch,
+                decision=g.decision,
+                can_propose=g.mode != "read",
+                can_commit=g.mode == "direct",
+                operations=permitted_operations(g.groups),
+                restriction=restriction(client, g),
             )
 
     def rows(self) -> dict[str, dict[str, Any]]:
         """Snapshot active requests for native controls."""
         with self.lock:
             return {
-                sid: self.describe(g.client, sid) for sid, g in self.sessions.items()
+                sid: {
+                    **self.describe(g.client, sid),
+                    "approval_groups": list(g.approval_groups()),
+                }
+                for sid, g in self.sessions.items()
             }
 
     def check(
-        self, sid: str, epoch: int, mode: str, groups: set[str], *, start: bool = False
+        self, sid: str, epoch: int, mode: str, groups: set[str], *, start: str = ""
     ) -> None:
         """Reject stale or insufficient authority."""
         with self.lock:
@@ -136,6 +203,11 @@ class Authority:
                 raise McpFailure("PERMISSION_DENIED", "REQUEST_CAPABILITIES")
             if start:
                 now = time.monotonic()
-                if now - g.last_call < _CALL_INTERVAL:
+                # Validation, submission and receipt recovery are a common sequence.
+                clock = {
+                    "validate_changeset": "last_validation",
+                    "get_changeset_status": "last_status",
+                }.get(start, "last_call")
+                if now - getattr(g, clock) < _CALL_INTERVAL:
                     raise McpFailure("BUSY")
-                g.last_call = now
+                setattr(g, clock, now)

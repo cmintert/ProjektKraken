@@ -9,8 +9,14 @@ from typing import Any
 from PySide6.QtCore import QObject, Signal, Slot
 
 from src.commands.mcp_changes import McpChangesCommand
-from src.commands.mcp_planning import LIMIT, Prepared, prepare, require
-from src.core.mcp_access import MAX_RESULT_BYTES, MEDIA_TOOLS, McpFailure, failure
+from src.commands.mcp_planning import Prepared, prepare, require
+from src.core.mcp_access import (
+    MAX_RESULT_BYTES,
+    MEDIA_TOOLS,
+    OPERATION_GROUPS,
+    McpFailure,
+    failure,
+)
 from src.services import mcp_gallery
 from src.services.db_service import DatabaseService
 from src.services.mcp_authority import Authority
@@ -20,6 +26,31 @@ from src.services.mcp_facts import saved_tags
 from src.services.mcp_read_service import McpReadService
 from src.services.mcp_read_task import DatabaseProvider
 from src.services.repositories.mcp_changes import Changes
+
+_PREVIEW_LIMIT = 20
+_PROPOSAL_LIMIT = 20
+
+
+def _permissions(r: dict[str, Any], auth: Authority) -> dict[str, Any]:
+    """Describe only the caller's requested operations, even before a grant."""
+    args = r["arguments"]
+    data = args.get("changeset")
+    ops = data.get("operations") if isinstance(data, dict) else None
+    required = {"media"} if r["tool"] in MEDIA_TOOLS else set()
+    if isinstance(ops, list):
+        required.update(
+            OPERATION_GROUPS[name]
+            for op in ops
+            if isinstance(op, dict)
+            and isinstance(name := op.get("operation"), str)
+            and name in OPERATION_GROUPS
+        )
+    grant = auth.describe(r["client"], r["sid"])
+    return dict(
+        required_groups=sorted(required),
+        missing_groups=sorted(required.difference(grant["groups"])),
+        required_mode="direct" if args.get("mode") == "commit" else "reviewed",
+    )
 
 
 class AuthoringTask(QObject):
@@ -59,6 +90,10 @@ class AuthoringTask(QObject):
                 raise McpFailure("RESULT_TOO_LARGE")
         except McpFailure as exc:
             result = exc.as_result()
+            if exc.code == "PERMISSION_DENIED" and not r.get("native"):
+                auth = self.authority(r["generation"])
+                if auth:
+                    result.update(_permissions(r, auth))
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
             result = failure("INVALID_ARGUMENT", "CHECK_CHANGESET")
         except Exception:
@@ -110,7 +145,7 @@ class AuthoringTask(QObject):
             return result
         mode = args.get("mode", "propose")
         require(mode in ("commit", "propose"))
-        auth.check(r["sid"], r["epoch"], mode, set(), start=True)
+        auth.check(r["sid"], r["epoch"], mode, set(), start=r["tool"])
         store = Changes(db.require_connection(), world)
         if r["tool"] == "get_changeset_status":
             require(args["world_id"] == world)
@@ -180,10 +215,11 @@ class AuthoringTask(QObject):
         images = auth.media.resolve(who, tokens) if tokens else {}
         if validate:
             self.previews[cache_key] = (plan.ids, stamp)
-            if len(self.previews) > LIMIT:
+            if len(self.previews) > _PREVIEW_LIMIT:
                 self.previews.pop(next(iter(self.previews)))
             return dict(
                 outcome="validated",
+                required_groups=sorted(plan.groups),
                 timing=plan.timing.review() if plan.timing else None,
             )
         row = dict(
@@ -211,7 +247,7 @@ class AuthoringTask(QObject):
                 return self._queue(db, r, row, plan, media_check)
             return self._queue(db, r, row, plan, check)
         with db.transaction():
-            require(len(store.pending(client)) < LIMIT, "PROPOSAL_LIMIT")
+            require(len(store.pending(client)) < _PROPOSAL_LIMIT, "PROPOSAL_LIMIT")
             row.update(
                 revision=1,
                 outcome="proposed",

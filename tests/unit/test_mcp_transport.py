@@ -98,6 +98,11 @@ def test_sdk_discovery_and_real_tool_calls(server, mode):
             ) as client:
                 tools = await client.list_tools()
                 assert {tool.name for tool in tools.tools} == set(TOOLS)
+                for tool in tools.tools:
+                    if tool.name in {"validate_changeset", "submit_changeset"}:
+                        schema = tool.input_schema["properties"]["changeset"]
+                        variants = schema["properties"]["operations"]["items"]["oneOf"]
+                        assert len(variants) == 7
                 result = await client.call_tool("get_active_world")
                 assert result.structured_content["data"]["id"] == "world-test"
                 for tool, arguments in (
@@ -222,7 +227,9 @@ def test_size_path_and_revoked_credentials(server):
     base = f"http://127.0.0.1:{port}"
     headers = {"Authorization": f"Bearer {session.token}"}
     assert (
-        httpx.post(base + "/mcp", headers=headers, content=b"x" * 17000).status_code
+        httpx.post(
+            base + "/mcp", headers=headers, content=b"x" * (128 * 1024 + 1)
+        ).status_code
         == 413
     )
     assert httpx.post(base + "/mcp?token=bad", headers=headers).status_code == 404

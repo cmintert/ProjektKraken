@@ -51,6 +51,7 @@ class LocalAccessGuard:
             if credentials[1]:
                 self.session.authority.disconnect(credentials[1])
             self.session.connections.disconnect(credentials[1], info)
+            self.session.disconnected.set()
             await PlainTextResponse("", 204)(scope, receive, send)
             return
         identity = principal.set(credentials)

@@ -4,7 +4,11 @@ from typing import Any
 
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
 
-MAX_REQUEST_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = 128 * 1024
+MAX_OPERATIONS = 50
+MAX_DEPENDENCIES = 20
+MAX_TEMP_ID = 64
+MAX_REQUEST_KEY = 256
 MAX_RESULT_BYTES = 64 * 1024
 MAX_IMAGE_RESULT_BYTES = 512 * 1024
 SHARING_SCOPES = ("longform", "maps", "attachments", "images", "semantic", "generation")
@@ -54,12 +58,27 @@ TOOLS = (
     )
 )
 DISCLOSURE = (
-    "Connected AI clients can read saved content in this world. Returned content "
-    "may be sent to their AI provider. Stopping sharing prevents further access; "
-    "it cannot retract content already returned. Enabling local generation "
-    "experiments also allows bounded local inference and sharing exact prompts "
-    "and generated responses with connected clients."
+    "Sharing lets all local clients under your account read saved lore, "
+    "calendar, relationships and live time. They may send it to their "
+    "provider. Stopping cannot retract shared content. Editing requires "
+    "separate approval for each session. Controls take effect immediately."
 )
+
+
+OPERATION_GROUPS = {
+    "create_entity": "create",
+    "create_event": "create",
+    "create_relation": "create",
+    "update_entity": "modify",
+    "update_event": "modify",
+    "update_relation": "modify",
+    "attach_image": "media",
+}
+
+
+def permitted_operations(groups: tuple[str, ...]) -> list[str]:
+    """List the operation names covered by this session's native decision."""
+    return [op for op, group in OPERATION_GROUPS.items() if group in groups]
 
 
 class McpFailure(ValueError):
@@ -70,10 +89,14 @@ class McpFailure(ValueError):
         super().__init__(code)
         self.code = code
         self.reason_code = reason_code
+        self.field: str | None = None
 
     def as_result(self) -> dict[str, Any]:
         """Preserve the machine-readable cause across queued boundaries."""
-        return failure(self.code, self.reason_code)
+        result = failure(self.code, self.reason_code)
+        if self.field:
+            result["field"] = self.field
+        return result
 
 
 def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
@@ -102,6 +125,14 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "PROTOCOL_ERROR": "INVALID_BRIDGE_RESPONSE",
     }
     recovery = {
+        "INVALID_OPERATION": "check_operation_fields_against_changeset_schema",
+        "STALE_OBJECT": "compare_original_read_with_current_record_before_retry",
+        "STALE_GALLERY": "review_gallery_changes_before_retry",
+        "OPERATION_LIMIT": "reduce_batch_size_without_splitting_atomic_changes",
+        "REQUEST_TOO_LARGE": "reduce_encoded_request_size",
+        "REQUEST_CAPABILITIES": "request_missing_groups_then_check_get_capabilities",
+        "REQUEST_ALREADY_SENT": "check_get_capabilities_and_wait_for_native_decision",
+        "REVALIDATE_CHANGESET": "compare_original_read_with_current_record_before_retry",
         "CONFIGURE_CONNECTOR_PROFILE": "open_kraken_integrations_client_connections_then_restart_client",
         "PROFILE_CONFLICT": "resolve_profile_in_kraken_client_connections",
         "PROFILE_INVALID": "check_profile_in_kraken_client_connections",

@@ -107,10 +107,10 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
                 dict(operation="create_entity", temp_id="b", name="B", type="Person"),
             ],
         )
-        assert (
-            call("submit_changeset", mode="commit", changeset=data)["status"]
-            == "PERMISSION_DENIED"
-        )
+        denied = call("submit_changeset", mode="commit", changeset=data)
+        assert denied["status"] == "PERMISSION_DENIED"
+        assert denied["missing_groups"] == ["create"]
+        assert denied["required_mode"] == "direct"
         assert call("prepare_image_import")["status"] == "PERMISSION_DENIED"
         assert explorer.list_widget.model().rowCount() == 0
         capabilities = call("get_capabilities")["data"]
@@ -119,16 +119,32 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         observed = host.snapshot()["connections"][0]
         assert observed["session"] == capabilities["authoring"]["session"]
         assert observed["client"] and observed["mode"] == "read"
-        request = call(
-            "request_capabilities", mode="direct", groups=["create", "media"]
-        )
+        request = call("request_capabilities", mode="direct", groups=["create"])
         assert request["status"] == "OK", request
         sid = next(iter(host.snapshot()["authors"]))
-        host.decide(sid, "allow", 0)
-        assert call("get_capabilities")["data"]["saved_world_writes"]
-        result = call("submit_changeset", mode="commit", changeset=data)
+        _confirm_authoring(qtbot, host, sid)
+        granted = call("get_capabilities")["data"]
+        assert granted["saved_world_writes"]
+        assert granted["authoring"]["groups"] == ["create", "media"]
+        validated = call("validate_changeset", changeset=data)
+        assert validated["data"]["required_groups"] == ["create"]
+        original = connector.Client.call_tool
+        delivered = []
+
+        async def lose_receipt(client, *args, **kwargs):
+            receipt = await original(client, *args, **kwargs)
+            delivered.append(receipt.structured_content)
+            raise TimeoutError
+
+        with monkeypatch.context() as transient:
+            transient.setattr(connector.Client, "call_tool", lose_receipt)
+            lost = call("submit_changeset", mode="commit", changeset=data)
+        assert not lost["retryable"]
+        assert "get_changeset_status" in lost["suggested_action"]
+        result = call("get_changeset_status", world_id="test", idempotency_key="k")
         assert result["status"] == "OK", result
         assert result["data"]["outcome"] == "committed"
+        assert delivered[0]["data"] == result["data"]
         assert explorer.list_widget.model().rowCount() == 2
         assert {e.id for e in coordinator.cached_entities} == set(
             result["data"]["ids"].values()
@@ -144,7 +160,12 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         qtbot.wait(220)
         retry = call("submit_changeset", mode="commit", changeset=data)
         assert retry["data"] == result["data"]
+        selections_requested = []
+        host.select_images.connect(selections_requested.append)
         _media_roundtrip(call, qtbot, key)
+        assert not selections_requested
+        assert host.snapshot()["authors"][sid]["decision"] == 1
+        assert not host.snapshot()["authors"][sid]["pending"]
         monkeypatch.setattr(connector, "_instance", "c" * 64)
         assert not call("get_capabilities")["data"]["saved_world_writes"]
         monkeypatch.setattr(connector, "_instance", "b" * 64)
@@ -168,6 +189,13 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
             call("submit_changeset", mode="commit", changeset=data)["status"]
             == "PERMISSION_DENIED"
         )
+        with qtbot.waitSignal(
+            host.changed,
+            timeout=3000,
+            check_params_cb=lambda state: not state["authors"],
+        ):
+            asyncio.run(connector._disconnect())
+        assert not call("get_capabilities")["data"]["saved_world_writes"]
         host.stop()
         qtbot.waitUntil(lambda: host.snapshot()["state"] == "Off", timeout=5000)
 
@@ -198,8 +226,21 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert thread.wait(5000)
 
 
+def _confirm_authoring(qtbot, host, sid):
+    """Use the ordinary settings confirmation without selecting extra groups."""
+    from src.gui.widgets.mcp_access_widget import McpAccessWidget
+
+    form = McpAccessWidget()
+    qtbot.addWidget(form)
+    form.decision.connect(host.authorize)
+    host.changed.connect(form.render_state)
+    form.render_state(host.snapshot())
+    assert form.panels[sid].checks["media"].isChecked()
+    form.panels[sid].apply.click()
+
+
 def _reviewed_case(call, host, commands, qtbot, explorer):
-    """Synthetic case matching the 6/4/10 record mix at the batch limit."""
+    """Synthetic HOLD MUSIC mix with prose above the previous 16 KiB limit."""
     people = ["Dispatcher", "Caller", "Technician", "Operator", "Hospital", "Roster"]
     events = ["Closure", "Call", "Disappearance", "Deadline"]
     ops = [
@@ -209,7 +250,7 @@ def _reviewed_case(call, host, commands, qtbot, explorer):
             type="Subject",
             temp_id=f"p{i}",
             tags=["case"],
-            description="**Lead**",
+            description="**Lead**\n" + "The telephone rang. " * 160,
         )
         for i, name in enumerate(people)
     ]
@@ -252,10 +293,12 @@ def _reviewed_case(call, host, commands, qtbot, explorer):
     )
     sid = next(iter(host.snapshot()["authors"]))
     host.decide(sid, "allow", 0)
-    assert call("get_capabilities")["data"]["authoring"]["mode"] == "reviewed"
+    for tool in ("get_capabilities", "get_active_world", "get_world_overview"):
+        info = call(tool)["data"]
+        assert info["authoring"]["mode"] == "reviewed"
+        assert not info["read_only"] and not info["saved_world_writes"]
     validated = call("validate_changeset", changeset=data)
     assert validated["status"] == "OK", validated
-    qtbot.wait(230)
     assert (
         call("submit_changeset", mode="propose", changeset=data)["data"]["outcome"]
         == "proposed"

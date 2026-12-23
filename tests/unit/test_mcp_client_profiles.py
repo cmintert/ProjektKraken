@@ -97,8 +97,8 @@ def test_settings_to_relay_requires_explicit_save_and_separate_grant(
     view.edit.click()
     assert not local.exists()
     monkeypatch.setattr(view, "confirm", lambda message: str(local) in message)
-    view.read.click()
-    assert profiles.PROFILE not in local.read_text()
+    assert view.edit.text() == "Connect Codex"
+    assert not local.exists()
     view.edit.setFocus()
     qtbot.keyClick(view.edit, Qt.Key.Key_Space)
     assert not view.edit.isEnabled()
@@ -207,7 +207,7 @@ def test_connection_check_does_not_launch_or_infer_client(
         isolated_theme_manager.set_theme(theme, persist=False)
         controller.render(state)
         assert "654321" in view.live.text() and "pending" in view.live.text()
-        assert "Reviewed authoring" in view.history.text()
+        assert "Review changes" in view.history.text()
         assert view.width() <= 360
         assert view.check.isEnabled()
     state["connections"].clear()

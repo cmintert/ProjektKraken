@@ -19,9 +19,9 @@ def batch(*ops):
 def test_count_depth_and_dependencies_are_bounded(db_service):
     ops = [
         dict(operation="create_entity", temp_id=str(i), name="Writer", type="Person")
-        for i in range(21)
+        for i in range(51)
     ]
-    assert len(prepare(db_service, "w", batch(*ops[:20])).ids) == 20
+    assert len(prepare(db_service, "w", batch(*ops[:50])).ids) == 50
     for data in [
         batch(*ops),
         dict(batch(ops[0]), dependencies=[{}] * 21),

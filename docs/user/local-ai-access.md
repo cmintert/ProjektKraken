@@ -9,9 +9,10 @@ Your assistant has its own account and availability requirements.
 
 ## Connect and enable sharing
 
-1. In **Settings Center → Kraken → Integrations → Client connections**, select
-   **Codex** or **Claude Desktop**. Choose **Set up read-only access** or
-   **Enable editing requests**. Check the destination and choose **Save**.
+1. In **Settings Center → Kraken → Integrations → Connect an assistant**, select
+   **Codex** or **Claude Desktop**. Choose **Connect Codex** or **Connect
+   Claude Desktop**. Check the destination and choose **Save**. Each new
+   connector has a profile and starts with read-only access.
    This updates the client file immediately. Reconnect or restart the client.
    For other clients, use the manual examples below.
 2. Open the world you want to discuss in Kraken.
@@ -23,8 +24,9 @@ Your assistant has its own account and availability requirements.
 
 ## Check a connection
 
-Under **Client connections**, select the client to inspect its saved configuration.
-**Check connection** refreshes that file and the activity Kraken has seen since
+Under **Connect an assistant**, select the client to inspect its saved configuration.
+Open **Connection details**. **Refresh configuration and activity** reads the
+file again and displays calls Kraken has seen since
 sharing started. It does not launch a test client. Ask the assistant to check
 Kraken capabilities to produce a fresh observation.
 
@@ -47,9 +49,8 @@ Only `direct` permits immediate saved changes.
 
 ## Authorise an editing session
 
-If your client already has a read-only connector, select it under **Client connections**
-and choose **Enable editing requests**. For an older profile, choose
-**Upgrade configuration** to keep the same identity. If the names differ,
+If your client already has a read-only connector, select it under **Connect an assistant**
+and choose **Upgrade configuration**. Older profiles keep their identity. If the names differ,
 **Resolve configuration** replaces the launch name with the environment name
 after confirmation. Save and reconnect the client before
 requesting authoring. **Copy connector configuration** copies just the launch
@@ -61,14 +62,24 @@ after the launcher script for a source installation. The existing
 `KRAKEN_MCP_PROFILE` environment variable also works. If both are set, the
 names must match. Use 1–48 letters (A–Z or a–z), digits, underscores or hyphens.
 Use a different profile for each client. The connector keeps its profile
-credential in your operating system's keyring. Omit the variable for read-only
-access. A profile identifies a client across restarts but grants no permission.
+credential in your operating system's keyring. Omit both profile settings for anonymous read-only access. A profile identifies a client across restarts but grants no permission.
 
 Ask the assistant to request **reviewed** or **direct** authoring and specify
 whether it needs to create records, modify records, or both. Compare the
 session and client codes from `get_capabilities` with the request in
-**Local AI access** before choosing Allow. Deny unfamiliar requests.
-Use **Revoke authoring** to stop that session or **Stop sharing** for all clients.
+**Access by assistant session**. Deny unfamiliar requests.
+
+Choose **Review changes** for proposals or **Allow editing** for direct changes.
+Check the listed permissions. **Advanced permissions** lets you limit creation
+and modification separately. Both authoring presets include **Import images**
+by default. Leave it checked to preapprove image attachments with the same
+confirmation. Clear it for text-only authoring.
+Read **After confirmation**, then choose **Confirm access for this session**.
+A request in the same mode adds to existing access. Switching modes replaces
+the grant. Denying a request leaves previous access and staged images intact.
+
+Use **Read only** and confirm, or choose **Revoke editing** immediately.
+Other clients keep their access. **Stop sharing** ends access for all clients.
 
 - Reviewed access lets the assistant submit drafts. Choose **Review proposals**
   even when sharing is off. Edit fields or remove operations, save the revision
@@ -80,22 +91,31 @@ Use **Revoke authoring** to stop that session or **Stop sharing** for all client
 
 Save or resolve conflicting local drafts first. If records changed, reread them
 and prepare a fresh change. After a lost response, use the same profile and
-request key to check status before retrying. Reauthorise after restart.
+request key to check status before retrying. The connector can recover a brief
+interruption for up to 30 seconds in the same authenticated session. If the
+session code changes, verify the new request and authorise again. After restart,
+enable sharing and authorise again.
 A proposal is never proof that the world changed. Undo preserves the original
 receipt, so retrying the same request will not reapply an undone edit.
 
 ### Attach images to Entities and Events
 
-Request **media** with reviewed or direct authoring. Media alone can append
-images to existing records. Add **create** to create the owner in the same
-batch. Direct imports take effect immediately. With reviewed access, open
+With **Allow editing** and **Import images** confirmed, your assistant can
+stage and attach generated artwork without another Kraken prompt. If editing
+is already active without images, select **Import images** for that session
+and confirm once. This permission does not share saved image previews.
+
+The assistant can check for `media` in `get_capabilities` → `authoring.groups`.
+Media alone can append images to existing records. Add **create** to create
+the owner in the same batch. With **Review changes**, open
 **Review proposals**, check the target and preview, edit the caption or remove
 an image, then save revisions before applying. **Discard unsaved edits** restores
 the saved proposal. Undo reverses the batch. Redo uses Kraken's copy.
 
 For generated art, the local assistant calls `prepare_image_import`, copies
 one PNG, JPEG or WebP to the exact returned destination, then calls
-`stage_image` with the import ID. It needs local permission to copy that file.
+`stage_image` with the import ID. The assistant may still ask for permission
+to generate the image or copy the file under its own access rules.
 If the client cannot copy files, save the artwork locally and ask the client
 to call `request_image_selection`. Select the images in Kraken. The picker
 does not send your original paths to the assistant.
@@ -121,7 +141,7 @@ This optional development workflow needs a configured LM Studio server on this
 computer. It sends selected prompts and generated responses to the connected
 assistant for evaluation. It does not save descriptions or change task templates.
 
-1. Stop sharing if it is active. Expand **Additional sharing options** and select
+1. Stop sharing if it is active. Expand **Advanced sharing options** and select
    **Allow local generation experiments**.
 2. Choose **Enable for this session**. Wait for **Active**.
 3. Ask your assistant to prepare an experiment for a saved Entity or Event and a
@@ -549,10 +569,18 @@ lexical matches. Its `done: true` means that top-K request has finished.
 
 ### Share additional saved content
 
-Open **Additional sharing options** and select only the optional scopes you need
+Open **Advanced sharing options** and select only the optional scopes you need
 before enabling sharing. Stop sharing
-before changing those choices, then enable a new session. Stopping clears the
-options; they are never saved as preferences.
+before changing those choices, then enable a new session. Stopping clears
+the options by default.
+
+To reuse your selections, check **Remember options for this world**. Kraken
+stores defaults locally when you enable sharing or confirm access. Check the
+additional sharing summary before enabling. On a new request, **Preview
+remembered permissions** loads the previous choices for you to review.
+You must still enable sharing and confirm each grant. Local generation
+experiments always start unchecked. Clear the preference to forget the defaults.
+
 `search_shared_content` searches the enabled scopes by default. Explicitly asking
 for a disabled content kind returns **SCOPE_DISABLED**.
 
@@ -579,7 +607,7 @@ AI provider just like text already returned.
 
 ### Prepare optional local semantic search
 
-1. Open **Additional sharing options**, select **Enable local semantic search**,
+1. Open **Advanced sharing options**, select **Enable local semantic search**,
    then choose **Enable for this session**.
 2. Preparation starts automatically once sharing is active. Wait for
    **Semantic search: ready**, then request `semantic_search`.
@@ -607,11 +635,10 @@ acceptance are recorded separately from mocked inference and protocol tests.
 
 **Enable for this session** shares the current saved world with configured local
 clients. Access lasts until you stop it or Kraken's world/session ends. It never
-persists as an enabled preference. Optional scope choices apply to that session
-only. Selecting semantic search also opts into automatic local preparation and
-refresh for that session; tool calls cannot enable it or install models.
-Client connections identifies the configured assistant and shows recent session
-activity. Review proposals lets you select a pending change, revise its fields,
+persists as an enabled preference. You can remember options for this world
+without granting access. Selecting semantic search opts into automatic local
+preparation and refresh for that session. Tool calls cannot enable it or install
+models. **Connect an assistant** separates saved setup from observed calls. Review proposals lets you select a pending change, revise its fields,
 and apply or reject the revision after inspecting it.
 
 (help-mcp-activity)=

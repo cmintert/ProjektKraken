@@ -247,6 +247,8 @@ class McpCoordinator(QObject):
             "state": self._state,
             "message": self._message,
             "world_name": world.get("world_name", "No world loaded"),
+            "world_id": world.get("world_id", ""),
+            "activation": self._session.generation if self._session else "",
             "available": bool(world.get("database")) and self._db_thread.isRunning(),
             "activity": list(self._activity),
             "authors": authors,
@@ -256,6 +258,18 @@ class McpCoordinator(QObject):
             "scopes": list(self._scopes),
             "semantic_state": self._semantic_state,
         }
+
+    def authorize(self, choice: dict[str, Any]) -> None:
+        """Accept only native controls belonging to this sharing activation."""
+        session = self._session
+        if not session or choice["activation"] != session.generation:
+            return
+        sid, decision = choice["sid"], choice["decision"]
+        if choice["mode"] in ("deny", "revoke"):
+            self.decide(sid, choice["mode"], decision)
+        else:
+            session.authority.configure(sid, decision, choice["mode"], choice["groups"])
+            self._emit()
 
     def decide(self, sid: str, action: str, epoch: int) -> None:
         """Apply a native permission decision."""
@@ -639,6 +653,10 @@ class McpCoordinator(QObject):
             return
         if self._session:
             self._session.authority.media.purge(expired_only=True)
+            # Disconnect is handled on the HTTP thread, outside ordinary tool calls.
+            if self._session.disconnected.is_set():
+                self._session.disconnected.clear()
+                self._emit()
         self._retiring = [thread for thread in self._retiring if thread.is_alive()]
         if self._state == "Stopping" and not self._retiring:
             self._state = "Off"

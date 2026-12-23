@@ -4,9 +4,13 @@ from typing import Any, NotRequired, TypedDict
 
 from src.core.mcp_access import (
     DEADLINE_SECONDS,
+    MAX_DEPENDENCIES,
     MAX_IMAGE_RESULT_BYTES,
+    MAX_OPERATIONS,
     MAX_PENDING,
+    MAX_REQUEST_BYTES,
     MAX_RESULT_BYTES,
+    OPERATION_GROUPS,
     PAGE_SIZE,
     SHARING_SCOPES,
     TOOLS,
@@ -17,6 +21,7 @@ from src.core.mcp_access import (
 class ReadPayload(TypedDict, total=False):
     """Common result shapes; authored attributes and tool-specific facts stay extensible."""
 
+    read_only: bool
     connection: dict[str, Any]
     authoring: dict[str, Any]
     tools: list[str]
@@ -66,6 +71,11 @@ class ReadEnvelope(TypedDict):
     required_fields: NotRequired[list[str]]
     retry_after_ms: NotRequired[int]
     detail: NotRequired[str]
+    field: NotRequired[str]
+    required_groups: NotRequired[list[str]]
+    missing_groups: NotRequired[list[str]]
+    required_mode: NotRequired[str]
+    reauthorization_required: NotRequired[bool]
 
 
 def check_preconditions(
@@ -95,7 +105,7 @@ def require_scope(request: dict[str, Any], scope: str) -> None:
 def capabilities(request: dict[str, Any]) -> dict[str, Any]:
     """Describe limits without exposing paths, model settings or credentials."""
     return {
-        "read_only": "generation" not in request.get("scopes", []),
+        "read_only": True,
         "saved_world_writes": False,
         "generation": {
             "retention": "sharing_session",
@@ -103,7 +113,11 @@ def capabilities(request: dict[str, Any]) -> dict[str, Any]:
         },
         "schema_versions": [1],
         "scopes": {key: key in request.get("scopes", []) for key in SHARING_SCOPES},
+        "operation_permissions": dict(OPERATION_GROUPS),
         "limits": {
+            "request_bytes": MAX_REQUEST_BYTES,
+            "changeset_operations": MAX_OPERATIONS,
+            "changeset_dependencies": MAX_DEPENDENCIES,
             "json_bytes": MAX_RESULT_BYTES,
             "image_bytes": MAX_IMAGE_RESULT_BYTES,
             "page_size": PAGE_SIZE,

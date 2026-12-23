@@ -19,7 +19,7 @@ class ClientControls(QWidget):
         layout = QVBoxLayout(self)
         StyleHelper.apply_standard_list_spacing(layout)
         layout.setContentsMargins(0, 0, 0, 0)
-        label = QLabel("Client &connections")
+        label = QLabel("Connect an &assistant")
         self.client = declare_inspection(
             QComboBox(), "mcp.enable|integrations.mcp|help-mcp-enable"
         )
@@ -28,9 +28,8 @@ class ClientControls(QWidget):
         self.status = QLabel()
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
-        self.read = WrappingPushButton("Set up read-only access")
-        self.edit = WrappingPushButton("Enable editing requests")
-        self.check = WrappingPushButton("Check connection")
+        self.edit = WrappingPushButton("Connect assistant")
+        self.check = WrappingPushButton("Refresh configuration and activity")
         self.live = QLabel()
         self.live.setTextFormat(Qt.TextFormat.PlainText)
         self.live.setWordWrap(True)
@@ -45,21 +44,23 @@ class ClientControls(QWidget):
             label,
             self.client,
             self.status,
-            self.read,
             self.edit,
             self.live,
-            self.check,
             self.details,
+            self.check,
             self.history,
             self.copy,
         ):
             layout.addWidget(control)
             declare_inspection(control, "mcp.enable|integrations.mcp|help-mcp-enable")
+        for extra in (self.copy, self.check):
+            extra.hide()
+            self.details.toggled.connect(extra.setVisible)
         connect_theme(self, self._theme)
         self._theme()
 
     def _theme(self) -> None:
-        for button in (self.read, self.edit, self.copy, self.check):
+        for button in (self.edit, self.copy, self.check):
             button.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
 
     def confirm(self, message: str) -> bool:

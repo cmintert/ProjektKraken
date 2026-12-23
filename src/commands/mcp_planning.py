@@ -2,6 +2,8 @@
 
 import math
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,7 +15,13 @@ from src.commands.event_commands import CreateEventCommand, UpdateEventCommand
 from src.commands.event_timing_intents import request_for_command, timing_intent
 from src.commands.relation_commands import AddRelationCommand, UpdateRelationCommand
 from src.core.markdown_content import extract_wikilinks
-from src.core.mcp_access import McpFailure
+from src.core.mcp_access import (
+    MAX_DEPENDENCIES,
+    MAX_OPERATIONS,
+    MAX_REQUEST_KEY,
+    MAX_TEMP_ID,
+    McpFailure,
+)
 from src.services.authored_relation_service import AuthoredRelationService
 from src.services.db_service import DatabaseService
 from src.services.event_timing.planning import TimingChangePlan, prepare_change
@@ -22,7 +30,6 @@ from src.services.mcp_baselines import baseline, gallery_revision
 from src.services.mcp_facts import saved_tags
 from src.services.mcp_media import MAX_BATCH
 
-LIMIT = 20
 CAPTION_LIMIT = 2048
 _FIELDS = {"name", "type", "description", "tags"}
 _TIMING = {"lore_date", "lore_duration"}
@@ -34,6 +41,25 @@ def require(valid: object, reason: str = "INVALID_OPERATION") -> None:
     """Report only fixed public reasons."""
     if not valid:
         raise McpFailure("INVALID_ARGUMENT", reason)
+
+
+@contextmanager
+def _at(path: str) -> Iterator[None]:
+    """Report only trusted schema names and original array positions."""
+    try:
+        yield
+    except McpFailure as exc:
+        field = exc.field or {
+            "STALE_OBJECT": "expected_revision",
+            "STALE_GALLERY": "expected_revision",
+            "DUPLICATE_TEMP_ID": "temp_id",
+            "TEMP_ID_LIMIT": "temp_id",
+            "WIKILINK_CHANGE": "description",
+            "IMAGE_LIMIT": "staged_image_id",
+            "DUPLICATE_TARGET": "id",
+        }.get(exc.reason_code or "")
+        exc.field = f"{path}.{field}" if field else path
+        raise
 
 
 def _text(value: Any) -> str:
@@ -64,7 +90,8 @@ def _record(
     current = None if create else (db.get_event(key) if event else db.get_entity(key))
     for name in ("name", "type"):
         if name in fields or (create and (name == "name" or not event)):
-            fields[name] = _text(fields.get(name))
+            with _at(name):
+                fields[name] = _text(fields.get(name))
     if "description" in fields:
         description = fields["description"]
         require(
@@ -96,7 +123,8 @@ def _timing(
     db: DatabaseService, key: str, create: bool, fields: dict[str, Any]
 ) -> None:
     if create:
-        require("lore_date" in fields)
+        with _at("lore_date"):
+            require("lore_date" in fields)
     elif not _TIMING.intersection(fields):
         fields["__preserve_timing"] = True
         return
@@ -112,12 +140,13 @@ def _timing(
         )
     for field in _TIMING.intersection(fields):
         value = fields[field]
-        require(
-            type(value) in (float, int)
-            and math.isfinite(value)
-            and (field != "lore_duration" or value >= 0),
-            "INVALID_TIMING",
-        )
+        with _at(field):
+            require(
+                type(value) in (float, int)
+                and math.isfinite(value)
+                and (field != "lore_duration" or value >= 0),
+                "INVALID_TIMING",
+            )
 
 
 def _fixed(event: Any) -> bool:
@@ -163,7 +192,8 @@ def _relation(
 ) -> BaseCommand:
     row = {} if create else db.get_relation(key) or {}
     require(fields and set(fields) <= (_REL | {"source", "target"} if create else _REL))
-    rel_type = _text(fields.get("rel_type", row.get("rel_type")))
+    with _at("rel_type"):
+        rel_type = _text(fields.get("rel_type", row.get("rel_type")))
     for name in (rel_type, row.get("rel_type", "")):
         AuthoredRelationService.require_authored_type(name)
     attrs = dict(row.get("attributes") or {})
@@ -176,8 +206,10 @@ def _relation(
             else:
                 attrs[name] = value
     if create:
-        source = _endpoint(db, world, fields.get("source", {}), created)
-        target = _endpoint(db, world, fields.get("target", {}), created)
+        with _at("source"):
+            source = _endpoint(db, world, fields.get("source", {}), created)
+        with _at("target"):
+            target = _endpoint(db, world, fields.get("target", {}), created)
         command = AddRelationCommand(source, target, rel_type, attrs)
         command._created_rel_ids = [key]
         return command
@@ -202,16 +234,18 @@ def _operations(data: dict[str, Any], world: str) -> list[dict[str, Any]]:
     if data.get("world_id") != world:
         raise McpFailure("WORLD_CHANGED")
     _text(data.get("title"))
-    _text(data.get("idempotency_key"))
+    require(len(_text(data.get("idempotency_key"))) <= MAX_REQUEST_KEY, "KEY_LIMIT")
     ops = data.get("operations")
     deps = data.get("dependencies", [])
     require(
         isinstance(ops, list)
-        and 0 < len(ops) <= LIMIT
+        and 0 < len(ops) <= MAX_OPERATIONS
         and all(isinstance(op, dict) for op in ops),
         "OPERATION_LIMIT",
     )
-    require(isinstance(deps, list) and len(deps) <= LIMIT, "DEPENDENCY_LIMIT")
+    require(
+        isinstance(deps, list) and len(deps) <= MAX_DEPENDENCIES, "DEPENDENCY_LIMIT"
+    )
     return data["operations"]
 
 
@@ -235,40 +269,50 @@ def _attachments(
 ) -> list[AttachMediaCommand]:
     result = []
     tokens: set[str] = set()
-    for op in ops:
-        if op.get("operation") != "attach_image":
-            continue
-        require(
-            set(op)
-            <= {"operation", "owner", "expected_revision", "staged_image_id", "caption"}
-        )
-        token = _text(op.get("staged_image_id"))
-        require(
-            token == op["staged_image_id"]
-            and token not in tokens
-            and len(tokens) < MAX_BATCH,
-            "IMAGE_LIMIT",
-        )
-        tokens.add(token)
-        ref = op.get("owner", {})
-        require(isinstance(ref, dict) and ref.get("kind") in ("entity", "event"))
-        kind = ref["kind"]
-        if "temp_id" in ref:
-            require("expected_revision" not in op)
-            key = _endpoint(db, world, ref, created)
-        else:
-            require(set(ref) == {"kind", "id"})
-            key = _text(ref["id"])
-            if gallery_revision(db, world, kind, key) != op.get("expected_revision"):
-                raise McpFailure("CONFLICT", "STALE_GALLERY")
-            touched[key] = kind
-        caption = op.get("caption")
-        require(
-            caption is None
-            or isinstance(caption, str)
-            and len(caption) <= CAPTION_LIMIT
-        )
-        result.append(AttachMediaCommand(kind, key, token, caption))
+    for index, op in enumerate(ops):
+        with _at(f"operations[{index}]"):
+            if op.get("operation") != "attach_image":
+                continue
+            require(
+                set(op)
+                <= {
+                    "operation",
+                    "owner",
+                    "expected_revision",
+                    "staged_image_id",
+                    "caption",
+                }
+            )
+            with _at("staged_image_id"):
+                token = _text(op.get("staged_image_id"))
+            require(
+                token == op["staged_image_id"]
+                and token not in tokens
+                and len(tokens) < MAX_BATCH,
+                "IMAGE_LIMIT",
+            )
+            tokens.add(token)
+            ref = op.get("owner", {})
+            require(isinstance(ref, dict) and ref.get("kind") in ("entity", "event"))
+            kind = ref["kind"]
+            if "temp_id" in ref:
+                require("expected_revision" not in op)
+                key = _endpoint(db, world, ref, created)
+            else:
+                require(set(ref) == {"kind", "id"})
+                key = _text(ref["id"])
+                if gallery_revision(db, world, kind, key) != op.get(
+                    "expected_revision"
+                ):
+                    raise McpFailure("CONFLICT", "STALE_GALLERY")
+                touched[key] = kind
+            caption = op.get("caption")
+            require(
+                caption is None
+                or isinstance(caption, str)
+                and len(caption) <= CAPTION_LIMIT
+            )
+            result.append(AttachMediaCommand(kind, key, token, caption))
     return result
 
 
@@ -281,47 +325,53 @@ def prepare(
 ) -> Prepared:
     """Resolve saved and temporary identities before planning the entire batch."""
     ops = _operations(data, world)
-    for dep in data.get("dependencies", []):
-        _saved(db, world, dep)
+    for index, dep in enumerate(data.get("dependencies", [])):
+        with _at(f"dependencies[{index}]"):
+            _saved(db, world, dep)
     created: dict[str, tuple[str, str]] = {}
     touched: dict[str, str] = {}
     groups: set[str] = set()
     commands: list[BaseCommand] = []
-    for op in sorted(ops, key=lambda x: str(x.get("operation")).endswith("_relation")):
-        if op.get("operation") == "attach_image":
-            ref = op.get("owner")
-            if isinstance(ref, dict) and "temp_id" in ref:
-                require(_text(ref["temp_id"]) in created, "INVALID_REFERENCE")
-            continue
-        fields = dict(op)
-        verb, _, kind = _text(fields.pop("operation", None)).partition("_")
-        require(
-            verb in ("create", "update") and kind in ("entity", "event", "relation")
-        )
-        create = verb == "create"
-        groups.add("create" if create else "modify")
-        if create:
-            temp = _text(fields.pop("temp_id", None))
-            require(temp not in created, "DUPLICATE_TEMP_ID")
-            key = ids[temp] if ids is not None else str(uuid.uuid4())
-            created[temp] = (kind, key)
-        else:
-            key = _saved(
-                db,
-                world,
-                dict(
-                    kind=kind,
-                    id=fields.pop("id", None),
-                    expected_revision=fields.pop("expected_revision", None),
-                ),
+    for index, op in sorted(
+        enumerate(ops), key=lambda x: str(x[1].get("operation")).endswith("_relation")
+    ):
+        with _at(f"operations[{index}]"):
+            if op.get("operation") == "attach_image":
+                ref = op.get("owner")
+                if isinstance(ref, dict) and "temp_id" in ref:
+                    require(_text(ref["temp_id"]) in created, "INVALID_REFERENCE")
+                continue
+            fields = dict(op)
+            verb, _, kind = _text(fields.pop("operation", None)).partition("_")
+            require(
+                verb in ("create", "update") and kind in ("entity", "event", "relation")
             )
-        require(key not in touched, "DUPLICATE_TARGET")
-        touched[key] = kind
-        commands.append(
-            _relation(db, world, key, create, fields, created)
-            if kind == "relation"
-            else _record(db, kind, key, create, fields)
-        )
+            create = verb == "create"
+            groups.add("create" if create else "modify")
+            if create:
+                with _at("temp_id"):
+                    temp = _text(fields.pop("temp_id", None))
+                require(len(temp) <= MAX_TEMP_ID, "TEMP_ID_LIMIT")
+                require(temp not in created, "DUPLICATE_TEMP_ID")
+                key = ids[temp] if ids is not None else str(uuid.uuid4())
+                created[temp] = (kind, key)
+            else:
+                key = _saved(
+                    db,
+                    world,
+                    dict(
+                        kind=kind,
+                        id=fields.pop("id", None),
+                        expected_revision=fields.pop("expected_revision", None),
+                    ),
+                )
+            require(key not in touched, "DUPLICATE_TARGET")
+            touched[key] = kind
+            commands.append(
+                _relation(db, world, key, create, fields, created)
+                if kind == "relation"
+                else _record(db, kind, key, create, fields)
+            )
     attachments = _attachments(db, world, ops, created, touched)
     if attachments:
         groups.add("media")

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 
 from src.app.coordinators.mcp_client_setup import ClientSetupController
 from src.app.coordinators.mcp_coordinator import McpCoordinator
+from src.app.coordinators.mcp_preferences import SharingPreferences
 from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.gui.utils.settings_navigation import request_settings
 from src.gui.utils.style_helper import StyleHelper
@@ -172,7 +173,8 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
         clients = ClientSetupController(form.clients, coordinator.snapshot)
         coordinator.changed.connect(clients.render)
         view.add_page("kraken", "Integrations", form)
-        form.decision.connect(coordinator.decide)
+        preferences = SharingPreferences(form)
+        form.decision.connect(coordinator.authorize)
         form.review.requested.connect(coordinator.review)
         coordinator.review_result.connect(form.review.render_result)
         coordinator.proposal_added.connect(form.review.notify)
@@ -180,8 +182,8 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
         form.scopes_requested.connect(coordinator.set_scopes)
         form.prepare_requested.connect(coordinator.prepare_semantic)
         form.stop_requested.connect(coordinator.stop_sharing)
-        coordinator.changed.connect(form.render_state)
-        form.render_state(coordinator.snapshot())
+        coordinator.changed.connect(preferences.render)
+        preferences.render(coordinator.snapshot())
         form.review.reload()
 
     settings.view_created.connect(attach)

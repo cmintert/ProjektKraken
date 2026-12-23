@@ -156,6 +156,14 @@ class MediaQueue:
                 ):
                     self._drop(key)
 
+    def rebind(self, owner: tuple[str, str, int], epoch: int) -> None:
+        """Keep valid jobs when the same session retains its media permission."""
+        with self.lock:
+            self.purge(expired_only=True)
+            for job in self.jobs.values():
+                if job.owner == owner:
+                    job.owner = (owner[0], owner[1], epoch)
+
     def _job(self, owner: tuple[str, str, int], key: str) -> Job:
         job = self.jobs.get(key)
         if not job or job.owner != owner or job.expires <= time.monotonic():

@@ -118,6 +118,7 @@ class ProposalReview(QWidget):
                 self.status.setText("Refresh deferred. Save or discard your edits.")
                 return
             if result["status"] != "OK":
+                self.setVisible(True)
                 self.refresh.setText("Refresh failed. Retry Review proposals")
                 return
         self._submitting = False
@@ -154,6 +155,7 @@ class ProposalReview(QWidget):
                 if identity == previous:
                     self.selector.setCurrentIndex(index)
         self._select(self.selector.currentIndex())
+        self.setVisible(bool(self.rows))
         self.box.setVisible(bool(self.rows))
         if not self.rows:
             self.status.setText("No pending proposals")

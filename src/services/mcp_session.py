@@ -25,6 +25,7 @@ class McpSession:
         """Capture immutable world context when the user explicitly enables access."""
         self.authority = Authority()
         self.connections = Connections()
+        self.disconnected = threading.Event()
         self.world = dict(world)
         self.scopes = tuple(scopes)
         self.generation = secrets.token_urlsafe(24)
@@ -83,30 +84,33 @@ class McpSession:
             result = await asyncio.wait_for(
                 asyncio.wrap_future(future), DEADLINE_SECONDS
             )
+            profile_error = {
+                "conflict": "PROFILE_CONFLICT",
+                "invalid": "PROFILE_INVALID",
+                "keyring_unavailable": "KEYRING_UNAVAILABLE",
+                "rejected": "IDENTITY_REJECTED",
+            }.get(info.state, "CONFIGURE_CONNECTOR_PROFILE")
             if result.get("reason_code") == "CONFIGURE_CONNECTOR_PROFILE":
-                reason = {
-                    "conflict": "PROFILE_CONFLICT",
-                    "invalid": "PROFILE_INVALID",
-                    "keyring_unavailable": "KEYRING_UNAVAILABLE",
-                    "rejected": "IDENTITY_REJECTED",
-                }.get(info.state, "CONFIGURE_CONNECTOR_PROFILE")
-                return failure("AUTH_REQUIRED", reason)
-            if tool in ("get_active_world", "get_world_overview") and isinstance(
-                result.get("data"), dict
-            ):
-                result["data"]["read_only"] = (
-                    self.authority.describe(client, sid)["mode"] != "direct"
+                return failure("AUTH_REQUIRED", profile_error)
+            data = result.get("data")
+            if isinstance(data, dict) and tool in {
+                "get_active_world",
+                "get_world_overview",
+                "get_capabilities",
+            }:
+                access = self.authority.describe(client, sid)
+                if not client:
+                    access["restriction"] = profile_error
+                data.update(
+                    authoring=access,
+                    saved_world_writes=access["can_commit"],
+                    read_only=not access["can_propose"],
                 )
-            if tool == "get_capabilities" and isinstance(result.get("data"), dict):
-                data = result["data"]
-                from src.services.mcp_media import LIMITS
+                if tool == "get_capabilities":
+                    from src.services.mcp_media import LIMITS
 
-                data["media_import"] = dict(LIMITS)
-                data["connection"] = info.public()
-                data["authoring"] = self.authority.describe(client, sid)
-                data["saved_world_writes"] = data["authoring"]["mode"] == "direct"
-                if data["authoring"]["mode"] != "read":
-                    data["read_only"] = False
+                    data["media_import"] = dict(LIMITS)
+                    data["connection"] = info.public()
             return result
         except TimeoutError:
             return failure("TIMEOUT")

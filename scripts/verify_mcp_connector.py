@@ -210,7 +210,7 @@ async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
                 "status"
             ] == "PERMISSION_DENIED"
             response = await call(
-                "request_capabilities", mode="direct", groups=["create", "media"]
+                "request_capabilities", mode="direct", groups=["create"]
             )
             assert response["status"] == "OK", response["status"]
             session = response["data"]["session"]
@@ -221,16 +221,20 @@ async def _write_probe(executable: Path | None, decisions: queue.Queue) -> None:
                 assert await asyncio.to_thread(done.wait, 5)
 
             await decide("allow")
+            validated = await call("validate_changeset", changeset=data)
+            assert validated["data"]["required_groups"] == ["create"]
             result = await call("submit_changeset", mode="commit", changeset=data)
             assert result["status"] == "OK", result["status"]
             assert result["data"]["outcome"] == "committed"
-            await asyncio.sleep(0.25)
             recovered = await call(
                 "get_changeset_status",
                 world_id="connector-test",
                 idempotency_key="probe",
             )
             assert recovered["data"] == result["data"]
+            access = (await call("get_capabilities"))["data"]["authoring"]
+            assert access["groups"] == ["create", "media"]
+            assert not access["pending"] and access["decision"] == 1
             await _media_probe(call, executable, result["data"]["ids"]["a"])
             await decide("revoke")
             assert (await call("submit_changeset", mode="commit", changeset=data))[
@@ -301,7 +305,7 @@ def _decide(coordinator: McpCoordinator, decisions: queue.Queue) -> None:
                 sid.startswith(session)
                 and coordinator._session.authority.sessions[sid].client == identity
             ):
-                coordinator.decide(sid, action, grant["epoch"])
+                coordinator.decide(sid, action, grant["decision"])
                 done.set()
 
 

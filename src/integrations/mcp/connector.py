@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sys
+import time
 from typing import Any
 
 import httpx2
@@ -21,6 +22,8 @@ _instance = secrets.token_hex(32)
 _identity = ""
 _observation_id = secrets.token_hex(12)
 _arguments: list[str] = []
+_RECOVERY_SECONDS = 30
+_interrupted: tuple[str, str, float] | None = None
 
 
 def _selection() -> tuple[str, str]:
@@ -75,15 +78,66 @@ def profile_header() -> dict[str, str]:
     return headers
 
 
+def _resume(token: str) -> None:
+    """Only reuse a proof on a bounded interruption of this activation."""
+    global _instance, _interrupted
+    if _interrupted is None:
+        return
+    original, proof, deadline = _interrupted
+    if (
+        token != original
+        or time.monotonic() >= deadline
+        or profile_header().get("X-Kraken-Author") != proof
+    ):
+        _instance = secrets.token_hex(32)
+        _interrupted = None
+
+
+def _interruption(error: dict[str, Any], token: str, proof: str) -> None:
+    global _instance, _interrupted
+    if error["status"] in {"BUSY", "INVALID_INPUT", "REQUEST_TOO_LARGE"}:
+        return
+    if token and proof and error.get("retryable"):
+        if _interrupted is None:
+            _interrupted = (token, proof, time.monotonic() + _RECOVERY_SECONDS)
+        return
+    _instance = secrets.token_hex(32)
+    _interrupted = None
+    error["reauthorization_required"] = True
+
+
+def _recovery(tool: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Never suggest replaying an uncertain submission before receipt lookup."""
+    if tool == "submit_changeset" and data["status"] in {
+        "TIMEOUT",
+        "TRANSIENT_FAILURE",
+        "PROTOCOL_ERROR",
+        "UNAVAILABLE",
+        "INTERNAL_ERROR",
+    }:
+        data["retryable"] = False
+        data.pop("retry_after_ms", None)
+        data["suggested_action"] = (
+            "check_get_changeset_status_with_original_world_and_key_before_retry"
+        )
+    return data
+
+
 async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Discover each call afresh, so restarts never reuse revoked credentials."""
+    global _interrupted
+    token = proof = ""
     try:
         descriptor = SessionDiscovery().read()
+        token = descriptor["token"]
+        _resume(token)
+        headers = profile_header()
+        proof = headers.get("X-Kraken-Author", "")
         async with asyncio.timeout(DEADLINE_SECONDS + 1):
             async with httpx2.AsyncClient(
                 headers={
                     "Authorization": f"Bearer {descriptor['token']}",
-                    **profile_header(),
+                    **headers,
                 },
                 follow_redirects=False,
                 trust_env=False,
@@ -97,24 +151,27 @@ async def forward(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     cache=None,
                 ) as client:
                     result = await client.call_tool(tool, arguments)
+                    if _interrupted and _interrupted[:2] == (token, proof):
+                        _interrupted = None
                     data = result.structured_content
                     if not isinstance(data, dict) or not isinstance(
                         data.get("status"), str
                     ):
-                        return failure("PROTOCOL_ERROR")
+                        return _recovery(tool, failure("PROTOCOL_ERROR"))
                     if result.is_error and data["status"] == "OK":
-                        return failure("PROTOCOL_ERROR")
+                        return _recovery(tool, failure("PROTOCOL_ERROR"))
                     for content in result.content:
                         if content.type == "image" and data["status"] == "OK":
                             data["_image"] = content.data
-                    return data
+                    return _recovery(tool, data)
     except Exception as exc:
-        global _instance
-        _instance = secrets.token_hex(32)
-        return bridge_failure(exc)
+        error = bridge_failure(exc)
+        _interruption(error, token, proof)
+        return _recovery(tool, error)
 
 
 async def _disconnect() -> None:
+    global _instance, _interrupted
     try:
         descriptor = SessionDiscovery().read()
         async with httpx2.AsyncClient(trust_env=False, timeout=1) as http:
@@ -128,6 +185,9 @@ async def _disconnect() -> None:
             )
     except Exception:
         logging.debug("Connector session already unavailable")
+    finally:
+        _instance = secrets.token_hex(32)
+        _interrupted = None
 
 
 def main() -> None:

@@ -10,7 +10,7 @@ from src.gui.widgets.mcp_clients import ClientControls
 from src.services.mcp_client_profiles import CLIENTS, prepare
 
 _GUIDANCE = {
-    "anonymous": "Unidentified connector. For editing, upgrade or enable the profile and restart the client.",
+    "anonymous": "Unidentified connector · Read only. For editing, upgrade the configuration and reconnect.",
     "conflict": "Conflicting profile names. Resolve the configuration and restart the client.",
     "invalid": "Invalid launch profile. Check the connector settings.",
     "keyring_unavailable": "Credential storage unavailable. Unlock the operating system keyring and try again.",
@@ -25,10 +25,11 @@ def _describe(row: dict[str, Any], details: bool = False) -> str:
     if row["identity"] == "identified":
         mode = {
             "read": "Read only",
-            "reviewed": "Reviewed authoring",
-            "direct": "Direct authoring",
+            "reviewed": "Review changes",
+            "direct": "Allow editing · Editing authorised",
         }[row["mode"]]
-        text = f"Identified client {row['client']} · Session {row['session']}\n{mode}"
+        connection = "Last seen" if row["stale"] else "Connected"
+        text = f"{connection} · Identified client {row['client']} · Session {row['session']}\n{mode}"
         if row["groups"]:
             text += " (" + ", ".join(row["groups"]) + ")"
         if row["pending"]:
@@ -61,8 +62,7 @@ class ClientSetupController(QObject):
             self.timer.start(5000)
         view.client.addItems(CLIENTS)
         view.client.currentTextChanged.connect(self.refresh)
-        view.edit.clicked.connect(lambda: self.save(True))
-        view.read.clicked.connect(lambda: self.save(False))
+        view.edit.clicked.connect(self.save)
         view.copy.clicked.connect(self.copy)
         self.refresh()
 
@@ -80,9 +80,9 @@ class ClientSetupController(QObject):
                 else "Waiting for sharing to become active."
             )
         elif not rows:
-            message = "No connector observed. Ask the assistant to check Kraken capabilities. Restart the client if you just changed its configuration."
+            message = "Waiting for assistant. No connector observed. Ask the assistant to check Kraken capabilities. Restart the client if you just changed its configuration."
         else:
-            message = "Latest activity across all clients\n" + _describe(rows[0])
+            message = "Latest client activity\n" + _describe(rows[0])
         self.view.live.setText(message)
         self.view.history.setText(
             "\n\n".join(_describe(row, True) for row in rows)
@@ -101,44 +101,43 @@ class ClientSetupController(QObject):
             view.status.setText(
                 f"Check {client} configuration. Could not verify this connector. See Help for manual setup."
             )
-            for button in (view.read, view.edit, view.copy):
+            for button in (view.edit, view.copy):
                 button.setEnabled(False)
             return
-        view.read.setVisible(not setup.installed)
-        view.read.setEnabled(not setup.installed)
         view.edit.setText(
             "Resolve configuration"
             if setup.conflict
             else "Upgrade configuration"
-            if setup.upgrade
-            else "Enable editing requests"
+            if setup.upgrade or (setup.installed and not setup.profile)
+            else f"{client} configured"
+            if setup.profile
+            else f"Connect {client}"
         )
         view.edit.setEnabled(
             bool(setup.conflict or setup.upgrade or not setup.profile)
             and not setup.disabled
         )
+        view.edit.setVisible(view.edit.isEnabled())
         view.copy.setEnabled(not setup.conflict)
         if setup.conflict:
             state = f"Profile names differ. Resolve to use the saved environment profile {setup.profile}."
         elif setup.upgrade:
             state = f"Legacy profile {setup.profile}. Upgrade to pass it directly at launch."
         elif setup.profile:
-            state = f"Configuration ready for profile {setup.profile}. Compare the session code below with your assistant’s capability check."
+            state = f"Configured · Profile {setup.profile}."
         elif setup.installed:
-            state = (
-                "Read-only configuration. Enable editing requests to set up a profile."
-            )
+            state = "Anonymous read-only connector. Upgrade to identify this assistant."
         else:
-            state = "No connector configured. An editing profile lets the client request authoring. All sessions start read only."
+            state = "No connector configured. Each connection starts read only."
         if setup.disabled:
             state += f" Connector disabled in {client}."
         view.status.setText(state)
 
-    def save(self, editing: bool) -> None:
+    def save(self) -> None:
         """Preview the actual destination before changing another app's file."""
         client = self.view.client.currentText()
         try:
-            setup = prepare(client, editing)
+            setup = prepare(client, True)
             if setup.original == setup.replacement or setup.disabled:
                 self.refresh()
                 return
@@ -164,13 +163,13 @@ class ClientSetupController(QObject):
         self.refresh()
         self.view.status.setText(
             self.view.status.text()
-            + f" Restart {client} once, then ask for a capability check."
+            + f" Reconnection required. Restart {client} once, then ask for a capability check."
         )
 
     def copy(self) -> None:
         """Copy only launch parameters, excluding all existing private settings."""
         try:
-            setup = prepare(self.view.client.currentText(), False)
+            setup = prepare(self.view.client.currentText(), True)
         except (ValueError, OSError, RecursionError):
             self.refresh()
             return

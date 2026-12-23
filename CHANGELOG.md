@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-22
-**Commit:** 2471de90
+**Last Updated:** 2026-12-23
+**Commit:** 447082ca
 ---
 
 # Changelog
@@ -22,6 +22,13 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-22)* **Project Explorer (KRT-260)**. Refresh Entities and Events after multi-record MCP changesets, undo and redo. Added regression tests for direct commits, reviewed changes and restored history.
 
 ### Changed
+
+- *(2026-12-23)* **Local AI access (KRT-261)**. Connect an identified assistant in one setup, preview session permissions and optionally remember world preferences. Image imports are included by default when confirming authoring. Same-mode extensions retain existing access, and denied requests preserve staged images. MCP now describes changeset operations and accepts up to 50 operations within 128 KiB.
+
+- *(2026-12-23)* **MCP recovery and verification (KRT-261)**. Recover brief
+  authenticated interruptions and check receipts after lost responses. Updated
+  Help, added a workload benchmark and tested image imports with a single
+  authoring confirmation through the source and packaged connectors.
 
 - *(2026-12-22)* **MCP (KRT-183)**. Clarify server tools and host availability. Test recovery guidance, packaged profile launch and a reviewed 20-operation case with undo.
 
