@@ -54,7 +54,7 @@
       "id": "c901-8f436a701d14",
       "path": "src/core/temporal_constraints.py",
       "symbol": "chronology_issues",
-      "ceiling": 38,
+      "ceiling": 37,
       "reason": "Existing production complexity reviewed for KRT-36; untouched debt only, executable edits must strictly improve."
     },
     {

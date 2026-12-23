@@ -34,6 +34,42 @@ def test_inverse_duplicate_and_global_cycle() -> None:
     assert any(issue.code == "cycle" for issue in cycle)
 
 
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ("", {("a", "b")}),
+        ("ec", {("a", "b"), ("c", "d", "e")}),
+        ("ef", {("a", "b")}),
+    ],
+)
+def test_cycles_exclude_downstream_events_and_bridges(extra, expected) -> None:
+    edges = ["ab", "ba", "bc", "cd", "de"]
+    if extra:
+        edges.append(extra)
+    issues = chronology_issues(
+        [TemporalConstraint(a, Kind.BEFORE, b, id=a + b) for a, b in edges]
+    )
+    assert len(issues) == len(expected)
+    assert {issue.anchor_ids for issue in issues} == expected
+    for issue in issues:
+        assert issue.code == "cycle"
+        assert set(issue.constraint_ids) == {
+            a + b for a, b in edges if a in issue.anchor_ids and b in issue.anchor_ids
+        }
+
+
+def test_cycle_uses_contracted_transitions_and_normalized_direction() -> None:
+    issues = chronology_issues(
+        [
+            rule("a", Kind.SAME_AS, "alias"),
+            rule("a", Kind.BEFORE, "b"),
+            rule("alias", Kind.AFTER, "b"),
+            rule("tail", Kind.AFTER, "b"),
+        ]
+    )
+    assert [(i.code, i.anchor_ids) for i in issues] == [("cycle", ("a", "alias", "b"))]
+
+
 def test_shared_transition_requires_one_common_point() -> None:
     parser = DateParser(CalendarConfig.create_default())
     converter = parser.converter

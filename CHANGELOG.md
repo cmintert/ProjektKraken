@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-23
-**Commit:** 205d9b2b
+**Commit:** e8238602
 ---
 
 # Changelog
@@ -18,6 +18,12 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-23)* **Chronology**. Fixed validation so an existing cycle no longer
+  hides a new downstream cycle or blocks a valid extension. Added regression
+  tests for cycle membership, saved rules and undo, extended the core dependency
+  check and lowered the validator's complexity ceiling from 38 to 37.
+  [KRT-267](https://linear.app/projektkraken/issue/KRT-267)
 
 - *(2026-12-23)* **Startup**. Restored window size, panels and the last available
   selection before revealing the workspace. Added regression tests for startup

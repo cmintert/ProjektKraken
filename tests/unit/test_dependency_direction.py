@@ -51,6 +51,7 @@ def test_hierarchy_and_history_have_no_ui_or_command_dependencies(relative):
     [
         "core/calendar_index.py",
         "core/temporal_context.py",
+        "core/temporal_constraints.py",
         "core/temporal_shift.py",
         "core/temporal_joint.py",
         "core/temporal_editing.py",

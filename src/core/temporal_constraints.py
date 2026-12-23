@@ -73,6 +73,79 @@ def chronology_key(constraint: TemporalConstraint) -> tuple[str, str, str]:
     )
 
 
+def _chronology_issue(
+    code: str, message: str, items: list[TemporalConstraint]
+) -> ChronologyIssue:
+    anchors = {anchor for item in items for anchor in (item.anchor_a, item.anchor_b)}
+    return ChronologyIssue(
+        code,
+        tuple(sorted(anchors)),
+        tuple(item.id for item in items if item.id),
+        message,
+    )
+
+
+def _finish_order(successors: dict[str, list[str]]) -> list[str]:
+    """Return DFS postorder without recursing through long event chains."""
+    seen: set[str] = set()
+    order: list[str] = []
+    for start in successors:
+        if start in seen:
+            continue
+        stack = [(start, False)]
+        while stack:
+            node, exiting = stack.pop()
+            if exiting:
+                order.append(node)
+            elif node not in seen:
+                seen.add(node)
+                stack.append((node, True))
+                stack.extend((target, False) for target in successors[node])
+    return order
+
+
+def _cycle_rules(
+    graph: dict[str, list[tuple[str, TemporalConstraint]]],
+    indegree: dict[str, int],
+) -> list[list[TemporalConstraint]]:
+    """Group internal orderings by cyclic component of the residual graph."""
+    # Kahn's traversal also leaves acyclic descendants. Use Kosaraju's two
+    # passes only on the remaining nodes. Self-loops were reported separately.
+    successors: dict[str, list[str]] = {a: [] for a, count in indegree.items() if count}
+    if not successors:
+        return []
+    predecessors: dict[str, list[str]] = {a: [] for a in successors}
+    for source in successors:
+        for target, _ in graph.get(source, []):
+            successors[source].append(target)
+            predecessors[target].append(source)
+
+    assigned: set[str] = set()
+    cycles: list[list[TemporalConstraint]] = []
+    for start in reversed(_finish_order(successors)):
+        if start in assigned:
+            continue
+        component = {start}
+        stack = [start]
+        assigned.add(start)
+        while stack:
+            for source in predecessors[stack.pop()]:
+                if source not in assigned:
+                    assigned.add(source)
+                    component.add(source)
+                    stack.append(source)
+        if len(component) > 1:
+            cycles.append(
+                [
+                    rule
+                    for source in sorted(component)
+                    for target, rule in graph[source]
+                    if target in component
+                ]
+            )
+    return cycles
+
+
 def chronology_issues(  # noqa: C901
     constraints: list[TemporalConstraint],
     anchors: dict[str, ResolvedTemporalBounds] | None = None,
@@ -88,22 +161,7 @@ def chronology_issues(  # noqa: C901
         return anchor
 
     def issue(code: str, message: str, items: list[TemporalConstraint]) -> None:
-        issues.append(
-            ChronologyIssue(
-                code,
-                tuple(
-                    sorted(
-                        {
-                            anchor
-                            for item in items
-                            for anchor in (item.anchor_a, item.anchor_b)
-                        }
-                    )
-                ),
-                tuple(item.id for item in items if item.id),
-                message,
-            )
-        )
+        issues.append(_chronology_issue(code, message, items))
 
     seen: dict[tuple[str, str, str], TemporalConstraint] = {}
     for item in constraints:
@@ -215,10 +273,8 @@ def chronology_issues(  # noqa: C901
         indegree[b] = indegree.get(b, 0) + 1
     ready = [anchor for anchor, count in indegree.items() if count == 0]
     path_items: dict[str, list[TemporalConstraint]] = {}
-    visited = 0
     while ready:
         anchor = ready.pop()
-        visited += 1
         for target, constraint in graph.get(anchor, []):
             if anchor in lower and math.isfinite(constraint.min_offset_days):
                 position, strict = lower[anchor]
@@ -236,13 +292,10 @@ def chronology_issues(  # noqa: C901
             indegree[target] -= 1
             if indegree[target] == 0:
                 ready.append(target)
-    if visited < len(indegree):
-        cyclic = [
-            item
-            for item in constraints
-            if root(item.anchor_a) in indegree and indegree[root(item.anchor_a)] > 0
-        ]
-        issue("cycle", "Chronological ordering contains a cycle.", cyclic)
+    issues.extend(
+        _chronology_issue("cycle", "Chronological ordering contains a cycle.", cyclic)
+        for cyclic in _cycle_rules(graph, indegree)
+    )
     return issues
 
 

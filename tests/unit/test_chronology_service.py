@@ -94,6 +94,37 @@ def test_legacy_rule_moves_only_when_edited(db_service) -> None:
     assert rows[0].constraint.id
 
 
+@pytest.mark.parametrize(("target", "allowed"), [("C", False), ("F", True)])
+def test_direct_edit_downstream_of_legacy_cycle(db_service, target, allowed) -> None:
+    events = {
+        name: Event(name=name, lore_date=day) for day, name in enumerate("ABCDEF")
+    }
+    for a, b in ("AB", "BA", "BC", "CD", "DE"):
+        metadata = events[a].attributes.setdefault(
+            "_temporal_v2", {"schema": 1, "constraints": []}
+        )
+        metadata["constraints"].append(before(events[a], events[b]))
+    for event in events.values():
+        db_service.insert_event(event)
+
+    def saved_attributes():
+        return {event.id: event.attributes for event in db_service.get_all_events()}
+
+    original = saved_attributes()
+    addition = before(events["E"], events[target])
+    command = ApplyChronologyCommand([{"kind": "create", "data": addition}])
+    result = command.execute(db_service)
+    assert result.success is allowed
+    if allowed:
+        rules = saved_attributes()[events["E"].id]["_temporal_v2"]["constraints"]
+        assert len(rules) == 1
+        assert rules[0]["anchor_b"] == addition["anchor_b"]
+        command.undo(db_service)
+    else:
+        assert "cycle" in result.message
+    assert saved_attributes() == original
+
+
 def test_cycle_across_storage_owners_is_rejected(db_service) -> None:
     a = Event(name="A", lore_date=1)
     b = Event(name="B", lore_date=2)
