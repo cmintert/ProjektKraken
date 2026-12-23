@@ -557,6 +557,28 @@ class NavigationCoordinator(BaseCoordinator):
             self._pending_selection = None
             self.set_global_selection(item_type, item_id)
 
+    @Slot(bool)
+    def restore_startup_selection(self, success: bool) -> None:
+        """Hydrate a surviving selection without switching restored panels."""
+        if not success or self.selected_id is not None:
+            return
+        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+        kind = settings.value(SETTINGS_LAST_ITEM_TYPE_KEY)
+        item_id = settings.value(SETTINGS_LAST_ITEM_ID_KEY)
+        if kind not in ("event", "entity") or not item_id:
+            return
+        data = self.main_window.data_coordinator
+        records = data.cached_events if kind == "event" else data.cached_entities
+        if not any(record.id == item_id for record in records):
+            return
+        self._last_selected_type = kind
+        self._last_selected_id = item_id
+        self.main_window.unified_list.set_active_item(kind, item_id)
+        self.navigation_result.emit(kind, item_id, "selected")
+        self._load_selected_details(kind, item_id)
+        if kind == "event":
+            self.main_window.timeline.focus_event(item_id)
+
     def restore_last_selection(self) -> None:
         """Restores the last selected item from settings."""
         settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)

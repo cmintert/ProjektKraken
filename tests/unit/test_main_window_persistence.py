@@ -14,6 +14,8 @@ from src.app.constants import (
     WINDOW_SETTINGS_KEY,
 )
 from src.app.main import MainWindow
+from src.core.entities import Entity
+from src.core.events import Event
 
 
 @pytest.fixture
@@ -105,6 +107,26 @@ def test_on_item_selected_saves_settings(main_window):
     # Verify attributes updated
     assert main_window.navigation_coordinator.selected_id == test_id
     assert main_window.navigation_coordinator.selected_type == test_type
+
+
+@pytest.mark.parametrize("kind", ["event", "entity"])
+def test_startup_selection_preserves_workspace(main_window, kind):
+    settings = PySide6.QtCore.QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+    settings.setValue(SETTINGS_LAST_ITEM_ID_KEY, "saved")
+    settings.setValue(SETTINGS_LAST_ITEM_TYPE_KEY, kind)
+    data = main_window.data_coordinator
+    load = MagicMock()
+    setattr(data, f"load_{kind}_details", load)
+    main_window.startup_completed.emit(True)
+    load.assert_not_called()
+    if kind == "event":
+        data.cached_events.append(Event(id="saved", name="Arrival", lore_date=1))
+    else:
+        data.cached_entities.append(Entity(id="saved", name="Harbor", type="Place"))
+    main_window.startup_completed.emit(True)
+    main_window.startup_completed.emit(True)
+    load.assert_called_once_with("saved")
+    main_window.workspace.show_panel.assert_not_called()
 
 
 def test_restore_last_selection_event(main_window):

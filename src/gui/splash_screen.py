@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QGraphicsDropShadowEffect,
     QGridLayout,
@@ -273,10 +274,21 @@ class SplashScreen(QWidget):
         self._fade_animation.finished.connect(self._finish_dismissal)
         self._fade_animation.start()
 
+    def cancel(self) -> None:
+        """Stop an in-flight transition without taking focus during shutdown."""
+        self._dismiss_target = None
+        if self._fade_animation is not None:
+            self._fade_animation.stop()
+        self.hide()
+
     def _finish_dismissal(self) -> None:
         """Close after the fade and activate the main application window."""
         self.close()
-        if self._dismiss_target is not None:
+        if (
+            self._dismiss_target is not None
+            and self._dismiss_target.isVisible()
+            and QApplication.activeModalWidget() is None
+        ):
             self._dismiss_target.raise_()
             self._dismiss_target.activateWindow()
         self._dismiss_target = None

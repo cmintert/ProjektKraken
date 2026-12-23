@@ -226,13 +226,14 @@ STATUS_ERROR_PREFIX = "Error: "
 
 # File Dialog Filters
 # Semantic Completion Constants
-SEMANTIC_COMPLETION_MIN_SCORE = 0.85  # Minimum cosine similarity to surface a suggestion
+SEMANTIC_COMPLETION_MIN_SCORE = (
+    0.85  # Minimum cosine similarity to surface a suggestion
+)
 SEMANTIC_COMPLETION_TOP_K = 5  # Max candidates fetched from the semantic index
 SEMANTIC_COMPLETION_DEBOUNCE_MS = 350  # Keystroke debounce before querying the worker
 
 # UI Timing Constants
 # Delays for deferred initialization and UI updates
-UI_INIT_DELAY_MS = 100  # Initial delay for completing app initialization
 UI_SEARCH_INDEX_REFRESH_DELAY_MS = 100  # Delay for search index status refresh
 UI_CLEANUP_DELAY_MS = 200  # Delay for cleanup operations
 

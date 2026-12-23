@@ -45,7 +45,6 @@ from src.app.constants import (
     DEFAULT_WORLD_NAME,
     SETTINGS_ACTIVE_DB_KEY,
     SETTINGS_FILTER_CONFIG_KEY,
-    UI_INIT_DELAY_MS,
     WINDOW_SETTINGS_APP,
     WINDOW_SETTINGS_KEY,
     WINDOW_TITLE,
@@ -56,6 +55,10 @@ from src.app.coordinators.shutdown_coordinator import (
     save_shutdown_state,
     stop_authoring,
     stop_background_work,
+)
+from src.app.coordinators.startup_presentation import (
+    prepare_startup,
+    run_initialization,
 )
 from src.app.data_handler import DataHandler
 from src.app.intelligence_analysis_manager import IntelligenceAnalysisManager
@@ -292,6 +295,8 @@ class MainWindow(QMainWindow):
     )  # (tags: list|None, rel_types: list|None)
     # Emitted after deferred database startup reaches a terminal state.
     startup_completed = Signal(bool)
+    startup_layout_ready = Signal()
+    startup_cancelled = Signal()
     shutdown_finished = Signal(dict)
 
     # WorkerManager injects these during phase-one initialization.
@@ -340,7 +345,10 @@ class MainWindow(QMainWindow):
         logger.debug("Phase 2: Widget skeleton created")
 
         # Phase 3: Deferred initialization (after event loop starts)
-        QTimer.singleShot(UI_INIT_DELAY_MS, self._complete_initialization)
+        prepare_startup(self)
+        QTimer.singleShot(
+            0, self, lambda: run_initialization(self, self._complete_initialization)
+        )
         logger.debug("Phase 3: Deferred initialization scheduled")
 
         # Install global shortcut filter for Undo/Redo
@@ -866,9 +874,6 @@ class MainWindow(QMainWindow):
             lambda msg, timeout: self.status_bar.showMessage(msg, timeout)
         )
 
-        # Initialize Database
-        invoke_queued(self.worker, "initialize_db")
-
         # Apply initial Windows Title Bar Style (deferred until window is ready)
         try:
             from src.core.theme_manager import ThemeManager
@@ -878,32 +883,16 @@ class MainWindow(QMainWindow):
             logger.warning(f"Failed to apply initial title bar style: {e}")
 
         # Restore Window State
-        self._restore_window_state()
-
-        # Restore Selection (delegated)
-        self.navigation_coordinator.restore_last_selection()
+        self.workspace_coordinator.restore()
+        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
+        if filter_config := settings.value(SETTINGS_FILTER_CONFIG_KEY):
+            self.unified_list.set_advanced_filter(filter_config)
+        self.startup_layout_ready.emit()
+        invoke_queued(self.worker, "initialize_db")
 
         logger.debug("Initialization complete")
 
     workspace_coordinator: WorkspaceCoordinator
-
-    def _restore_window_state(self) -> None:
-        """Restore outer geometry and explicit workspace state independently."""
-        settings = QSettings(WINDOW_SETTINGS_KEY, WINDOW_SETTINGS_APP)
-        if geometry := settings.value("geometry"):
-            if self.restoreGeometry(geometry):
-                from src.gui.utils.geometry_utils import GeometryUtils
-
-                safe_geometry = GeometryUtils.ensure_on_screen(self.geometry())
-                if safe_geometry != self.geometry():
-                    self.setGeometry(safe_geometry)
-            else:
-                logger.warning("Failed to restore saved outer-window geometry")
-
-        self.workspace_coordinator.restore()
-
-        if filter_config := settings.value(SETTINGS_FILTER_CONFIG_KEY):
-            self.unified_list.set_advanced_filter(filter_config)
 
     def load_longform_sequence(self) -> None:
         """Loads the longform sequence. Delegates to LongformManager."""
@@ -1151,6 +1140,7 @@ class MainWindow(QMainWindow):
         self.setEnabled(False)
         self.status_bar.showMessage("Closing world…")
         event.ignore()
+        self.startup_cancelled.emit()
         self._shutdown_coordinator.start()
 
     @Slot(dict)

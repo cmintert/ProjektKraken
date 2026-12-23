@@ -11,7 +11,7 @@ import sys
 from ctypes import byref, c_int, sizeof
 from typing import TYPE_CHECKING, Any, Optional
 
-from PySide6.QtCore import QEvent, QObject, Slot
+from PySide6.QtCore import QEvent, QObject, Signal, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
@@ -107,6 +107,8 @@ def apply_windows_title_bar_style(
 class ModalWindowThemeFilter(QObject):
     """Apply native chrome colors to dialogs and the modeless Help companion."""
 
+    modal_shown = Signal(QWidget)
+
     def __init__(
         self,
         app: QApplication,
@@ -126,6 +128,8 @@ class ModalWindowThemeFilter(QObject):
             and self._is_themed_window(watched)
         ):
             self._apply_dialog_theme(watched, self._theme_manager.get_theme())
+            if watched.isModal():
+                self.modal_shown.emit(watched)
         return super().eventFilter(watched, event)
 
     @Slot(dict)

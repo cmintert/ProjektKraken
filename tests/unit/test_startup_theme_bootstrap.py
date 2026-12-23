@@ -63,6 +63,7 @@ raise SystemExit(app.exec())
 
 def test_real_entry_theme_bootstrap_in_fresh_process():
     source = """
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -71,22 +72,21 @@ from scripts.gui_probe_settings import install_probe_settings
 
 with tempfile.TemporaryDirectory(prefix='kraken-startup-theme-') as directory:
     install_probe_settings(directory)
+    os.environ["PROJEKTKRAKEN_PERFORMANCE_WORLDS_DIR"] = str(Path(directory) / "worlds")
     from src.core import logging_config
     logging_config.LOG_DIR = str(Path(directory) / 'logs')
     from src.app import entry
-    from PySide6.QtCore import QTimer, Signal
-    from PySide6.QtWidgets import QApplication, QMainWindow
+    from PySide6.QtCore import QTimer
+    from src.gui.splash_screen import SplashScreen
 
-    class NoWorldWindow(QMainWindow):
-        startup_completed = Signal(bool)
+    class ObservedSplash(SplashScreen):
+        def _finish_dismissal(self):
+            window = self._dismiss_target
+            super()._finish_dismissal()
+            print("REVEALED", window.workspace.isVisible(), window.windowOpacity())
+            QTimer.singleShot(0, window.close)
 
-        def show(self):
-            super().show()
-            QTimer.singleShot(0, QApplication.instance().quit)
-
-    # Only replace the world-owning window. The real QApplication, stylesheet,
-    # visibility runtime, native-dialog filter and splash all install normally.
-    with patch('src.app.main_window.MainWindow', NoWorldWindow), \\
+    with patch('src.gui.splash_screen.SplashScreen', ObservedSplash), \\
          patch('src.app.startup_check.report_unhandled_startup_exception'):
         sys.argv = ['kraken-theme-startup-test']
         entry.main()
@@ -100,3 +100,5 @@ with tempfile.TemporaryDirectory(prefix='kraken-startup-theme-') as directory:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Entering Event Loop" in result.stdout + result.stderr
+    assert "REVEALED True 1.0" in result.stdout
+    assert "workspace paint timed out" not in result.stderr

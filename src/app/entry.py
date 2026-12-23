@@ -177,13 +177,19 @@ def main() -> None:
         modal_theme_filter = install_modal_window_theme_filter(app, tm)
         setattr(app, "_modal_window_theme_filter", modal_theme_filter)
 
-        splash = None
-        if package_smoke_options is None and performance_probe_options is None:
+        presentation = None
+        if not internal_mode:
+            from src.app.coordinators.startup_presentation import (
+                StartupPresentationCoordinator,
+            )
             from src.gui.splash_screen import SplashScreen
 
             splash = SplashScreen()
-            splash.show()
+            presentation = StartupPresentationCoordinator(app, splash)
+            modal_theme_filter.modal_shown.connect(presentation.yield_to_prompt)
             app.processEvents()
+            splash.set_status("Preparing workspace…")
+            splash.repaint()
 
         # Check for reset settings flag
         if "--reset-settings" in sys.argv:
@@ -197,13 +203,11 @@ def main() -> None:
 
         LocalSettingsAdapter().apply_pending_workspace_reset()
         window = MainWindow()
-        if splash is not None:
-            splash.set_status("Loading world data…")
-            window.startup_completed.connect(lambda _success: splash.dismiss(window))
-            # Retain the splash until the asynchronous startup signal arrives.
-            setattr(app, "_startup_splash", splash)
         _configure_editor_click_trace(window, performance_probe_options)
-        window.show()
+        if presentation is not None:
+            presentation.attach(window)
+        else:
+            window.show()
 
         if package_smoke_options is not None:
             package_smoke_controller = PackageSmokeController(
