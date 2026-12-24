@@ -3,6 +3,8 @@
 import os
 import secrets
 import stat
+import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +17,7 @@ from src.core.mcp_access import McpFailure
 Identity = tuple[int, int]
 CHALLENGE_SECONDS = 120
 MAX_PATH_LENGTH = 4096
+MAX_BYTES = 32 * 1024 * 1024
 
 
 def _fail(reason: str = "INBOX_UNAVAILABLE") -> McpFailure:
@@ -83,6 +86,75 @@ class ApprovedParent:
         return path
 
 
+def _delete_windows(path: Path, expected: Identity, directory: bool) -> None:
+    """Mark the verified Windows handle for deletion without reopening its name."""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.restype = wintypes.HANDLE
+    create.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    # DELETE | FILE_READ_ATTRIBUTES, share reads only, OPEN_EXISTING,
+    # FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS.
+    handle = create(str(path), 0x10080, 1, None, 3, 0x02200000, None)
+    if handle == ctypes.c_void_p(-1).value:
+        return
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY)
+    except OSError:
+        kernel.CloseHandle(wintypes.HANDLE(handle))
+        raise
+    try:
+        info = os.fstat(fd)
+        if (info.st_dev, info.st_ino) != expected:
+            return
+        if not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+            return
+        # FileDispositionInfo rejects non-empty directories.
+        delete = wintypes.BOOL(True)
+        kernel.SetFileInformationByHandle(
+            wintypes.HANDLE(handle), 4, ctypes.byref(delete), ctypes.sizeof(delete)
+        )
+    finally:
+        os.close(fd)
+
+
+def _discard_posix(path: Path, folder_id: Identity, file_id: Identity) -> None:
+    """Claim the entry in private storage before deciding whether to unlink it."""
+    if sys.platform == "win32":
+        raise _fail()
+    parent = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(parent)
+        if (info.st_dev, info.st_ino) != folder_id:
+            return
+        # A cross-device rename fails closed. Never recursively clean this
+        # directory: a raced replacement must survive even if restoration fails.
+        private = Path(tempfile.mkdtemp(prefix="kraken-retire-"))
+        claimed = private / path.name
+        try:
+            os.rename(path.name, claimed, src_dir_fd=parent)
+            moved = claimed.lstat()
+            if (moved.st_dev, moved.st_ino) != file_id or moved.st_nlink != 1:
+                # Restore without overwriting a subsequent arrival.
+                os.link(claimed, path.name, dst_dir_fd=parent, follow_symlinks=False)
+            claimed.unlink()
+        finally:
+            private.rmdir()
+    finally:
+        os.close(parent)
+
+
 @dataclass(frozen=True)
 class InboxFile:
     """A precreated single-use file. Never follow or remove replacements."""
@@ -113,10 +185,19 @@ class InboxFile:
 
     def read(self) -> bytes:
         """Check the opened handle as well as both path snapshots."""
+        if not 0 < self.size <= MAX_BYTES:
+            raise McpFailure("INVALID_ARGUMENT", "IMAGE_LIMIT")
         self.check()
-        with self.path.open("rb") as stream:
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        if sys.platform != "win32":
+            flags |= os.O_NONBLOCK | os.O_NOFOLLOW
+        with os.fdopen(os.open(self.path, flags), "rb") as stream:
             before = os.fstat(stream.fileno())
-            if (before.st_dev, before.st_ino) != self.file_id or before.st_nlink != 1:
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or (before.st_dev, before.st_ino) != self.file_id
+                or before.st_nlink != 1
+            ):
                 raise _fail()
             data = stream.read(self.size + 1)
             if (
@@ -134,11 +215,16 @@ class InboxFile:
                 return
             try:
                 if _identity(self.path, directory=False) == self.file_id:
-                    self.path.unlink()
+                    if os.name == "nt":
+                        _delete_windows(self.path, self.file_id, False)
+                    else:
+                        _discard_posix(self.path, self.folder_id, self.file_id)
             except FileNotFoundError:
                 pass
-            if retire and _directory(self.path.parent) == self.folder_id:
-                self.path.parent.rmdir()
+            # POSIX rmdir cannot target a verified handle. Leave empty
+            # workspace folders in place instead of removing a replacement.
+            if retire and os.name == "nt":
+                _delete_windows(self.path.parent, self.folder_id, True)
         except (OSError, McpFailure):
             return
 

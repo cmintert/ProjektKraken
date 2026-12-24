@@ -3,6 +3,7 @@
 from unittest.mock import Mock
 
 import pytest
+import shiboken6
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QMainWindow, QWidget
 
@@ -10,6 +11,16 @@ from src.app.coordinators.startup_presentation import StartupPresentationCoordin
 from src.gui.splash_screen import SplashScreen
 
 pytestmark = pytest.mark.ci_fast
+
+
+def test_dismissal_after_target_destroyed(qtbot):
+    splash = SplashScreen()
+    qtbot.addWidget(splash)
+    window = QWidget()
+    splash.dismiss(window)
+    shiboken6.delete(window)
+    splash._finish_dismissal()
+    assert splash._dismiss_target is None
 
 
 class Window(QMainWindow):

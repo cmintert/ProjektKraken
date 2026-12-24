@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-23
-**Commit:** e8238602
+**Last Updated:** 2026-12-24
+**Commit:** f56b55a0
 ---
 
 # Changelog
@@ -18,6 +18,11 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-24)* **Stability**. Hardened MCP inbox reads and cleanup against
+  replaced files, guarded splash dismissal during shutdown, clarified benchmark
+  and command history typing, and added regression tests for transfer limits
+  and cleanup.
 
 - *(2026-12-23)* **Chronology**. Fixed validation so an existing cycle no longer
   hides a new downstream cycle or blocks a valid extension. Added regression

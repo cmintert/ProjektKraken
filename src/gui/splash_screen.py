@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shiboken6
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
@@ -284,14 +285,16 @@ class SplashScreen(QWidget):
     def _finish_dismissal(self) -> None:
         """Close after the fade and activate the main application window."""
         self.close()
-        if (
-            self._dismiss_target is not None
-            and self._dismiss_target.isVisible()
-            and QApplication.activeModalWidget() is None
-        ):
-            self._dismiss_target.raise_()
-            self._dismiss_target.activateWindow()
-        self._dismiss_target = None
+        target, self._dismiss_target = self._dismiss_target, None
+        if target is None or not shiboken6.isValid(target):
+            return
+        try:
+            if target.isVisible() and QApplication.activeModalWidget() is None:
+                target.raise_()
+                target.activateWindow()
+        except RuntimeError:
+            if shiboken6.isValid(target):
+                raise
 
     def showEvent(self, event: QShowEvent) -> None:
         """Center the splash on the screen where it is shown."""

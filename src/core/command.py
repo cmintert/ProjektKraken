@@ -98,7 +98,11 @@ class CommandProtocol(Protocol):
     """Structural command interface required by persistence and workers."""
 
     command_id: str
-    persist_to_history: bool
+
+    @property
+    def persist_to_history(self) -> bool:
+        """Whether the worker should retain this command in history."""
+        ...
 
     def execute(self, db_service: Any) -> CommandResult:
         """Execute this command against the worker-owned database service."""

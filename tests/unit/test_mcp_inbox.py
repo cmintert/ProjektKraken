@@ -9,10 +9,63 @@ from PySide6.QtCore import QObject, QSettings
 
 from src.app.coordinators.mcp_inbox_setup import InboxSetup
 from src.core.mcp_access import McpFailure
-from src.services.mcp_inbox import ApprovedParent
+from src.services.mcp_inbox import MAX_BYTES, ApprovedParent, InboxFile
 from src.services.mcp_media import CLIENT_JOBS, MediaQueue
 
 OWNER = ("codex", "session", 1)
+
+
+def test_inbox_read_limit_before_open(tmp_path):
+    item = InboxFile(tmp_path / "missing", (1, 2), (1, 3), MAX_BYTES + 1)
+    with pytest.raises(McpFailure) as error:
+        item.read()
+    assert error.value.reason_code == "IMAGE_LIMIT"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file open flags")
+def test_fifo_substitution_does_not_block(tmp_path, monkeypatch):
+    item = InboxFile.create(tmp_path, ApprovedParent.select(str(tmp_path)).identity, 1)
+    item.path.write_bytes(b"x")
+    original = os.open
+
+    def substitute(path, flags):
+        assert flags & os.O_NONBLOCK and flags & os.O_NOFOLLOW
+        path.rename(tmp_path / "original")
+        os.mkfifo(path)
+        return original(path, flags)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", substitute)
+        with pytest.raises(McpFailure):
+            item.read()
+
+
+def test_discard_original_and_retire(tmp_path):
+    folder = tmp_path / "session"
+    folder.mkdir()
+    item = InboxFile.create(folder, ApprovedParent.select(str(folder)).identity, 1)
+    item.discard(retire=True)
+    assert not item.path.exists()
+    if os.name == "nt":
+        assert not folder.exists()
+
+
+def test_discard_rechecks_after_path_lookup(tmp_path, monkeypatch):
+    from src.services import mcp_inbox
+
+    item = InboxFile.create(tmp_path, ApprovedParent.select(str(tmp_path)).identity, 1)
+    original = mcp_inbox._identity
+
+    def swap(path, *, directory=True):
+        identity = original(path, directory=directory)
+        if path == item.path:
+            path.rename(tmp_path / "old")
+            path.write_bytes(b"replacement")
+        return identity
+
+    monkeypatch.setattr(mcp_inbox, "_identity", swap)
+    item.discard()
+    assert item.path.read_bytes() == b"replacement"
 
 
 def exchange(queue, tool, size=0, **args):
@@ -159,9 +212,13 @@ def test_new_world_loads_only_profile_parent(qtbot, tmp_path, media):
     assert not auth.media.inbox.sessions
 
 
-def test_missing_transfer_folder_invalidates_ready_state(media, tmp_path):
+def test_missing_transfer_folder_invalidates_ready_state(media, tmp_path, qtbot):
     token = verify(media, tmp_path)
-    folder = media.inbox.sessions["session"].challenge.path.parent
+    challenge = media.inbox.sessions["session"].challenge.path
+    if os.name == "nt":
+        # Windows blocks parent renames while async deletion holds the file.
+        qtbot.waitUntil(lambda: not challenge.exists())
+    folder = challenge.parent
     folder.rename(tmp_path / "moved")
     with pytest.raises(McpFailure):
         exchange(media, "prepare_image_import", size=4, transfer_id=token)

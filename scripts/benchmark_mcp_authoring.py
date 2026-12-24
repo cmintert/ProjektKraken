@@ -28,6 +28,7 @@ def workload(count: int, kib: int) -> str:
     """Create an investigation with named people, incidents and links."""
     ops: list[dict[str, Any]] = []
     for i in range(count):
+        op: dict[str, Any]
         match i % 3:
             case 0:
                 op = dict(

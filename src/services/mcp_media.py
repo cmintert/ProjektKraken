@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from src.core.mcp_access import McpFailure
 from src.core.paths import get_user_data_path
+from src.services.mcp_inbox import MAX_BYTES as MAX_BYTES
 from src.services.mcp_inbox import ApprovedParent, InboxFile, McpImageInbox, Transfer
 
 
@@ -29,7 +30,6 @@ def import_root() -> Path:
     return Path(get_user_data_path())
 
 
-MAX_BYTES = 32 * 1024 * 1024
 QUOTA = 256 * 1024 * 1024
 MAX_BATCH = 10
 TTL = 3600
