@@ -28,6 +28,7 @@ MIGRATION_IDS = (
     "008_portable_history_index",
     "009_mcp_changes",
     "010_mcp_media",
+    "011_strict_mention_guards",
 )
 CURRENT_VERSION = len(MIGRATION_IDS)
 STRUCTURAL_VERSION = 1
@@ -39,6 +40,7 @@ ORDERED_HISTORY_VERSION = 6
 PORTABLE_HISTORY_INDEX_VERSION = 8
 MCP_VERSION = 9
 MEDIA_VERSION = 10
+STRICT_MENTIONS_VERSION = 11
 LEGACY_POINT_FIELDS = 3
 COORDINATE_FIELDS = 2
 LEGACY_FOREIGN_KEY_TABLES = ("markers", "event_tags", "entity_tags")
@@ -92,7 +94,9 @@ def reference_schema(
     try:
         for statement in schema_statements(version):
             conn.execute(statement)
-        install_relation_integrity(conn)
+        install_relation_integrity(
+            conn, strict_mentions=version >= STRICT_MENTIONS_VERSION
+        )
         tables = {
             str(row[0]): columns(conn, str(row[0]))
             for row in conn.execute(

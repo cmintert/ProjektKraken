@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-24
-**Commit:** f56b55a0
+**Commit:** ad5a1af8
 ---
 
 # Changelog
@@ -18,6 +18,10 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-24)* **WikiLinks**. Prevented incomplete generated mentions from
+  blocking world reopening. Updated existing worlds' validation rules and added
+  tests for failed writes, upgrades, rollback and read-only inspection. [KRT-276](https://linear.app/projektkraken/issue/KRT-276)
 
 - *(2026-12-24)* **Stability**. Hardened MCP inbox reads and cleanup against
   replaced files, guarded splash dismissal during shutdown, clarified benchmark

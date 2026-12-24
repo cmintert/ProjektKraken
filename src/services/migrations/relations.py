@@ -14,8 +14,10 @@ from src.services.text_parser import WikiLinkParser
 logger = logging.getLogger(__name__)
 
 
-def install_relation_integrity(conn: sqlite3.Connection) -> None:
-    """Install indexes and triggers that protect relation invariants."""
+def install_relation_integrity(
+    conn: sqlite3.Connection, *, strict_mentions: bool = False
+) -> None:
+    """Install relation integrity, defaulting to the original v3 migration contract."""
     conn.execute("DROP INDEX IF EXISTS uq_mentions_src_tgt_offset")
     conn.execute(
         """
@@ -28,8 +30,6 @@ def install_relation_integrity(conn: sqlite3.Connection) -> None:
     trigger_names = (
         "validate_relation_endpoints_insert",
         "validate_relation_endpoints_update",
-        "validate_mentions_attributes_insert",
-        "validate_mentions_attributes_update",
         "cleanup_entity_relations",
         "cleanup_event_relations",
     )
@@ -68,7 +68,35 @@ def install_relation_integrity(conn: sqlite3.Connection) -> None:
         END
         """
     )
-    mentions_validation = """
+    install_mention_guards(conn, strict=strict_mentions)
+    conn.execute(
+        """
+        CREATE TRIGGER cleanup_entity_relations
+        AFTER DELETE ON entities
+        BEGIN
+            DELETE FROM relations
+            WHERE source_id = OLD.id OR target_id = OLD.id;
+        END
+        """
+    )
+    conn.execute(
+        """
+        CREATE TRIGGER cleanup_event_relations
+        AFTER DELETE ON events
+        BEGIN
+            DELETE FROM relations
+            WHERE source_id = OLD.id OR target_id = OLD.id;
+        END
+        """
+    )
+
+
+def install_mention_guards(conn: sqlite3.Connection, *, strict: bool) -> None:
+    """Replace only the mention triggers, retaining pre-v11 SQL for replay."""
+    conn.execute("DROP TRIGGER IF EXISTS validate_mentions_attributes_insert")
+    conn.execute("DROP TRIGGER IF EXISTS validate_mentions_attributes_update")
+    comparison = "IS NOT" if strict else "!="
+    mentions_validation = f"""
         CASE
             WHEN json_valid(NEW.attributes) = 0 THEN 1
             WHEN json_extract(
@@ -76,10 +104,10 @@ def install_relation_integrity(conn: sqlite3.Connection) -> None:
             ) IS NOT 1 THEN 1
             WHEN json_extract(
                 NEW.attributes, '$.generator'
-            ) != 'wikilink' THEN 1
+            ) {comparison} 'wikilink' THEN 1
             WHEN json_type(
                 NEW.attributes, '$.occurrences'
-            ) != 'array' THEN 1
+            ) {comparison} 'array' THEN 1
             ELSE 0
         END
     """
@@ -100,26 +128,6 @@ def install_relation_integrity(conn: sqlite3.Connection) -> None:
         WHEN NEW.rel_type = 'mentions' AND ({mentions_validation}) = 1
         BEGIN
             SELECT RAISE(ABORT, 'invalid generated mentions attributes');
-        END
-        """
-    )
-    conn.execute(
-        """
-        CREATE TRIGGER cleanup_entity_relations
-        AFTER DELETE ON entities
-        BEGIN
-            DELETE FROM relations
-            WHERE source_id = OLD.id OR target_id = OLD.id;
-        END
-        """
-    )
-    conn.execute(
-        """
-        CREATE TRIGGER cleanup_event_relations
-        AFTER DELETE ON events
-        BEGIN
-            DELETE FROM relations
-            WHERE source_id = OLD.id OR target_id = OLD.id;
         END
         """
     )

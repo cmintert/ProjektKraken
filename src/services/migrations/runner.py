@@ -114,14 +114,15 @@ def _inspect_database(conn: sqlite3.Connection) -> dict[str, Any]:
     )
     if version >= steps.TRAJECTORY_VERSION:
         steps.validate_trajectories(conn, convert=False)
-    if version == steps.CURRENT_VERSION:
+    # Preserve v10 diagnostics even when read-only inspection defers the upgrade.
+    if version >= steps.MEDIA_VERSION:
         marker = conn.execute(
             "SELECT value FROM system_meta "
             "WHERE key='wikilink_relations_schema_version'"
         ).fetchone()
         if marker is None or marker[0] != "2":
             raise MigrationError("Current world has an inconsistent WikiLink marker")
-        steps.validate_integrity(conn)
+        steps.validate_integrity(conn, version=version)
     return {
         "detected_version": version,
         "target_version": steps.CURRENT_VERSION,
@@ -187,6 +188,8 @@ def _apply(conn: sqlite3.Connection, version: int) -> bool:
         conn.execute(steps.MCP_SQL)
     elif version == steps.MEDIA_VERSION:
         conn.execute(steps.MEDIA_SQL)
+    elif version == steps.STRICT_MENTIONS_VERSION:
+        relations.install_mention_guards(conn, strict=True)
     return False
 
 
@@ -227,7 +230,7 @@ def prepare_database(
         if status["empty"]:
             step = "create_current"
             steps.structural_compatibility(conn)
-            relations.install_relation_integrity(conn)
+            relations.install_relation_integrity(conn, strict_mentions=True)
             conn.execute(
                 "INSERT INTO system_meta VALUES ('wikilink_relations_schema_version','2')"
             )

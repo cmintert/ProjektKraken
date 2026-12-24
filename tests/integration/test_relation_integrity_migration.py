@@ -29,6 +29,44 @@ def test_relation_insert_rejects_noncanonical_or_missing_endpoints(db_service):
         )
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"occurrences": []},
+        {"generator": None, "occurrences": []},
+        {"generator": "other", "occurrences": []},
+        {"generator": "wikilink"},
+        {"generator": "wikilink", "occurrences": None},
+        {"generator": "wikilink", "occurrences": {}},
+        {"generator": "wikilink", "occurrences": "[]"},
+    ],
+)
+@pytest.mark.parametrize("operation", ["insert", "update"])
+def test_incomplete_mentions_rejected_at_write(db_service, fields, operation):
+    source = Entity(name="Source", type="Place")
+    target = Entity(name="Target", type="Place")
+    db_service.insert_entity(source)
+    db_service.insert_entity(target)
+    repo = db_service._relation_repo
+    conn = db_service.get_connection()
+    key = (str(uuid.uuid4()), source.id, target.id, "mentions")
+    invalid = {"is_auto_generated": True, **fields}
+    if operation == "update":
+        valid = {"is_auto_generated": True, "generator": "wikilink", "occurrences": []}
+        repo.insert(*key, valid, 123.0)
+    before = conn.execute("SELECT * FROM relations").fetchall()
+    with pytest.raises(sqlite3.IntegrityError, match="invalid generated mentions"):
+        if operation == "insert":
+            repo.insert(*key, invalid, 123.0)
+        else:
+            conn.execute(
+                "UPDATE relations SET attributes=? WHERE id=?",
+                (json.dumps(invalid), key[0]),
+            )
+    assert conn.execute("SELECT * FROM relations").fetchall() == before
+
+
 def test_database_rejects_duplicate_mentions_rows(db_service):
     source = Entity(name="Source", type="Place")
     target = Entity(name="Target", type="Place")

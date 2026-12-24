@@ -736,6 +736,130 @@ def test_interrupted_event_timing_upgrade_rolls_back_original(tmp_path, monkeypa
     assert (bundle / "recovery.json").is_file()
 
 
+@pytest.fixture
+def mention_world_v10(tmp_path):
+    path = legacy_world(tmp_path)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute(runner.LEDGER_SQL)
+        for version in range(1, 11):
+            runner._apply(conn, version)
+            runner._stamp(conn, version, steps.MIGRATION_IDS[version - 1], "upgraded")
+        guards = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' "
+            "AND name LIKE 'validate_mentions_attributes_%'"
+        ).fetchall()
+        assert len(guards) == 2
+        for guard in guards:
+            assert "!= 'wikilink'" in guard[0] and "!= 'array'" in guard[0]
+        conn.executemany(
+            "INSERT INTO relations (id,source_id,target_id,rel_type,attributes,created_at) "
+            "VALUES (?,?,?,?,?,123.5)",
+            [
+                ("authored", SOURCE_ID, TARGET_ID, "related", "{}"),
+                (
+                    "generated",
+                    SOURCE_ID,
+                    TARGET_ID,
+                    "mentions",
+                    json.dumps(
+                        {
+                            "is_auto_generated": True,
+                            "generator": "wikilink",
+                            "occurrences": [],
+                        }
+                    ),
+                ),
+            ],
+        )
+        conn.execute(
+            "INSERT INTO command_history "
+            "(world_id,session_id,command_type,command_data,timestamp) "
+            "VALUES ('world','session','CreateEventCommand','{}',1)"
+        )
+        conn.commit()
+    return path
+
+
+def test_mention_upgrade_preserves_rows_and_reopens(
+    mention_world_v10, recovery_directory
+):
+    path = mention_world_v10
+    before = path.read_bytes()
+    with closing(DatabaseService(str(path), read_only=True)) as service:
+        service.connect()
+        assert service.migration_status["pending_steps"] == [
+            "011_strict_mention_guards"
+        ]
+    assert path.read_bytes() == before
+    assert not recovery_directory.exists()
+
+    def snapshot(conn):
+        return [
+            conn.execute("SELECT * FROM relations ORDER BY id").fetchall(),
+            conn.execute("SELECT * FROM command_history").fetchall(),
+        ]
+
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = snapshot(conn)
+        status = prepare_database(conn, str(path))
+        assert status["upgraded_from"] == 10
+        assert Path(status["recovery_path"]).exists()
+        assert not status["history_archived"]
+        assert snapshot(conn) == rows
+        with pytest.raises(sqlite3.IntegrityError, match="invalid generated mentions"):
+            conn.execute(
+                "UPDATE relations SET attributes=? WHERE id='generated'",
+                (json.dumps({"is_auto_generated": True}),),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="invalid generated mentions"):
+            conn.execute(
+                "INSERT INTO relations (id,source_id,target_id,rel_type,attributes) "
+                "VALUES ('bad',?,?,'mentions',?)",
+                (TARGET_ID, SOURCE_ID, json.dumps({"is_auto_generated": True})),
+            )
+        conn.commit()
+    with closing(DatabaseService(str(path))) as service:
+        service.connect()
+        assert service.migration_status["pending_steps"] == []
+        assert snapshot(service.get_connection()) == rows
+
+
+def test_mention_upgrade_rolls_back_after_stamp(mention_world_v10, monkeypatch):
+    path = mention_world_v10
+    before = database_dump(path)
+    stamp = runner._stamp
+
+    def fail_after_stamp(*args):
+        stamp(*args)
+        raise RuntimeError("after mention stamp")
+
+    monkeypatch.setattr(runner, "_stamp", fail_after_stamp)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        with pytest.raises(MigrationError, match="after mention stamp"):
+            prepare_database(conn, str(path))
+    assert database_dump(path) == before
+
+
+@pytest.mark.parametrize("read_only", [True, False])
+def test_invalid_v10_mention_retains_diagnostic_and_data(mention_world_v10, read_only):
+    path = mention_world_v10
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "UPDATE relations SET attributes=? WHERE id='generated'",
+            (json.dumps({"is_auto_generated": True}),),
+        )
+        conn.commit()
+        before = path.read_bytes()
+        with pytest.raises(MigrationError, match="invalid generated mentions") as error:
+            prepare_database(conn, str(path), read_only=read_only)
+        assert error.value.record_ids == ["generated"]
+    assert path.read_bytes() == before
+
+
 def test_new_world_stamps_current_without_replaying_migrations(db_service, monkeypatch):
     from src.services.migrations import inspect_database
 
