@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-24
-**Commit:** ad5a1af8
+**Last Updated:** 2026-12-25
+**Commit:** d5d61111
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-25)* **Offline Help verification**. Check required topics and manual links in CI, document review expectations, verify archived resources and exercise extracted Windows Help at two scales. Test draft scrolling and redo across F1. [KRT-90](https://linear.app/projektkraken/issue/KRT-90) and [KRT-91](https://linear.app/projektkraken/issue/KRT-91)
 
 - *(2026-12-23)* **MCP verification**. Document inbox setup and recovery, exercise the transfer in the connector verifier, and test folder isolation and keyboard controls.
 

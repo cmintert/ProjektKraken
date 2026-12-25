@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+from zipfile import ZipFile
 
 import pytest
 from PIL import Image
@@ -14,7 +15,8 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QTextBrowser
 
-from scripts.build_help import ROOT, write_json
+from scripts.build_help import ROOT, resolve_topics, write_json
+from scripts.check_packaged_help import verify_archive
 from src.app.help_package_probe import probe_help, run_help_probe
 from src.core.help_bundle import HELP_INPUT_FILES, file_hash
 from src.services.help_bundle_service import HelpBundleError, HelpBundleService
@@ -203,6 +205,51 @@ def test_failed_generation_preserves_bundle(help_root, change):
         assert "Remote images are not allowed" in result.stderr
         assert "Could not fetch" not in result.stderr
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("change", ["missing", "duplicate", "context"])
+def test_required_topic_ids(help_root, change):
+    path = help_root / "docs/help-topics.json"
+    registry = json.loads(path.read_text("utf-8"))
+    topics = registry["topics"]
+    if change == "missing":
+        del topics[0]["id"]
+        message = "Missing Help topic ID"
+    elif change == "duplicate":
+        topics.append(topics[0])
+        message = "Duplicate topic ID"
+    else:
+        topics[:] = [t for t in topics if t["id"] != "manual.home"]
+        message = "Missing required Help topics.*manual.home"
+    write_json(path, registry)
+    pages = json.loads((bundle(help_root) / "manifest.json").read_text("utf-8"))[
+        "pages"
+    ]
+    with pytest.raises(ValueError, match=message):
+        resolve_topics(help_root, pages)
+
+
+@pytest.mark.parametrize("change", ["valid", "missing", "changed", "extra"])
+def test_archive_matches_staging(tmp_path, change):
+    package = tmp_path / "ProjektKraken"
+    root = package / "_internal/help"
+    root.mkdir(parents=True)
+    (package / "build-info.json").write_bytes(b"identity")
+    (root / "page.html").write_bytes(b"page")
+    with ZipFile(tmp_path / "candidate.zip", "w") as archive:
+        archive.writestr("ProjektKraken/build-info.json", b"identity")
+        if change != "missing":
+            archive.writestr(
+                "ProjektKraken/_internal/help/page.html",
+                b"wrong" if change == "changed" else b"page",
+            )
+        if change == "extra":
+            archive.writestr("ProjektKraken/_internal/help/extra", b"extra")
+        if change == "valid":
+            verify_archive(archive, package)
+        else:
+            with pytest.raises(ValueError, match="ZIP resource"):
+                verify_archive(archive, package)
 
 
 def test_stale_version_and_corrupt_payload(help_root):

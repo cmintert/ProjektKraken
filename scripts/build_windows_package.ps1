@@ -295,6 +295,14 @@ VSVersionInfo(
         if ($LASTEXITCODE -ne 0) {
             throw "Generated archive failed the world-data check."
         }
+        $helpArgs = @($candidateZip, $packageRoot)
+        if (-not $SkipSmoke) {
+            $helpArgs += @("--reports", $reportsRoot)
+        }
+        & $pythonPath -m scripts.check_packaged_help @helpArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "Generated archive failed Help verification."
+        }
         Move-Item -LiteralPath $candidateZip -Destination $zipPath -Force
     } finally {
         if (Test-Path -LiteralPath $candidateZip) {

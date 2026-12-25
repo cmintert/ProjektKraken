@@ -91,6 +91,58 @@ def test_f1_preserves_live_draft_and_reuses_viewer(help_setup, qapp):
     )
 
 
+def test_f1_preserves_scrolled_draft_and_redo(help_setup, qapp):
+    coordinator, _, owner, _, text = help_setup
+    owner.resize(320, 240)
+    text.setPlainText("draft line\n" * 200)
+    text.insertPlainText("pending")
+    text.undo()
+    cursor = text.textCursor()
+    cursor.setPosition(810)
+    cursor.setPosition(815, cursor.MoveMode.KeepAnchor)
+    text.setTextCursor(cursor)
+    qapp.processEvents()
+    scroll = text.verticalScrollBar()
+    assert scroll.value() > 0
+    before = scroll.value(), text.toPlainText(), text.textCursor().selectedText()
+    QTest.keyClick(text, Qt.Key.Key_F1)
+    qapp.processEvents()
+    assert coordinator.viewer.isVisible()
+    QTest.keyClick(coordinator.viewer.browser, Qt.Key.Key_Escape)
+    qapp.processEvents()
+    assert not coordinator.viewer.isVisible()
+    assert before == (
+        scroll.value(),
+        text.toPlainText(),
+        text.textCursor().selectedText(),
+    )
+    text.redo()
+    assert text.toPlainText().startswith("pending")
+
+
+def test_narrow_help_search_keyboard_order(help_setup, qapp):
+    coordinator, _, _, _, text = help_setup
+    QTest.keyClick(text, Qt.Key.Key_F1)
+    viewer = coordinator.viewer
+    viewer.resize(360, 640)
+    coordinator.show_search()
+    viewer.query.setText("relation validity")
+    coordinator.search()
+    qapp.processEvents()
+    assert viewer.width() <= 360
+    for label, button in viewer.buttons.items():
+        assert button.accessibleName() == label
+        assert button.isVisible() and button.parentWidget().rect().contains(
+            button.geometry()
+        )
+    assert viewer.query.accessibleName() == "Search the offline manual"
+    assert viewer.results.accessibleName() == "Help search results"
+    assert viewer.browser.accessibleName() == "Help topic reader"
+    assert viewer.query.hasFocus()
+    QTest.keyClick(viewer.query, Qt.Key.Key_Tab)
+    assert viewer.results.hasFocus()
+
+
 def test_navigation_and_failed_link_recovery(help_setup):
     coordinator, _, _, _, _ = help_setup
     coordinator.request()

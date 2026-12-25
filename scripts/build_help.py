@@ -116,7 +116,9 @@ def resolve_topics(root: Path, pages: list[dict[str, Any]]) -> list[dict[str, An
     result = []
     ids: set[str] = set()
     for record in registry["topics"]:
-        topic_id = record["id"]
+        topic_id = record.get("id")
+        if not isinstance(topic_id, str) or not topic_id.strip():
+            raise ValueError(f"Missing Help topic ID for {record.get('source')}")
         if topic_id in ids:
             raise ValueError(f"Duplicate topic ID: {topic_id}")
         ids.add(topic_id)
@@ -139,6 +141,21 @@ def resolve_topics(root: Path, pages: list[dict[str, Any]]) -> list[dict[str, An
                 "control_excerpt_target": record.get("control_excerpt_target"),
             }
         )
+    required = {
+        "manual.home",
+        "authoring.details",
+        "event.timing",
+        "timeline.viewing",
+        "map.features",
+        "map.layers",
+        "relations.create",
+        "longform.recovery",
+        "writing.edit",
+        "writing.focus",
+        "entity.historical-editing",
+    }
+    if missing := required - ids:
+        raise ValueError(f"Missing required Help topics: {sorted(missing)}")
     return result
 
 

@@ -651,6 +651,26 @@ A documentation page is finished when it serves its intended reader successfully
 * `scripts/check_help_inspection.py`
 * Existing Help, inspection, Sphinx, and packaged Windows acceptance tests.
 
+## Checking offline Help before delivery
+
+For behavior changes, record the affected tasks, shortcuts, save and recovery
+paths in the pull request. Explain any decision to leave the manual unchanged.
+Keep explanations in the canonical manual and reference them by topic ID.
+New or substantially revised explanations require human approval.
+
+Run `python -m scripts.check_help_inspection` and regenerate with
+`python -m scripts.build_help`. These checks validate registered controls,
+required topics, anchors, links and assets. Review the wording against the
+running feature separately.
+
+The Windows packaging script compares archived Help and build metadata with
+validated staging before publishing the ZIP. Unless you pass `-SkipSmoke`,
+it also extracts the trusted build into a temporary directory and runs the
+Help-only executable probe from a separate working directory. Look for
+`help-1.json` and `help-1.5.json` in the package reports directory.
+These offscreen runs check rendering and search data at two Qt scale factors.
+Record native display, assistive technology and reader observations separately.
+
 ## Maintaining interface inspection
 
 The inspection controller owns both explanation chords: Shift+F1 hit-tests the
