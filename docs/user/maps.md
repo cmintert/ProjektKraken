@@ -128,7 +128,9 @@ appearance. Use
 **Reset Anchor to Centre** to return to the legacy centred attachment.
 
 Snapping helps align new or edited vertices with existing geometry. Paths need
-at least two vertices; regions need at least three.
+at least two vertices; regions need at least three. A new or changed region border
+must not cross itself. An older region that breaks this rule still opens; correct its
+border when you next change it.
 
 Select a path and choose **Feature actions > Edit appearance…** to select its stroke width,
 colour, and line pattern. Available patterns are **Solid**, **Dotted**,

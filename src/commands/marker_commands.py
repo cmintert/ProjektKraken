@@ -10,6 +10,7 @@ import math
 from typing import Optional
 
 from src.commands.base_command import BaseCommand, CommandResult
+from src.core.feature_geometry_state import validate_marker_geometry
 from src.core.marker import Marker
 from src.services.db_service import DatabaseService
 
@@ -54,6 +55,9 @@ class CreateMarkerCommand(BaseCommand):
         """
         try:
             _validate_anchor(self._marker.x, self._marker.y)
+            if self._actual_marker_id is None:
+                # A redo replays the saved shape, even one older rules allowed.
+                validate_marker_geometry(self._marker)
             existing = db_service.get_marker_by_composite(
                 self._marker.map_id,
                 self._marker.object_id,
@@ -182,6 +186,7 @@ class UpdateMarkerCommand(BaseCommand):
 
             self._new_marker = dataclasses.replace(current, **clean_data)
             _validate_anchor(self._new_marker.x, self._new_marker.y)
+            validate_marker_geometry(self._new_marker, current)
 
             db_service.insert_marker(self._new_marker)
             self._is_executed = True

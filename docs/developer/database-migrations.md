@@ -72,8 +72,9 @@ Migration `006_ordered_command_history` resets legacy command history to establi
 an ordered undo/redo manifest, even when relation formats were already normalized.
 The pre-upgrade recovery bundle retains the original history and its artifacts.
 New commands use per-world version-2 stack metadata; reopening a current world
-does not reset it again. Migration `005_region_holes` remains a format gate that
-preserves existing geometry payloads.
+does not reset it again. Migrations `005_region_holes` and `012_region_multipart`
+are format gates. They change no rows, but stop older builds from opening a world
+whose regions they would misread: with holes, and with several parts.
 External command artifacts are never deleted by migrations. When existing history
 is reset, startup tells the user where it was archived.
 

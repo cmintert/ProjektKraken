@@ -63,8 +63,20 @@ class FeatureGeometryRepository(BaseRepository):
         replacement: Sequence[FeatureGeometryState | dict[str, Any]],
         *,
         expected_snapshot: list[dict[str, Any]] | None = None,
+        replay: bool = False,
     ) -> list[dict[str, Any]]:
-        """Atomically replace all states belonging to one marker."""
+        """Atomically replace all states belonging to one marker.
+
+        Only geometry that differs from the stored state with the same ID is
+        validated, so an invalid outline from an older build does not block
+        edits to other states.
+
+        Args:
+            marker_id: The feature whose states are replaced.
+            replacement: The complete new set of states.
+            expected_snapshot: Reject the write unless this is still stored.
+            replay: Restore recorded history exactly, without new geometry rules.
+        """
         connection = self._require_connection()
         marker_row = connection.execute(
             "SELECT feature_type FROM markers WHERE id = ?", (marker_id,)
@@ -72,6 +84,7 @@ class FeatureGeometryRepository(BaseRepository):
         if marker_row is None:
             raise ValueError(f"Marker not found: {marker_id}")
         feature_type = str(marker_row["feature_type"])
+        stored = {state.id: state for state in self.get_states(marker_id)}
         prepared: list[FeatureGeometryState] = []
         dates: set[float] = set()
         ids: set[str] = set()
@@ -89,8 +102,14 @@ class FeatureGeometryRepository(BaseRepository):
                 raise ValueError("A feature cannot have two states on the same date.")
             if state.id in ids:
                 raise ValueError("Geometry-state IDs must be unique.")
-            validate_feature_geometry(feature_type, state.geometry)
-            anchor_x, anchor_y = calculate_feature_anchor(state.geometry)
+            previous = stored.get(state.id)
+            if replay:
+                anchor_x, anchor_y = state.anchor_x, state.anchor_y
+            elif previous is not None and previous.geometry == state.geometry:
+                anchor_x, anchor_y = previous.anchor_x, previous.anchor_y
+            else:
+                validate_feature_geometry(feature_type, state.geometry)
+                anchor_x, anchor_y = calculate_feature_anchor(state.geometry)
             prepared.append(
                 FeatureGeometryState(
                     id=state.id,

@@ -789,7 +789,8 @@ def test_mention_upgrade_preserves_rows_and_reopens(
     with closing(DatabaseService(str(path), read_only=True)) as service:
         service.connect()
         assert service.migration_status["pending_steps"] == [
-            "011_strict_mention_guards"
+            "011_strict_mention_guards",
+            "012_region_multipart",
         ]
     assert path.read_bytes() == before
     assert not recovery_directory.exists()
@@ -974,3 +975,55 @@ def test_attachment_undo_trash_is_verified_and_archived(tmp_path):
     ).read_bytes() == trash.read_bytes()
     assert service.migration_status["history_archived"] is True
     service.close()
+
+
+def test_multipart_gate_preserves_v11_and_blocks_older_builds(
+    mention_world_v10, monkeypatch
+):
+    path = mention_world_v10
+    outline = json.dumps(
+        [{"x": 0.1, "y": 0.1}, {"x": 0.4, "y": 0.4}, {"x": 0.4, "y": 0.1}]
+    )
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        runner._apply(conn, 11)
+        runner._stamp(conn, 11, steps.MIGRATION_IDS[10], "upgraded")
+        conn.execute(
+            "INSERT INTO maps (id,name,image_path) VALUES ('map','Map','map.png')"
+        )
+        conn.execute(
+            "INSERT INTO markers "
+            "(id,map_id,object_id,object_type,x,y,feature_type,geometry) "
+            "VALUES ('marker','map',?,'entity',0.1,0.2,'region',?)",
+            (SOURCE_ID, outline),
+        )
+        conn.commit()
+
+    def content(conn):
+        return [
+            [tuple(row) for row in conn.execute(f"SELECT * FROM {table}")]
+            for table in ("markers", "relations", "command_history")
+        ]
+
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        before = content(conn)
+        assert before[0] and before[2]
+        status = prepare_database(conn, str(path))
+        assert status["upgraded_from"] == 11
+        assert not status["history_archived"]
+        assert content(conn) == before
+    backup = Path(status["recovery_path"]) / "database.kraken"
+    with closing(sqlite3.connect(backup)) as conn:
+        assert content(conn) == before
+        assert conn.execute(
+            "SELECT value FROM system_meta WHERE key='schema_version'"
+        ).fetchone() == ("11",)
+
+    monkeypatch.setattr(steps, "MIGRATION_IDS", steps.MIGRATION_IDS[:11])
+    monkeypatch.setattr(steps, "CURRENT_VERSION", 11)
+    upgraded = path.read_bytes()
+    with closing(sqlite3.connect(path)) as conn:
+        with pytest.raises(MigrationError, match="version 12 is not supported"):
+            prepare_database(conn, str(path))
+    assert path.read_bytes() == upgraded

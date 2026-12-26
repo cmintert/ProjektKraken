@@ -29,6 +29,7 @@ MIGRATION_IDS = (
     "009_mcp_changes",
     "010_mcp_media",
     "011_strict_mention_guards",
+    "012_region_multipart",
 )
 CURRENT_VERSION = len(MIGRATION_IDS)
 STRUCTURAL_VERSION = 1
@@ -41,6 +42,7 @@ PORTABLE_HISTORY_INDEX_VERSION = 8
 MCP_VERSION = 9
 MEDIA_VERSION = 10
 STRICT_MENTIONS_VERSION = 11
+REGION_MULTIPART_VERSION = 12
 LEGACY_POINT_FIELDS = 3
 COORDINATE_FIELDS = 2
 LEGACY_FOREIGN_KEY_TABLES = ("markers", "event_tags", "entity_tags")

@@ -343,7 +343,10 @@ class MapFeature:
         geometry: Geometry | None = None
         if isinstance(geometry_raw, list):
             geometry = geometry_raw
-        elif isinstance(geometry_raw, dict) and set(geometry_raw) == {"outer", "holes"}:
+        elif isinstance(geometry_raw, dict) and set(geometry_raw) in (
+            {"outer", "holes"},
+            {"polygons"},
+        ):
             geometry = cast(Geometry, geometry_raw)
 
         style_raw = data.get("style")

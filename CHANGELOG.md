@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** f4a7f2fa
+**Commit:** ca4e14e9
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-26)* **Multipart region storage**. World schema 12 can hold regions with several parts. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. New or changed region outlines must be valid, while existing invalid outlines still load and do not block other edits. No tool creates multipart regions yet. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 
 - *(2026-12-26)* **Multipart region model**. Added a domain model for regions with several parts and holes, with validation, measurement and a merge of parts that share area or border. Nothing saves or draws multipart regions yet. [KRT-279](https://linear.app/projektkraken/issue/KRT-279)
 

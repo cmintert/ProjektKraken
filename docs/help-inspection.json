@@ -10580,14 +10580,14 @@
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "ReplaceFeatureGeometryStatesCommand.execute",
-      "sha256": "a2a29a83735929693bfdfccf71ffcf174190b7f4b154b6a90050d81e24586082",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "af37518215cda13be20463d152a28ff547dba7ab26a4a9edc4f3722165ffddfc",
+      "review_note": "KRT-280 validates only dated shapes that a new edit changes; redo replays the recorded shape. Border edits already refuse an invalid shape before saving and keep the edit open, so the task explanations remain accurate; the Map guide now states the outline rule."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "ReplaceFeatureGeometryStatesCommand.undo",
-      "sha256": "f69941fc44f9fe12ec71c6edcbdb2a5a25f9957ae7656d74e61c668e2342c7f1",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "1de68cd8e6667330dc94adb256e80e36cb283e849a280bd12486d40341d4d1ea",
+      "review_note": "KRT-280 restores the recorded shape exactly, including outlines saved before the stricter checks. Undo keeps its meaning, so the explanations remain accurate."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",
@@ -10598,8 +10598,8 @@
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "UpdateFeatureBaseGeometryCommand.undo",
-      "sha256": "4feef7711bcb866b3561d97ded07d0b46d620795d0ef32dc7edfcd5e6fa4eea6",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "724cdf40982c00a9a18594000fb4ec2890871de16a9fe81061ff57c04f547d10",
+      "review_note": "KRT-280 restores the recorded shape exactly, including outlines saved before the stricter checks. Undo keeps its meaning, so the explanations remain accurate."
     },
     {
       "source": "src/commands/icon_library_commands.py",
@@ -10880,8 +10880,8 @@
     {
       "source": "src/commands/marker_commands.py",
       "symbol": "CreateMarkerCommand.execute",
-      "sha256": "a2c2b08c636c7d60666fd1e0645c8087f0b04ec7a0fbce9e46d65af2f887c37c",
-      "review_note": "KRT-104 rejects nonfinite or out-of-range normalized positions before marker creation. Map clicks provide valid positions, so Add Marker Help remains accurate."
+      "sha256": "a82c6208cdd25f47c4025d6e092b12e37b053188b2465788aecf57361484a7c2",
+      "review_note": "KRT-104 rejects nonfinite or out-of-range normalized positions before marker creation. Map clicks provide valid positions, so Add Marker Help remains accurate. KRT-280 also rejects invalid region outlines. The drawing tool already refuses them and keeps the drawing, so drawing explanations remain accurate."
     },
     {
       "source": "src/commands/marker_commands.py",
@@ -10928,8 +10928,8 @@
     {
       "source": "src/commands/marker_commands.py",
       "symbol": "UpdateMarkerCommand.execute",
-      "sha256": "407fa38c698b9049b527c57ba1ac5f82313bcaf0b41da0469e43e9da45ab7284",
-      "review_note": "KRT-104 applies the same normalized position guard before updating a marker. Existing map move Help describes valid GUI movement and needs no wording change."
+      "sha256": "9042db7d980e101fae87401c4d22764554d8bcac0cafc40942775cc640d5acde",
+      "review_note": "KRT-104 applies the same normalized position guard before updating a marker. Existing map move Help describes valid GUI movement and needs no wording change. KRT-280 also rejects a changed region outline that is invalid; label, style and position changes are unaffected, so the explanations remain accurate."
     },
     {
       "source": "src/commands/marker_commands.py",

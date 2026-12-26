@@ -8,7 +8,10 @@ from collections.abc import Sequence
 from typing import Any
 
 from src.commands.base_command import BaseCommand, CommandResult
-from src.core.feature_geometry_state import FeatureGeometryState
+from src.core.feature_geometry_state import (
+    FeatureGeometryState,
+    validate_marker_geometry,
+)
 from src.services.db_service import DatabaseService
 
 
@@ -48,6 +51,7 @@ class ReplaceFeatureGeometryStatesCommand(BaseCommand):
                     self.marker_id,
                     replacement,
                     expected_snapshot=copy.deepcopy(self.before_snapshot),
+                    replay=self.after_snapshot is not None,
                 )
             )
             self._is_executed = True
@@ -73,6 +77,7 @@ class ReplaceFeatureGeometryStatesCommand(BaseCommand):
                 self.marker_id,
                 copy.deepcopy(self.before_snapshot),
                 expected_snapshot=copy.deepcopy(self.after_snapshot),
+                replay=True,
             )
             self._is_executed = False
             return CommandResult(
@@ -144,6 +149,8 @@ class UpdateFeatureBaseGeometryCommand(BaseCommand):
         db_service: DatabaseService,
         expected: dict[str, Any],
         replacement: dict[str, Any],
+        *,
+        replay: bool = False,
     ) -> str:
         with db_service.transaction():
             marker = db_service.get_marker(self.marker_id)
@@ -152,7 +159,10 @@ class UpdateFeatureBaseGeometryCommand(BaseCommand):
             current = {"geometry": marker.geometry, "x": marker.x, "y": marker.y}
             if current != expected:
                 raise ValueError("Base geometry changed while you were editing.")
-            db_service.insert_marker(dataclasses.replace(marker, **replacement))
+            updated = dataclasses.replace(marker, **replacement)
+            if not replay:
+                validate_marker_geometry(updated, marker)
+            db_service.insert_marker(updated)
             return marker.map_id
 
     def execute(self, db_service: DatabaseService) -> CommandResult:
@@ -172,7 +182,9 @@ class UpdateFeatureBaseGeometryCommand(BaseCommand):
     def undo(self, db_service: DatabaseService) -> CommandResult:
         """Restore geometry while preserving unrelated current marker fields."""
         try:
-            map_id = self._replace(db_service, self.update_data, self.before)
+            map_id = self._replace(
+                db_service, self.update_data, self.before, replay=True
+            )
             self._is_executed = False
             return CommandResult(
                 True,

@@ -8,7 +8,7 @@ a new value for the caller to disclose before it is saved.
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any
 
 from src.core.region_geometry import (
     Geometry,
@@ -16,19 +16,11 @@ from src.core.region_geometry import (
     RegionPayload,
     RegionPolygon,
     feature_anchor,
+    geometry_rings,
 )
 
 if TYPE_CHECKING:
     from shapely.geometry import MultiPolygon, Polygon
-
-
-class MultiRegionPayload(TypedDict):
-    """Stored region with two or more parts."""
-
-    polygons: list[RegionPayload]
-
-
-RegionValue = Geometry | MultiRegionPayload
 
 
 class RegionPartError(ValueError):
@@ -70,18 +62,14 @@ class RegionGeometry:
         except (KeyError, TypeError) as exc:
             raise ValueError("Unrecognized region geometry.") from exc
 
-    def to_geometry(self) -> RegionValue:
+    def to_geometry(self) -> Geometry:
         """Encode, keeping the historical formats for a single part."""
         if len(self.parts) == 1:
             return self.parts[0].to_geometry()
         payloads: list[RegionPayload] = []
         for part in self.parts:
-            encoded = part.to_geometry()
-            payloads.append(
-                {"outer": encoded, "holes": []}
-                if isinstance(encoded, list)
-                else encoded
-            )
+            outer, *holes = geometry_rings(part.to_geometry())
+            payloads.append({"outer": outer, "holes": holes})
         return {"polygons": payloads}
 
     @property
@@ -101,12 +89,7 @@ class RegionGeometry:
 
     def anchor(self) -> Point:
         """Anchor a single part as before, otherwise inside the largest part."""
-        if len(self.parts) == 1:
-            return feature_anchor(self.parts[0].to_geometry())
-        # max() keeps the first of equally large parts.
-        largest = max(self.parts, key=lambda part: part.area)
-        point = largest.validated().representative_point()
-        return (float(point.x), float(point.y))
+        return feature_anchor(self.to_geometry())
 
     def validated(self) -> "Polygon | MultiPolygon":
         """Construct a GEOS shape without merging or repairing anything.

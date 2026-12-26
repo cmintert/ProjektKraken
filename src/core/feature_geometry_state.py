@@ -13,50 +13,88 @@ from typing import Any, Literal, Sequence
 from src.core.marker import FEATURE_TYPE_PATH, FEATURE_TYPE_REGION, MapFeature
 from src.core.region_geometry import (
     Geometry,
-    RegionPolygon,
+    Ring,
     feature_anchor,
     geometry_rings,
+    map_rings,
     ring_points,
 )
+from src.core.region_multipart import RegionGeometry
 
 GeometrySource = Literal["base", "dated"]
 
 
 def validate_feature_geometry(feature_type: str, geometry: Geometry) -> None:
-    """Validate one normalized path or region geometry.
+    """Validate geometry that is about to be written; never repair it.
+
+    Stored outlines from older builds may fail these rules. They stay loadable,
+    so call this only for geometry that a write introduces or changes.
 
     Args:
         feature_type: Map feature discriminator.
         geometry: Normalized coordinate dictionaries.
 
     Raises:
-        ValueError: If the feature type or coordinates are invalid.
+        ValueError: If the feature type, structure or coordinates are invalid.
     """
     minimum = 2 if feature_type == FEATURE_TYPE_PATH else 3
     if feature_type not in {FEATURE_TYPE_PATH, FEATURE_TYPE_REGION}:
-        raise ValueError("Dated geometry is available only for paths and regions.")
-    if isinstance(geometry, dict):
-        if feature_type != FEATURE_TYPE_REGION:
-            raise ValueError("Only regions can have holes.")
-        RegionPolygon.from_geometry(geometry).validated()
+        raise ValueError("Only paths and regions have editable geometry.")
+    if isinstance(geometry, list):
+        if len(geometry) < minimum:
+            raise ValueError(
+                f"{feature_type.title()} geometry requires at least {minimum} vertices."
+            )
+        _validate_vertices(geometry)
+        if feature_type == FEATURE_TYPE_PATH:
+            return
+    elif feature_type != FEATURE_TYPE_REGION:
+        raise ValueError("Only regions can have holes or several parts.")
+    region = RegionGeometry.from_geometry(geometry)
+    for ring in geometry_rings(geometry):
+        _validate_vertices(ring)
+    if len(region.parts) > 1:
+        region.validated()
         return
-    if len(geometry) < minimum:
-        raise ValueError(
-            f"{feature_type.title()} geometry requires at least {minimum} vertices."
-        )
-    for point in geometry:
-        if set(point) != {"x", "y"}:
+    if isinstance(geometry, dict) and "polygons" in geometry:
+        raise ValueError("A region with one part must use the one-part format.")
+    region.parts[0].validated()
+
+
+def _validate_vertices(ring: Ring) -> None:
+    for point in ring:
+        if not isinstance(point, dict) or set(point) != {"x", "y"}:
             raise ValueError("Every geometry vertex must contain only x and y.")
-        x = float(point["x"])
-        y = float(point["y"])
+        x, y = point["x"], point["y"]
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (x, y)):
+            raise ValueError("Geometry coordinates must be numbers.")
         if not math.isfinite(x) or not math.isfinite(y):
             raise ValueError("Geometry coordinates must be finite.")
         if not 0.0 <= x <= 1.0 or not 0.0 <= y <= 1.0:
             raise ValueError("Geometry coordinates must be between 0.0 and 1.0.")
 
 
+def validate_marker_geometry(
+    marker: MapFeature, previous: MapFeature | None = None
+) -> None:
+    """Validate region geometry a marker write introduces or changes.
+
+    Raises:
+        ValueError: If changed geometry is invalid for the marker's type.
+    """
+    if not marker.geometry:
+        return
+    if previous is not None and (marker.feature_type, marker.geometry) == (
+        previous.feature_type,
+        previous.geometry,
+    ):
+        return
+    if marker.is_region or isinstance(marker.geometry, dict):
+        validate_feature_geometry(marker.feature_type, marker.geometry)
+
+
 def calculate_feature_anchor(geometry: Geometry) -> tuple[float, float]:
-    """Return the existing arithmetic-mean anchor for a geometry."""
+    """Return the stored anchor position for a geometry."""
     return feature_anchor(geometry)
 
 
@@ -89,16 +127,9 @@ class FeatureGeometryState:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "FeatureGeometryState":
         """Reconstruct a state from a repository or command snapshot."""
-        raw: Geometry = data["geometry"]
-        outer, *holes = geometry_rings(raw)
-
-        def decode(ring: list[dict[str, float]]) -> list[dict[str, float]]:
-            return [{"x": x, "y": y} for x, y in ring_points(ring)]
-
-        geometry: Geometry = (
-            {"outer": decode(outer), "holes": [decode(ring) for ring in holes]}
-            if holes
-            else decode(outer)
+        geometry = map_rings(
+            data["geometry"],
+            lambda ring: [{"x": x, "y": y} for x, y in ring_points(ring)],
         )
         return cls(
             id=str(data.get("id") or uuid.uuid4()),
