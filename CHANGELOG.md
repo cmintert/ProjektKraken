@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** 84158a9e
+**Commit:** f4a7f2fa
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-26)* **Multipart region model**. Added a domain model for regions with several parts and holes, with validation, measurement and a merge of parts that share area or border. Nothing saves or draws multipart regions yet. [KRT-279](https://linear.app/projektkraken/issue/KRT-279)
 
 - *(2026-12-25)* **Offline Help verification**. Check required topics and manual links in CI, document review expectations, verify archived resources and exercise extracted Windows Help at two scales. Test draft scrolling and redo across F1. [KRT-90](https://linear.app/projektkraken/issue/KRT-90) and [KRT-91](https://linear.app/projektkraken/issue/KRT-91)
 
