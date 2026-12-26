@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPixmap, QTransform
 from PySide6.QtWidgets import QGraphicsPixmapItem
 
+from src.cli.region_multipart_probe import probe_multipart_region
 from src.cli.region_package_probe import probe_region_geometry
 from src.commands.feature_geometry_commands import ReplaceFeatureGeometryStatesCommand
 from src.core.border_trace import RingPosition, border_routes, simple_draft
@@ -21,17 +22,36 @@ from src.core.region_cut import cut_region
 from src.core.region_geometry import RegionPolygon
 from src.core.spatial_geometry import SpatialGeometry, relate_geometries
 from src.gui.widgets.map.map_graphics_view import MapGraphicsView
+from src.services.db_service import DatabaseService
 from src.services.raster_image_analysis import sample_raster_region_semantics
 
 pytestmark = pytest.mark.ci_fast
 
 
 def test_package_probe_reopens_a_real_database():
-    assert probe_region_geometry()["lake_center_relations"] == (
-        "inside",
-        "separate",
-        "inside",
-    )
+    evidence = probe_region_geometry()
+    assert evidence["lake_center_relations"] == ("inside", "separate", "inside")
+    assert evidence["multipart"] == {
+        "parts": 3,
+        "same_id_and_part_order": True,
+        "undo_redo": True,
+        "backup_restored": True,
+        "relations": {"lake": "separate", "island": "inside", "islet": "inside"},
+    }
+
+
+def test_package_probe_notices_a_changed_part_order(monkeypatch):
+    read = DatabaseService.get_marker
+
+    def reordered(service, marker_id):
+        marker = read(service, marker_id)
+        if isinstance(marker.geometry, dict) and "polygons" in marker.geometry:
+            marker.geometry["polygons"].reverse()
+        return marker
+
+    monkeypatch.setattr(DatabaseService, "get_marker", reordered)
+    with pytest.raises(RuntimeError, match="changed after saving and reopening"):
+        probe_multipart_region()
 
 
 def _rectangle(x0, y0, x1, y1):

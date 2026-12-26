@@ -4,6 +4,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from src.cli.region_multipart_probe import probe_multipart_region
 from src.commands.neighbor_region_command import CreateNeighborRegionCommand
 from src.core.feature_geometry_state import (
     FeatureGeometryState,
@@ -39,6 +40,7 @@ def probe_region_geometry() -> dict[str, object]:
         "reopened": True,
         "lake_center_relations": relations,
         "neighbor_creation": True,
+        "multipart": probe_multipart_region(),
     }
 
 
