@@ -17,7 +17,8 @@ from src.core.feature_geometry_state import (
 )
 from src.core.map import Map
 from src.core.marker import Marker
-from src.core.region_geometry import RegionPolygon, cut_region
+from src.core.region_cut import cut_region
+from src.core.region_geometry import RegionPolygon
 from src.core.spatial_geometry import SpatialGeometry, relate_geometries
 from src.gui.widgets.map.map_graphics_view import MapGraphicsView
 from src.services.raster_image_analysis import sample_raster_region_semantics

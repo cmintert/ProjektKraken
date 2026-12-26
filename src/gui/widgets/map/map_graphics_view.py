@@ -2147,13 +2147,13 @@ class MapGraphicsView(QGraphicsView):
             pan.end()
         return super().viewportEvent(event)
 
-    def _handle_cut_mouse_press(self, event: QMouseEvent) -> bool:
+    def _handle_region_step_press(self, event: QMouseEvent) -> bool:
         if event.button() != Qt.MouseButton.LeftButton:
             return False
         map_widget = self._find_map_widget()
-        if map_widget is None or not map_widget.region_cut_controls.active:
+        if map_widget is None or not map_widget.region_edit_tools.active:
             return False
-        if not map_widget.region_cut_controls.handle_mouse_press(
+        if not map_widget.region_edit_tools.handle_mouse_press(
             self.mapToScene(event.position().toPoint())
         ):
             return False
@@ -2163,7 +2163,7 @@ class MapGraphicsView(QGraphicsView):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Handle mouse press: raster edit, drawing, calibration, or normal."""
         # Space held-to-pan takes absolute priority over every sub-system.
-        if self._space_pan.press(event) or self._handle_cut_mouse_press(event):
+        if self._space_pan.press(event) or self._handle_region_step_press(event):
             return
 
         # Raster editing mode (highest priority).

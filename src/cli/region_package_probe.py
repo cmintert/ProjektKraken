@@ -11,7 +11,8 @@ from src.core.feature_geometry_state import (
 )
 from src.core.map import Map
 from src.core.marker import Marker
-from src.core.region_geometry import RegionPolygon, cut_region, feature_anchor
+from src.core.region_cut import cut_region
+from src.core.region_geometry import RegionPolygon, feature_anchor
 from src.core.spatial_geometry import SpatialGeometry, relate_geometries
 from src.services.db_service import DatabaseService
 

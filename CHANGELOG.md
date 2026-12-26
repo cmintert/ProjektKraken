@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** 1ddf954b
+**Commit:** 3d2897d9
 ---
 
 # Changelog
@@ -13,11 +13,13 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- *(2026-12-26)* **Multipart region editing**. Add and remove separate parts, fill holes and drag any vertex while editing a region border. Cuts and neighboring regions that split into pieces now stay together as one region. Kraken previews and names parts that will merge before you confirm. Confirm and Cancel stay visible when the edit controls grow. [KRT-282](https://linear.app/projektkraken/issue/KRT-282)
+
 - *(2026-12-26)* **Multipart region reading**. Maps, measurements, spatial context, raster sampling, connected maps and MCP map reads now handle every part of a region, including islands in lakes. The map tooltip shows the number of parts. [KRT-281](https://linear.app/projektkraken/issue/KRT-281)
 
-- *(2026-12-26)* **Multipart region storage**. World schema 12 can hold regions with several parts. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. New or changed region outlines must be valid, while existing invalid outlines still load and do not block other edits. No tool creates multipart regions yet. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
+- *(2026-12-26)* **Multipart region storage**. World schema 12 can hold regions with several parts. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. New or changed region outlines must be valid, while existing invalid outlines still load and do not block other edits. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 
-- *(2026-12-26)* **Multipart region model**. Added a domain model for regions with several parts and holes, with validation, measurement and a merge of parts that share area or border. Nothing saves or draws multipart regions yet. [KRT-279](https://linear.app/projektkraken/issue/KRT-279)
+- *(2026-12-26)* **Multipart region model**. Added a domain model for regions with several parts and holes, with validation, measurement and a merge of parts that share area or border. [KRT-279](https://linear.app/projektkraken/issue/KRT-279)
 
 - *(2026-12-25)* **Offline Help verification**. Check required topics and manual links in CI, document review expectations, verify archived resources and exercise extracted Windows Help at two scales. Test draft scrolling and redo across F1. [KRT-90](https://linear.app/projektkraken/issue/KRT-90) and [KRT-91](https://linear.app/projektkraken/issue/KRT-91)
 

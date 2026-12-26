@@ -74,7 +74,7 @@ from src.gui.widgets.map.map_layer_panel import MapLayerPanel
 from src.gui.widgets.map.marker_item import MarkerItem
 from src.gui.widgets.map.neighbor_region_controls import NeighborRegionControls
 from src.gui.widgets.map.raster_legend_widget import RasterLegendWidget
-from src.gui.widgets.map.region_cut_controls import RegionCutControls
+from src.gui.widgets.map.region_edit_tools import RegionEditTools
 from src.gui.widgets.menu_section import add_menu_section
 from src.gui.widgets.standard_buttons import StandardButton as QPushButton
 
@@ -711,11 +711,11 @@ class MapWidget(
         self.geometry_draft_feedback.setWordWrap(True)
         self.geometry_draft_feedback.hide()
         geometry_layout.addWidget(self.geometry_draft_feedback)
-        self.region_cut_controls = RegionCutControls(
+        self.region_edit_tools = RegionEditTools(
             self.view, self.feature_geometry_edit_strip
         )
-        self.region_cut_controls.mode_changed.connect(self._update_mode_indicator)
-        geometry_layout.addWidget(self.region_cut_controls)
+        self.region_edit_tools.mode_changed.connect(self._update_mode_indicator)
+        geometry_layout.addWidget(self.region_edit_tools)
         self.btn_smooth_path = self._build_smooth_path_button()
         geometry_layout.addWidget(
             self.btn_smooth_path, alignment=Qt.AlignmentFlag.AlignLeft
@@ -1255,6 +1255,10 @@ class MapWidget(
         self.view.drawing_cancelled.connect(self._on_drawing_cancelled)
         self.view.feature_style_changed.connect(self.feature_style_changed.emit)
         self.view.feature_geometry_changed.connect(self.feature_geometry_changed.emit)
+        # Strips above the map resize it without resizing this widget.
+        self.view.viewport_resized.connect(
+            lambda _event: self._update_map_edit_action_position()
+        )
         self.view.feature_geometry_edit_requested.connect(
             self.feature_geometry_edit_requested.emit
         )
@@ -1710,7 +1714,7 @@ class MapWidget(
                 not self._feature_geometry_edit_pending
                 and self._feature_geometry_apply_available
                 and not self._feature_geometry_draft_error
-                and not self.region_cut_controls.active
+                and not self.region_edit_tools.active
             )
         return mode == "marker_appearance" or (
             mode == "footprint" and not self.view.footprint_edit_conflicted
@@ -1719,7 +1723,7 @@ class MapWidget(
     @Slot()
     def confirm_active_session(self) -> None:
         """Confirm the active step or save the parent geometry session."""
-        if self.region_cut_controls.confirm_step():
+        if self.region_edit_tools.confirm_step():
             return
         if self.view._drawing_tool.trace.active:
             self.view._drawing_tool.accept_trace()
@@ -1746,8 +1750,8 @@ class MapWidget(
         self._update_mode_indicator()
 
     def cancel_map_subtool(self) -> bool:
-        """Cancel an in-progress cut or trace before its parent edit."""
-        if self.region_cut_controls.close_cut():
+        """Cancel an in-progress cut, new part or trace before its parent edit."""
+        if self.region_edit_tools.close_step():
             return True
         trace = self.view._drawing_tool.trace
         if trace.active:
@@ -1763,7 +1767,7 @@ class MapWidget(
         """Discard the active map session without persisting its working copy."""
         if self._feature_geometry_edit_pending:
             return
-        self.region_cut_controls.close_cut()
+        self.region_edit_tools.close_step()
         mode = self.active_map_session_mode()
         if mode == "neighbor_region":
             self.neighbor_region_controls.cancel_requested.emit()
@@ -2135,11 +2139,13 @@ class MapWidget(
         self.geometry_draft_feedback.hide()
         self._feature_geometry_draft_error = ""
         self._feature_geometry_edit_pending = False
+        self.region_edit_tools.setEnabled(True)
         self._update_mode_indicator()
 
     def set_feature_geometry_edit_pending(self, pending: bool) -> None:
         """Disable shared edit actions while a geometry command is running."""
         self._feature_geometry_edit_pending = pending
+        self.region_edit_tools.setEnabled(not pending)
         self._update_mode_indicator()
 
     def set_feature_geometry_edit_available(
@@ -2169,7 +2175,7 @@ class MapWidget(
 
     def hide_feature_geometry_edit(self) -> None:
         """Hide working-copy controls after apply or cancellation."""
-        self.region_cut_controls.set_target(None)
+        self.region_edit_tools.set_target(None)
         self.feature_geometry_edit_strip.hide()
         self._feature_geometry_apply_available = True
         self._feature_geometry_draft_error = ""
@@ -2257,7 +2263,7 @@ class MapWidget(
         """Refresh locally styled map controls after a theme change."""
         self._apply_theme_styles()
         self.border_trace_controls.restyle()
-        self.region_cut_controls.restyle()
+        self.region_edit_tools.restyle()
         self.view._drawing_tool.restyle_preview()
 
     def _apply_mode_indicator_style(self, mode: str) -> None:
@@ -2390,7 +2396,7 @@ class MapWidget(
         )
         active = self.active_map_session_mode() is not None
         subtool_active = (
-            self.region_cut_controls.active
+            self.region_edit_tools.active
             or self.view._drawing_tool.trace.active
             or self.neighbor_region_controls.active
         )

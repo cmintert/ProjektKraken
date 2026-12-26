@@ -29,6 +29,7 @@ from src.core.feature_geometry_state import FeatureGeometryState
 from src.core.map import Map
 from src.core.marker import Marker
 from src.core.region_geometry import RegionPolygon
+from src.core.region_multipart import RegionGeometry
 from src.core.theme_manager import ThemeManager
 from src.gui.dialogs.map_object_picker_dialog import MapObjectChoice
 from src.gui.widgets.map.feature_actions import FeatureContext, feature_actions
@@ -240,7 +241,7 @@ def test_invalid_empty_and_no_overlap_are_not_accepted(neighbor, outline, status
     assert n.widget.view._drawing_tool.draft_points() == points
 
 
-def test_split_keeps_all_pieces_visible_and_unaccepted(neighbor):
+def test_split_saves_every_piece_as_one_region(neighbor):
     n = neighbor
     n.source.geometry = rectangle(0.45, 0, 0.55, 1).to_geometry()
     n.db.insert_marker(n.source)
@@ -248,8 +249,45 @@ def test_split_keeps_all_pieces_visible_and_unaccepted(neighbor):
     draw(n, rectangle(0.2, 0.2, 0.8, 0.8))
     n.coordinator.preview()
     assert n.coordinator._draft.result.status == "split"
-    assert len(n.coordinator._draft.result.polygons) == 2
-    assert not n.widget.neighbor_region_controls.use.isEnabled()
+    controls = n.widget.neighbor_region_controls
+    assert controls.message.text() == (
+        "The region will have 2 separate parts. Use result to keep it."
+    )
+    source = n.db.get_marker(n.source.id).to_dict()
+    n.coordinator.accept_result()
+    n.coordinator.save()
+    command = n.submitted[0]
+    assert command.execute(n.db).success
+
+    def created():
+        markers = n.db.get_markers_for_map(n.source.map_id)
+        return [marker for marker in markers if marker.id != n.source.id]
+
+    (saved,) = created()
+    assert len(saved.geometry["polygons"]) == 2
+    assert saved.compute_area() == pytest.approx(0.6 * 0.5)
+    assert n.db.get_marker(n.source.id).to_dict() == source
+    command = CompositeCommand.from_dict(command.to_dict())
+    command.undo(n.db)
+    assert created() == []
+    assert command.execute(n.db).success
+    assert created()[0].geometry == saved.geometry
+
+
+def test_multipart_source_can_shape_a_neighbor(neighbor):
+    n = neighbor
+    west, east = rectangle(0.1, 0.1, 0.3, 0.9), rectangle(0.7, 0.1, 0.9, 0.9)
+    n.source.geometry = RegionGeometry((west, east)).to_geometry()
+    n.db.insert_marker(n.source)
+    n.coordinator.on_markers_ready(n.source.map_id, [n.source.to_dict()])
+    draw(n, rectangle(0.2, 0.2, 0.8, 0.8))
+    accept(n)
+    n.coordinator.save()
+    assert n.submitted[0].execute(n.db).success
+    (saved,) = [
+        m for m in n.db.get_markers_for_map(n.source.map_id) if m.id != n.source.id
+    ]
+    assert saved.compute_area() == pytest.approx(0.4 * 0.6)
 
 
 def test_dated_source_can_create_a_region_with_a_hole(neighbor):

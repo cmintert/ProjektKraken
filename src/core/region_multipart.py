@@ -144,7 +144,7 @@ def merge_parts(geometry: RegionGeometry) -> MergeResult:
         union = normalize(union_all([shapes[index] for index in group]))
         if not isinstance(union, Polygon):
             raise RegionPartError(group, "These parts cannot be merged into one.")
-        part = _part_from_shape(union)
+        part = RegionPolygon.from_shape(union)
         try:
             part.validated()
         except ValueError as exc:
@@ -199,14 +199,3 @@ def _groups(count: int, pairs: list[tuple[int, int]]) -> list[tuple[int, ...]]:
         tuple(index for index in range(count) if group_of[index] == name)
         for name in sorted(set(group_of))
     ]
-
-
-def _part_from_shape(shape: "Polygon") -> RegionPolygon:
-    def ring(coords: Any) -> tuple[Point, ...]:
-        # GEOS repeats the first vertex to close each ring.
-        return tuple((float(x), float(y)) for x, y in list(coords)[:-1])
-
-    return RegionPolygon(
-        ring(shape.exterior.coords),
-        tuple(ring(inner.coords) for inner in shape.interiors),
-    )

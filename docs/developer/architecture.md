@@ -703,7 +703,7 @@ the existing submission signal. The coordinator owns the source/date snapshot,
 retained outline, preview and save acknowledgement. It participates in
 `MapEditTransitionCoordinator`; `TimeCoordinator` consumes an injected playhead
 guard. Widgets render supplied stages and emit intents; geometry subtraction stays
-in `core.region_geometry`.
+in `core.region_cut`.
 
 ```text
 Feature actions / drawing controls

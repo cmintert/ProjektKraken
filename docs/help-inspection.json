@@ -9902,6 +9902,16 @@
       "kind": "QComboBox"
     },
     {
+      "id": "region-piece",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-region-piece",
+      "source": "src/gui/widgets/map/region_parts_controls.py",
+      "symbol": "RegionPartsControls.__init__",
+      "binding": "self.pieces",
+      "label": "Part or hole to remove",
+      "kind": "QComboBox"
+    },
+    {
       "id": "feature.neighbor",
       "topic_id": "map.features",
       "target": "help-inspect-neighbor-region",
@@ -15535,8 +15545,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._build_feature_geometry_edit_strip",
-      "sha256": "e5c1a844175e7aa5ec696053a66eb962a9e24a3a7b926f56517c0179262525d9",
-      "review_note": "KRT-178 adds the path smoothing control to the geometry strip. Its own Help excerpt describes the new points. The region cutter and discard controls retain their existing behavior and explanations."
+      "sha256": "49996c5cdd78ab16cc474c376ff532828309d2f5bfa04487040d26460575f987",
+      "review_note": "KRT-282 hosts the cut and the new parts-and-holes controls together. The part or hole picker has its own Help excerpt. Smoothing and Discard and reload keep their behavior and explanations."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15661,8 +15671,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._connect_view_signals",
-      "sha256": "1218d502995cf81003abbb479b223240eb49f9da5cdb0615748282078f0ccc80",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d40cd9f440e79f591a86d06400a19760c01c1753234465db6a4c2ac043c97d9a",
+      "review_note": "KRT-282 repositions Confirm and Cancel when a strip resizes the map. No action or wording changes, so existing explanations remain accurate."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15763,8 +15773,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._on_theme_changed",
-      "sha256": "6326793d1184a4b53098a26a3c01f4ca1a442879e4e04ddc34c91225973c9498",
-      "review_note": "KRT-164: retained drawing/result previews restyle without accepting, clearing or persisting geometry. Existing theme behavior remains accurate."
+      "sha256": "a86e87e4b3af37b8585499b8f3a2fb84855f1ab93b257f74e49c1f9c5687a591",
+      "review_note": "KRT-282 also restyles the parts-and-holes controls and their previews. A theme switch still accepts, clears and saves nothing."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15859,8 +15869,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._update_mode_indicator",
-      "sha256": "5bfd2e1d535cf22f32364055b16c7dd5d368966151bcc3754e77a3bc64feafd9",
-      "review_note": "KRT-178 refreshes path smoothing availability when edit mode changes. Existing mode wording, shared confirmation, and cancellation still match their explanations."
+      "sha256": "812be0e27d6e05ed60088f84a6c32b67b871cd0875bf72a49e7891567e585690",
+      "review_note": "KRT-282 hides the shared Confirm and Cancel while a new part is drawn, as it already did for a cut. The maps task names Use part and Cancel part for that step."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15889,14 +15899,14 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget.cancel_active_session",
-      "sha256": "d7a4eaa5b694521854b7b6641d0cfc71b257b68d6f54461154ef098b0cc64cd1",
-      "review_note": "KRT-164: Cancel neighbor discards the retained session only when not saving; Escape unwinds preview/acceptance first. New maps task explains both."
+      "sha256": "1569e8edef5d231b58415719ef5eb31849d5e6495bfc8a972d268f449b8c645e",
+      "review_note": "KRT-282 also discards an unfinished new part when the whole border edit is canceled. This matches the Cancel explanation; neighbor handling is unchanged."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget.confirm_active_session",
-      "sha256": "ecbacce5d07bacc6859663cb5f1f2758081ec5065f53e94f94425effaf7d21a2",
-      "review_note": "KRT-164: Enter confirms active Trace first, then neighbor preview/use/save steps. Existing geometry Cut path remains first. Canonical maps task distinguishes local acceptance from saving."
+      "sha256": "49c73426c4993909ce41fa67d98c3c5cb539f93ea08e1a2aa738a333120cc47a",
+      "review_note": "KRT-282 lets Enter use a drawn part before it can save the border edit, matching the cut order. The maps task separates Use part from Confirm."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15907,8 +15917,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget.is_active_map_session_valid",
-      "sha256": "4babb4d7e6b48108fd2b987e53c8759bd3e580f6c3dedc0ea9f8470bf6648cf4",
-      "review_note": "KRT-170: stale hierarchy disables footprint Apply while retaining the preview and Cancel. Existing validation for other session modes is preserved."
+      "sha256": "fe6b8e73215c28873a00c35989b405daa4e5e5c49d716e67cea6c592ad8bb78c",
+      "review_note": "KRT-282 keeps Confirm unavailable while a new part is drawn, as for a cut. Other session modes keep their validation."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -18194,8 +18204,14 @@
     {
       "source": "src/gui/widgets/map/region_cut_controls.py",
       "symbol": "RegionCutControls.__init__",
-      "sha256": "6c0f118a9e9072ad13f780c77a1201b545c526a4b8f0e1741c25a7dea31ce5db",
-      "review_note": "KRT-165: reviewed Cut this region, Draw area to remove, Choose cutting region and Preview/Use/Cancel cut against Base and dated border edits. The named edited region is always cut; the chosen cutting region stays unchanged. Captions and canonical cutter Help explain both roles, local acceptance versus parent Confirm and Escape cancellation. Six-theme 320 px composed controls and both cutter routes passed persistence/undo/redo regressions. Native/human acceptance remains pending."
+      "sha256": "66a222eb0a6fd626596122a3e11c8ff73c4a3e05230cfa868a6d5ef8ecc3608c",
+      "review_note": "KRT-282 moved shared drawing behavior to a common base. Captions, cutter roles and cancellation are unchanged. The maps task now explains that a splitting cut is accepted and keeps every part in the region."
+    },
+    {
+      "source": "src/gui/widgets/map/region_parts_controls.py",
+      "symbol": "RegionPartsControls.__init__",
+      "sha256": "bf2cd2fb773834b530dc3e2e85eaa3cf231c727f5b64a060cbd23deca4a53793",
+      "review_note": "KRT-282: reviewed the part or hole picker, Add/Remove part, Remove hole and Use/Cancel part against the maps task and picker excerpt, including working-copy effect, last-part limit, merge preview and Escape order. Native/human acceptance remains pending."
     },
     {
       "source": "src/gui/widgets/map/neighbor_region_controls.py",
@@ -18218,20 +18234,20 @@
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.start",
-      "sha256": "3b663e7e8850e0c824b3165335a0c1c8445d678fce57618f597a80cf9f723795",
-      "review_note": "KRT-164: reviewed visible source and frozen displayed date; ordinary drawing stays separate against maps.md. Native/human acceptance is tracked separately."
+      "sha256": "c2b915272384a3d5c699457ef3a7e27f12aba402eaa2a3f5f1c2eaca35989910",
+      "review_note": "KRT-282 accepts a source region with several parts. The visible source and frozen date still match maps.md."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.preview",
-      "sha256": "9c79f0be86679704a804a320a89208a97df38cbf5f4a473de7ac38d23f6f230f",
-      "review_note": "KRT-164: reviewed drawing minus source, explicit source refresh, all-piece preview and rejected unchanged/empty/split/invalid output against maps.md. Native/human acceptance is tracked separately."
+      "sha256": "6ba650826eae3e7f7f745fef870726617b8fddd9b5e7ad35e23d617b453e3b47",
+      "review_note": "KRT-282 allows a split result and states its part count. maps.md now says all pieces are kept as one region and only empty or invalid results are refused."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.accept_result",
-      "sha256": "d1726d0eb4c14f445c178fac40c9c2845b423969b8ab32181ba4a2fb4e4e9cd9",
-      "review_note": "KRT-164: reviewed exact coordinates accepted locally without saving against maps.md. Native/human acceptance is tracked separately."
+      "sha256": "f3fa959b67cff51c6a5fb22b711a1a1a3c8942594c23286162345a9f3dafd1ec",
+      "review_note": "KRT-282 accepts every previewed piece as one local result. Use result still saves nothing, as maps.md explains."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",

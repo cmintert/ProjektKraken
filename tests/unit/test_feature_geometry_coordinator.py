@@ -204,7 +204,7 @@ def test_region_cut_controls_copy_cutter_at_the_fixed_edit_date(
         widget.feature_geometry_edit_requested.emit("object")
     window.timeline.time = 1200
     coordinator.on_playhead_changed(1200)
-    editor = widget.region_cut_controls
+    editor = widget.region_edit_tools.cut
     assert editor.start.isVisible()
     assert editor.start.text() == "Cut this region"
     qtbot.keyClick(editor.start, Qt.Key.Key_Space)

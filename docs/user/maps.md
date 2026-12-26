@@ -171,8 +171,9 @@ the unfinished neighbor. If the source border changes, preview again before savi
 > The source is unchanged. The new region has its own Base Geometry and does not
 > follow later source edits. Existence dates are separate; none are added for you.
 
-One connected result, including holes, can be saved. Empty, invalid or disconnected
-results cannot be accepted; split pieces are all shown and none are silently dropped.
+If the source splits your outline, the preview shows every piece and states how many
+separate parts the new region will have. **Use result** keeps them all as one region.
+Empty or invalid results cannot be accepted.
 If there is no overlap, return to drawing and cross the source border.
 View the saved regions together to verify their shared edge. Undo removes the new
 region; when its linked object was created with it, that creation is undone too.
@@ -253,10 +254,41 @@ region (Difference); other regions stay unchanged.
 > not save it. Confirm saves the parent border edit. Cancel cut or Escape discards
 > the cutter and keeps the parent edit open; a further Escape discards that edit.
 
-An invalid cut, a cut that removes the whole region, or one that splits it into
-separate pieces cannot be accepted. Cancel the cut and choose a different cutter.
-An area wholly inside the border becomes a hole; a cutter crossing the outer
-border trims the outline. Later dated shapes remain unchanged.
+An invalid cut or a cut that removes the whole region cannot be accepted. Cancel the
+cut and choose a different cutter. An area wholly inside the border becomes a hole;
+a cutter crossing the outer border trims the outline. A cut right through the region
+splits it: the preview states the number of separate parts, and all of them stay in
+the same region. Later dated shapes remain unchanged.
+
+### Change the parts and holes of a region
+
+One region can have several separate parts, such as a mainland and its islands. All
+parts share the region's name, appearance and linked Entity or Event.
+
+1. Start editing the region's border at the intended date, or choose Base Geometry
+   in **Manage historical borders…**.
+2. Open **Parts and holes**. It opens by itself when a region has several parts.
+3. Make the change:
+   - To add an area, choose **Add part**, click at least three points on the map,
+     then choose **Use part**. Draw inside a hole to add an island in a lake.
+   - To remove an area, choose it in the list, then choose **Remove part**.
+   - To fill a hole, choose it in the list, then choose **Remove hole**.
+4. Drag the vertices of any part or hole to adjust its border.
+5. Choose **Confirm** to save all changes as one undoable operation.
+
+(help-inspect-region-piece)=
+
+> Part or hole to remove lists every separate part of the region and the holes in
+> each part. Choosing one highlights it on the map and changes nothing. Remove part
+> deletes the chosen area; Remove hole fills the chosen hole. Both change only the
+> working copy until Confirm saves the border edit. A region keeps at least one part.
+> Parts that overlap or share a border merge into one when you save; Kraken names
+> them and previews the merged shape first. Parts that touch only at a point stay
+> separate.
+
+**Cancel part** or **Escape** discards the part you are drawing and keeps the border
+edit open; a further **Escape** discards that edit. To avoid an announced merge, move
+the parts apart before you choose **Confirm**.
 
 (help-map-visibility)=
 
