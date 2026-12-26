@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-25
-**Commit:** d5d61111
+**Last Updated:** 2026-12-26
+**Commit:** 84158a9e
 ---
 
 # Changelog
@@ -51,6 +51,10 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-22)* **Project Explorer (KRT-260)**. Refresh Entities and Events after multi-record MCP changesets, undo and redo. Added regression tests for direct commits, reviewed changes and restored history.
 
 ### Changed
+
+- *(2026-12-26)* **Agent guidance**. Told agents that do not auto-discover
+  `.agents/skills/` to check skill descriptions before starting a task and follow
+  any that match.
 
 - *(2026-12-23)* **Local AI access (KRT-261)**. Connect an identified assistant in one setup, preview session permissions and optionally remember world preferences. Image imports are included by default when confirming authoring. Same-mode extensions retain existing access, and denied requests preserve staged images. MCP now describes changeset operations and accepts up to 50 operations within 128 KiB.
 

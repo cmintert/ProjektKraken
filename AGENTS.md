@@ -119,6 +119,9 @@
 
 - `.agents/skills/` is the canonical home for ProjektKraken-specific Codex
   workflows. Keep project-only skills there rather than installing global copies.
+- Agents that do not auto-discover `.agents/skills/` must check the `description`
+  of each `.agents/skills/*/SKILL.md` before starting a task, and read and follow
+  any that match.
 
 ## Strangler Migration Guardrails
 
