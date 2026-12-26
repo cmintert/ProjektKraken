@@ -269,3 +269,36 @@ def test_followers_of_a_timed_date_keep_the_time_and_offset(offset):
         day + 37800 / 86400 + (0.5 if offset["unit"] == "days" else 0.25),
         abs=1e-9,
     )
+
+
+@pytest.mark.parametrize("subject", ["treaty", "feast"])
+@pytest.mark.parametrize(
+    ("year", "gap_days"),
+    [
+        (1218, 1e-10),
+        (1218, 2.0**-30),
+        (1218, 1 / 86400),
+        (300_000_000, 2.0**-16),
+    ],
+)
+def test_even_a_tiny_chronology_gap_narrows_the_date(year, gap_days, subject):
+    midnight = CONVERTER.start_of_day(year, 3, 12)
+    expression = TemporalExpression(
+        calendar_id=CALENDAR.id, year=year, month=3, day=12
+    ).to_dict()
+    battle = _event("battle", {"kind": "manual", "instant": midnight})
+    treaty = _event("treaty", _manual(expression))
+    treaty.attributes["_temporal_v2"]["constraints"] = [
+        {
+            "anchor_a": "event:treaty",
+            "relation": "after",
+            "anchor_b": "event:battle",
+            "min_offset_days": gap_days,
+        }
+    ]
+    feast = _event("feast", _follows("treaty"))
+
+    result = exact_event_date(_resolve(battle, treaty, feast), subject)
+
+    assert result.date is None
+    assert "Chronology" in result.reason

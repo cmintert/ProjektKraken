@@ -18,9 +18,11 @@ from src.core.event_timing.definitions import EndpointDefinition
 from src.core.event_timing.resolution import (
     EndpointResolution,
     TemporalWorldResolution,
+    domain,
 )
 from src.core.temporal_expression import (
     MAX_LORE_DAY,
+    ResolvedTemporalBounds,
     TemporalExpression,
     TemporalPrecision,
     TemporalQualifier,
@@ -28,8 +30,6 @@ from src.core.temporal_expression import (
 from src.core.temporal_shift import calendar_shift
 
 _SECONDS_PER_DAY = 86400
-# Followers are solved with fractions but their evidence with floats.
-_FLOAT_NOISE = 1e-9
 _NAMED_DAY_OR_FINER = frozenset(
     {
         TemporalPrecision.DAY,
@@ -97,20 +97,21 @@ def _moment(
     chain = _chain(resolution, solved.identity)
     if chain is None:
         return None, "This Event's date cannot be traced to an authored date."
-    root, offsets = chain
+    source, offsets = chain
+    root = resolution.definitions[source]
     reason = _refusal(root)
     if reason:
         return None, reason
-    period = solved.ranges[0]
-    if period.lower is None or not _as_authored(period, solved):
+    authored = resolution.endpoints[source].authored
+    if solved.ranges[0] != _unnarrowed(resolution, authored, offsets):
         return None, "Chronology rules narrow this Event's date to part of a period."
     return _authored_moment(resolution, root, offsets), ""
 
 
 def _chain(
     resolution: TemporalWorldResolution, node: str
-) -> tuple[EndpointDefinition, list[dict]] | None:
-    """Follow an endpoint back to its manual date, collecting the offsets."""
+) -> tuple[str, list[dict]] | None:
+    """Find the manual date an endpoint rests on, and the offsets from it."""
     seen: set[str] = set()
     offsets: list[dict] = []
     while True:
@@ -118,7 +119,7 @@ def _chain(
         if definition is None or node in seen:
             return None
         if definition.kind == "manual":
-            return definition, offsets[::-1]
+            return node, offsets[::-1]
         seen.add(node)
         offsets.append(definition.offset or {"unit": "days", "value": 0})
         node = definition.source
@@ -141,6 +142,52 @@ def _refusal(root: EndpointDefinition) -> str:
     return ""
 
 
+def _unnarrowed(
+    resolution: TemporalWorldResolution,
+    authored: ResolvedTemporalBounds,
+    offsets: list[dict],
+) -> Interval | None:
+    """Give the period the solver finds when chronology removes nothing.
+
+    It repeats the solver's rational arithmetic on the stored bounds, so the
+    two can be compared exactly. A tolerance would hide small chronology gaps.
+    """
+    periods = domain(authored)
+    if len(periods) != 1:
+        return None
+    period = periods[0]
+    if period.lower is None or period.upper is None:
+        return None
+    converter = _converter(resolution)
+    delta = Fraction(0)
+    for offset in offsets:
+        steps = offset_steps(offset)
+        if all(step["unit"] == "days" or not step.get("value") for step in steps):
+            delta += rational(sum(float(step.get("value", 0)) for step in steps))
+            continue
+        for step in steps:
+            if step["unit"] == "days":
+                delta += rational(step["value"])
+                continue
+            assert converter is not None
+            day = converter.from_float(float(math.floor(period.lower + delta)))
+            month = converter.start_of_day(day.year, day.month, 1)
+            shifted = calendar_shift(month, int(step["value"]), step["unit"], converter)
+            delta += Fraction(shifted) - Fraction(month)
+    return Interval(
+        period.lower + delta,
+        period.upper + delta,
+        period.lower_closed,
+        period.upper_closed,
+    )
+
+
+def _converter(resolution: TemporalWorldResolution) -> CalendarConverter | None:
+    if not resolution.calendar_json:
+        return None
+    return CalendarConverter(CalendarConfig.from_json(resolution.calendar_json))
+
+
 def _authored_moment(
     resolution: TemporalWorldResolution,
     root: EndpointDefinition,
@@ -152,11 +199,7 @@ def _authored_moment(
     day in part far from day zero. Whole days are exact, so time and offsets
     are added to them as fractions.
     """
-    converter = (
-        CalendarConverter(CalendarConfig.from_json(resolution.calendar_json))
-        if resolution.calendar_json
-        else None
-    )
+    converter = _converter(resolution)
     if root.expression is None:
         assert root.instant is not None
         moment = Fraction(root.instant)
@@ -181,24 +224,6 @@ def _authored_moment(
                 shifted = calendar_shift(float(whole), int(value), unit, converter)
                 moment = Fraction(shifted) + (moment - whole)
     return moment
-
-
-def _as_authored(period: Interval, solved: EndpointResolution) -> bool:
-    """Whether the solved period is still the whole period that was authored."""
-    bounds = solved.authored
-    return (
-        _same(period.lower, bounds.hard_start)
-        and _same(period.upper, bounds.hard_end)
-        and period.lower_closed == bounds.lower_inclusive
-        and period.upper_closed == bounds.upper_inclusive
-    )
-
-
-def _same(solved: Fraction | None, authored: float | None) -> bool:
-    if solved is None or authored is None:
-        return False
-    slack = max(_FLOAT_NOISE, 4 * math.ulp(authored))
-    return abs(float(solved) - authored) <= slack
 
 
 def _stored(moment: Fraction) -> ExactDate:
