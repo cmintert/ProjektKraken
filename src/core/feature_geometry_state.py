@@ -71,6 +71,19 @@ def _validate_vertices(ring: Ring) -> None:
             raise ValueError("Geometry coordinates must be between 0.0 and 1.0.")
 
 
+def same_geometry(first: Any, second: Any) -> bool:
+    """Compare payloads without Python's equality of booleans and numbers."""
+    if isinstance(first, dict) and isinstance(second, dict):
+        return first.keys() == second.keys() and all(
+            same_geometry(value, second[key]) for key, value in first.items()
+        )
+    if isinstance(first, list) and isinstance(second, list):
+        return len(first) == len(second) and all(map(same_geometry, first, second))
+    if isinstance(first, bool) != isinstance(second, bool):
+        return False
+    return first is second or bool(first == second)
+
+
 def validate_marker_geometry(
     marker: MapFeature, previous: MapFeature | None = None
 ) -> None:
@@ -80,9 +93,10 @@ def validate_marker_geometry(
         ValueError: If changed geometry is invalid for the marker's type.
     """
     # Storage writes every empty geometry as NULL, so all empty values are equal.
-    if previous is not None and (marker.feature_type, marker.geometry or None) == (
-        previous.feature_type,
-        previous.geometry or None,
+    if (
+        previous is not None
+        and marker.feature_type == previous.feature_type
+        and same_geometry(marker.geometry or None, previous.geometry or None)
     ):
         return
     if marker.is_region or (marker.geometry and isinstance(marker.geometry, dict)):

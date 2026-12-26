@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** d8144f05
+**Commit:** 1ddf954b
 ---
 
 # Changelog
@@ -27,7 +27,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- *(2026-12-26)* **Region outline checks**. Regions can no longer be created without an outline or lose the one they have. Dated outlines are checked exactly as received instead of being silently corrected, and redo restores borders saved by older builds. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
+- *(2026-12-26)* **Region outline checks**. Regions can no longer be created without an outline or lose the one they have. Dated outlines are checked exactly as received instead of being silently corrected, including true/false values and malformed hole lists. Editing one dated outline leaves the stored data of the others untouched, and redo restores borders saved by older builds. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 
 - *(2026-12-24)* **WikiLinks**. Prevented incomplete generated mentions from
   blocking world reopening. Updated existing worlds' validation rules and added

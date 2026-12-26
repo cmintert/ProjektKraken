@@ -364,6 +364,10 @@ UNCLEAN = pytest.mark.parametrize(
         {"polygons": [{**part, "name": "Isle"} for part in MULTIPART["polygons"]]},
         {"polygons": [HOLED]},
         {"outer": RING},
+        {"outer": RING, "holes": ""},
+        {"outer": RING, "holes": {}},
+        {"polygons": [HOLED, {**MULTIPART["polygons"][0], "holes": ""}]},
+        {"polygons": [HOLED, {**MULTIPART["polygons"][0], "holes": {}}]},
         None,
     ],
     ids=[
@@ -374,6 +378,10 @@ UNCLEAN = pytest.mark.parametrize(
         "part-key",
         "one-part",
         "no-holes",
+        "text-holes",
+        "dict-holes",
+        "part-text-holes",
+        "part-dict-holes",
         "none",
     ],
 )
@@ -397,23 +405,67 @@ def test_dated_geometry_is_checked_before_it_is_normalized(
     assert repo.snapshot_by_marker("marker") == before
 
 
-def test_unclean_legacy_dated_row_does_not_block_other_edits(db_service, map_id):
+def _stored_text(db_service):
+    """Read the column itself; the repository would normalize it."""
+    rows = db_service.require_connection().execute(
+        "SELECT id, geometry FROM feature_geometry_states"
+    )
+    return {row["id"]: row["geometry"] for row in rows}
+
+
+@pytest.mark.parametrize("retimed", [False, True])
+def test_other_edits_keep_unclean_legacy_rows_untouched(db_service, map_id, retimed):
     db_service.insert_marker(_marker(map_id))
     repo = db_service.feature_geometry_repo
     _store_state_unchecked(db_service, _state(RING, 1.0, "legacy"))
-    unclean = [{"x": str(p["x"]), "y": p["y"], "z": 1} for p in RING]
+    unclean = json.dumps([{"x": str(p["x"]), "y": p["y"], "z": 1} for p in RING])
     with db_service.transaction() as conn:
-        conn.execute(
-            "UPDATE feature_geometry_states SET geometry = ?", (json.dumps(unclean),)
-        )
+        conn.execute("UPDATE feature_geometry_states SET geometry = ?", (unclean,))
     before = repo.snapshot_by_marker("marker")
+    legacy = {**before[0], "effective_date": 3.0} if retimed else before[0]
     command = ReplaceFeatureGeometryStatesCommand(
-        map_id, "marker", before, [*before, _state(RING, 2.0, "new")]
+        map_id, "marker", before, [legacy, _state(RING, 2.0, "new")]
     )
 
     assert command.execute(db_service).success
-    assert _reload(command).undo(db_service).success
+    assert _stored_text(db_service) == {"legacy": unclean, "new": json.dumps(RING)}
+    command = _reload(command)
+    assert command.undo(db_service).success
+    assert _stored_text(db_service) == {"legacy": unclean}
     assert repo.snapshot_by_marker("marker") == before
+    assert _reload(command).execute(db_service).success
+    assert _stored_text(db_service)["legacy"] == unclean
+
+
+def test_booleans_do_not_count_as_unchanged_coordinates(db_service, map_id):
+    corner = _ring(0.0, 0.0, 1.0, 1.0)
+    swapped = [{k: bool(v) for k, v in point.items()} for point in corner]
+    assert swapped == corner
+    db_service.insert_marker(_marker(map_id, corner))
+    repo = db_service.feature_geometry_repo
+    repo.replace_marker_states("marker", [_state(corner)])
+    states = repo.snapshot_by_marker("marker")
+    before = {"geometry": corner, "x": 0.25, "y": 0.25}
+
+    for command in (
+        UpdateMarkerCommand("marker", {"geometry": swapped}),
+        UpdateFeatureBaseGeometryCommand(
+            "marker", before, {**before, "geometry": swapped}
+        ),
+        ReplaceFeatureGeometryStatesCommand(
+            map_id, "marker", states, [{**states[0], "geometry": swapped}]
+        ),
+    ):
+        assert not command.execute(db_service).success
+    assert json.dumps(db_service.get_marker("marker").geometry) == json.dumps(corner)
+    assert _stored_text(db_service) == {"state": json.dumps(corner)}
+
+
+def test_unchanged_legacy_booleans_do_not_block_other_edits(db_service, map_id):
+    legacy = [{"x": False, "y": 0.0}, {"x": 1.0, "y": 0.0}, {"x": 1.0, "y": 1.0}]
+    db_service.insert_marker(_marker(map_id, legacy))
+
+    assert UpdateMarkerCommand("marker", {"label": "New"}).execute(db_service).success
 
 
 @pytest.mark.parametrize("undone_before_upgrade", [False, True])

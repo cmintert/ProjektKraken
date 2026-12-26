@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import copy
+import dataclasses
 import json
 import math
 from typing import Any, Sequence
@@ -10,6 +10,7 @@ from typing import Any, Sequence
 from src.core.feature_geometry_state import (
     FeatureGeometryState,
     calculate_feature_anchor,
+    same_geometry,
     validate_feature_geometry,
 )
 from src.services.repositories.base_repository import BaseRepository
@@ -69,7 +70,8 @@ class FeatureGeometryRepository(BaseRepository):
 
         Only geometry that differs from the stored state with the same ID is
         validated, so an invalid outline from an older build does not block
-        edits to other states.
+        edits to other states. Unchanged geometry keeps its stored text, because
+        decoding drops what older builds may have written beside x and y.
 
         Args:
             marker_id: The feature whose states are replaced.
@@ -85,12 +87,22 @@ class FeatureGeometryRepository(BaseRepository):
             raise ValueError(f"Marker not found: {marker_id}")
         feature_type = str(marker_row["feature_type"])
         stored = {state.id: state for state in self.get_states(marker_id)}
-        prepared: list[FeatureGeometryState] = []
+        payloads = self._stored_payloads(marker_id)
+        prepared: list[tuple[FeatureGeometryState, str]] = []
         dates: set[float] = set()
         ids: set[str] = set()
         for raw in replacement:
-            if not replay:
-                self._validate_changed(raw, feature_type, stored)
+            if isinstance(raw, FeatureGeometryState):
+                state_id, geometry = raw.id, raw.geometry
+            else:
+                state_id, geometry = str(raw.get("id")), raw["geometry"]
+            previous = stored.get(state_id)
+            unchanged = previous is not None and same_geometry(
+                geometry, previous.geometry
+            )
+            if not unchanged and not replay:
+                # Check the payload as received; decoding would hide its faults.
+                validate_feature_geometry(feature_type, geometry)
             state = (
                 raw
                 if isinstance(raw, FeatureGeometryState)
@@ -104,23 +116,16 @@ class FeatureGeometryRepository(BaseRepository):
                 raise ValueError("A feature cannot have two states on the same date.")
             if state.id in ids:
                 raise ValueError("Geometry-state IDs must be unique.")
-            previous = stored.get(state.id)
             if replay:
                 anchor_x, anchor_y = state.anchor_x, state.anchor_y
-            elif previous is not None and previous.geometry == state.geometry:
+            elif previous is not None and unchanged:
                 anchor_x, anchor_y = previous.anchor_x, previous.anchor_y
             else:
                 anchor_x, anchor_y = calculate_feature_anchor(state.geometry)
             prepared.append(
-                FeatureGeometryState(
-                    id=state.id,
-                    marker_id=marker_id,
-                    effective_date=state.effective_date,
-                    geometry=copy.deepcopy(state.geometry),
-                    anchor_x=anchor_x,
-                    anchor_y=anchor_y,
-                    created_at=state.created_at,
-                    modified_at=state.modified_at,
+                (
+                    dataclasses.replace(state, anchor_x=anchor_x, anchor_y=anchor_y),
+                    payloads[state.id] if unchanged else json.dumps(state.geometry),
                 )
             )
             dates.add(state.effective_date)
@@ -148,31 +153,24 @@ class FeatureGeometryRepository(BaseRepository):
                         state.id,
                         state.marker_id,
                         state.effective_date,
-                        json.dumps(state.geometry),
+                        payload,
                         state.anchor_x,
                         state.anchor_y,
                         state.created_at,
                         state.modified_at,
                     )
-                    for state in prepared
+                    for state, payload in prepared
                 ],
             )
         return self.snapshot_by_marker(marker_id)
 
-    @staticmethod
-    def _validate_changed(
-        raw: FeatureGeometryState | dict[str, Any],
-        feature_type: str,
-        stored: dict[str, FeatureGeometryState],
-    ) -> None:
-        """Check new geometry as received; decoding would hide its faults."""
-        if isinstance(raw, FeatureGeometryState):
-            state_id, geometry = raw.id, raw.geometry
-        else:
-            state_id, geometry = str(raw.get("id")), raw["geometry"]
-        previous = stored.get(state_id)
-        if previous is None or previous.geometry != geometry:
-            validate_feature_geometry(feature_type, geometry)
+    def _stored_payloads(self, marker_id: str) -> dict[str, str]:
+        """Return the undecoded geometry text of each state."""
+        rows = self._require_connection().execute(
+            "SELECT id, geometry FROM feature_geometry_states WHERE marker_id = ?",
+            (marker_id,),
+        )
+        return {str(row["id"]): row["geometry"] for row in rows}
 
     def restore_snapshot(self, snapshot: dict[str, Any]) -> None:
         """Restore one exact state row after a cascading deletion."""

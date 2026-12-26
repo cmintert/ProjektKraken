@@ -55,6 +55,8 @@ class RegionGeometry:
             if isinstance(geometry, dict) and "polygons" in geometry:
                 if set(geometry) != {"polygons"}:
                     raise ValueError("Unexpected keys beside the region parts.")
+                if not isinstance(geometry["polygons"], list):
+                    raise ValueError("The region parts must be a list.")
                 return cls(tuple(map(_decode_part, geometry["polygons"])))
             if isinstance(geometry, dict):
                 return cls((_decode_part(geometry),))
@@ -155,7 +157,12 @@ def merge_parts(geometry: RegionGeometry) -> MergeResult:
 
 
 def _decode_part(payload: Any) -> RegionPolygon:
-    if set(payload) != {"outer", "holes"}:
+    if (
+        set(payload) != {"outer", "holes"}
+        or not isinstance(payload["outer"], list)
+        or not isinstance(payload["holes"], list)
+        or not all(isinstance(ring, list) for ring in payload["holes"])
+    ):
         raise ValueError("Each region part needs an outer ring and a hole list.")
     return RegionPolygon.from_geometry(payload)
 
