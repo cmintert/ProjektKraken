@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** 94506b68
+**Commit:** e3a8f9c8
 ---
 
 # Changelog
@@ -32,6 +32,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-26)* **Exact Event dates**. Chronology rules can no longer make a vague date count as exact, rounding far from day zero now counts against the half-second limit, and hiding the time fields keeps the time you entered. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 
 - *(2026-12-26)* **Date precision**. Editing a date no longer adds a time of day you did not enter, and a date you leave untouched is saved exactly as it was loaded. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 

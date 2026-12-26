@@ -204,3 +204,28 @@ def test_a_loaded_instant_gains_no_precision_when_edited(
     widget.spin_year.setValue(1219)
 
     assert widget.get_expression().precision is precision
+
+
+@pytest.mark.parametrize(
+    ("text", "precision"),
+    [
+        ("1218-03-12 10", TemporalPrecision.HOUR),
+        ("1218-03-12 10:30", TemporalPrecision.MINUTE),
+        ("1218-03-12 10:30:45", TemporalPrecision.SECOND),
+    ],
+)
+def test_hiding_the_time_fields_keeps_the_authored_time(
+    qtbot, converter, text, precision
+):
+    widget = _widget(qtbot, converter, text_first=True)
+    if precision is TemporalPrecision.HOUR:
+        expression = DateParser(converter._config).parse_expression("1218-03-12")
+        widget.set_expression(replace(expression, hour=10, precision=precision))
+    else:
+        widget.set_expression(DateParser(converter._config).parse_expression(text))
+    before = widget.get_expression()
+    widget.btn_time_toggle.setChecked(False)
+
+    widget.combo_day.setCurrentIndex(13)
+
+    assert widget.get_expression() == replace(before, day=14, original_text=None)

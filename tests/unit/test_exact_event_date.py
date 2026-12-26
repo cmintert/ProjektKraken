@@ -191,3 +191,81 @@ def test_reading_a_date_leaves_the_event_untouched():
 def test_only_whole_second_offsets_are_accepted(bad):
     with pytest.raises(ValueError):
         exact_event_date(_resolve(), "treaty", offset_seconds=bad)
+
+
+def _constrained(event: Event, relation: str, other: str) -> Event:
+    event.attributes["_temporal_v2"]["constraints"] = [
+        {
+            "anchor_a": f"event:{event.id}",
+            "relation": relation,
+            "anchor_b": f"event:{other}",
+        }
+    ]
+    return event
+
+
+@pytest.mark.parametrize(
+    ("expression", "words"),
+    [
+        (_expression("year"), "does not name a day"),
+        (_day("uncertain"), "uncertain"),
+        (_day(explicit_outer_start=MARCH_12 - 3), "limits"),
+        (_day(), "Chronology"),
+    ],
+)
+def test_sharing_a_date_with_an_instant_does_not_make_it_exact(expression, words):
+    battle = _event("battle", {"kind": "manual", "instant": MARCH_12 + 0.5})
+    treaty = _constrained(_event("treaty", _manual(expression)), "same_as", "battle")
+    resolution = _resolve(battle, treaty)
+    assert resolution.endpoints["event:treaty"].ranges
+
+    result = exact_event_date(resolution, "treaty")
+
+    assert result.date is None
+    assert words in result.reason
+
+
+def test_rounding_in_the_calendar_date_counts_against_the_half_second():
+    expression = TemporalExpression(
+        calendar_id=CALENDAR.id,
+        year=300_000_000,
+        month=3,
+        day=12,
+        hour=10,
+        minute=21,
+        precision=TemporalPrecision.MINUTE,
+    ).to_dict()
+
+    result = exact_event_date(_resolve(_event("far", _manual(expression))), "far")
+
+    assert result.date is None
+    assert "Seconds" in result.reason
+
+
+@pytest.mark.parametrize(
+    "offset",
+    [
+        {"unit": "days", "value": 0.5},
+        {
+            "unit": "compound",
+            "direction": 1,
+            "years": 1,
+            "months": 2,
+            "days": 0.25,
+            "calendar_id": CALENDAR.id,
+        },
+    ],
+)
+def test_followers_of_a_timed_date_keep_the_time_and_offset(offset):
+    expression = _expression("minute", month=3, day=12, hour=10, minute=30)
+    war = _event("war", _manual(expression))
+    treaty = _event("treaty", {**_follows("war"), "offset": offset})
+
+    result = exact_event_date(_resolve(war, treaty), "treaty")
+
+    day = MARCH_12 if offset["unit"] == "days" else CONVERTER.start_of_day(1219, 5, 12)
+    assert result.reason == ""
+    assert result.date == pytest.approx(
+        day + 37800 / 86400 + (0.5 if offset["unit"] == "days" else 0.25),
+        abs=1e-9,
+    )

@@ -1002,8 +1002,9 @@ class CompactDateWidget(QWidget):
             day_index = self.combo_day.currentIndex()
             month = month_index + 1 if month_index >= 0 else None
             day = day_index + 1 if day_index >= 0 and month is not None else None
+            # Hidden time fields still hold what the user gave.
             clock = None
-            if self.btn_time_toggle.isChecked() and day is not None:
+            if day is not None:
                 clock = self._clock_precision(filled_in)
             precision = clock or (
                 TemporalPrecision.DAY
