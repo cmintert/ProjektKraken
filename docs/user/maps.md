@@ -188,7 +188,8 @@ Historical geometry lets one map feature have different shapes at different date
 1. Move the Timeline playhead to the date of the change.
 2. Select the region or path.
 3. Choose **Feature actions → Edit border at current date** or **Edit path at current date**.
-4. Edit the working copy, then choose **Confirm** or press **Enter**. **Cancel** or **Escape** discards the edit.
+4. Edit the working copy, then choose **Confirm** or press **Enter** on the map. **Cancel** or **Escape** discards the edit.
+   When a button or list has the keyboard focus, **Enter** uses that control instead.
 
 While editing a path, choose **Smooth Path** to round its corners. You can
 adjust the new points before you **Confirm** the draft or **Cancel** it.

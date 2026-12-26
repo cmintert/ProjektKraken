@@ -15551,8 +15551,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._build_smooth_path_button",
-      "sha256": "ee19ae1cb6950d2a416f4b97dcd45fabcdb7888b01e6837d2dd6095ccd66c5f3",
-      "review_note": "KRT-178 adds the Smooth Path task paragraph and inspection target. The focused button previews one pass in the working copy."
+      "sha256": "25082116a051a14d6b0c6e2cfa5fd8a9e2909fab74394539acbe64821a2afe8d",
+      "review_note": "KRT-282 replaces the button's own Enter shortcut with the shared rule that Enter uses the focused control. Enter on Smooth Path still smooths the draft without saving, so its explanation remains accurate."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -18210,8 +18210,8 @@
     {
       "source": "src/gui/widgets/map/region_parts_controls.py",
       "symbol": "RegionPartsControls.__init__",
-      "sha256": "bf2cd2fb773834b530dc3e2e85eaa3cf231c727f5b64a060cbd23deca4a53793",
-      "review_note": "KRT-282: reviewed the part or hole picker, Add/Remove part, Remove hole and Use/Cancel part against the maps task and picker excerpt, including working-copy effect, last-part limit, merge preview and Escape order. Native/human acceptance remains pending."
+      "sha256": "4df8c9bf26c254ed09db9d8ac737f778f22408dc1b6ed6b8a8fe37030bf1bd83",
+      "review_note": "KRT-282: reviewed the part or hole picker, Add/Remove part, Remove hole and Use/Cancel part against the maps task and picker excerpt, including working-copy effect, last-part limit, merge preview and Escape order. Enter uses the focused control through the shared map rule and opens the picker's list. Native/human acceptance remains pending."
     },
     {
       "source": "src/gui/widgets/map/neighbor_region_controls.py",

@@ -75,6 +75,7 @@ from src.gui.constants import (
     MAP_ZOOM_IN_FACTOR,
 )
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.map.control_enter import handle_control_enter
 from src.gui.widgets.map.coordinate_system import MapCoordinateSystem
 from src.gui.widgets.map.detail_map_footprint_item import DetailMapFootprintItem
 from src.gui.widgets.map.drawing_tool import DrawingTool
@@ -2398,6 +2399,8 @@ class MapGraphicsView(QGraphicsView):
         key = event.key()
         is_enter = key in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         mode = map_widget.active_map_session_mode()
+        if mode is not None and handle_control_enter(event, self, self):
+            return True
         if mode is not None and is_enter:
             focused = self.graphics_scene.focusItem()
             if focused is not None:

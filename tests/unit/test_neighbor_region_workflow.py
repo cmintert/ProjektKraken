@@ -241,6 +241,24 @@ def test_invalid_empty_and_no_overlap_are_not_accepted(neighbor, outline, status
     assert n.widget.view._drawing_tool.draft_points() == points
 
 
+@pytest.mark.parametrize("stage", ["drawing", "preview", "accepted"])
+def test_enter_on_cancel_neighbor_never_advances_or_saves(neighbor, qtbot, stage):
+    n = neighbor
+    controls = n.widget.neighbor_region_controls
+    n.widget.activateWindow()
+    draw(n)
+    if stage != "drawing":
+        n.coordinator.preview()
+    if stage == "accepted":
+        n.coordinator.accept_result()
+    assert controls.stage == stage
+    controls.cancel.setFocus()
+    qtbot.waitUntil(controls.cancel.hasFocus)
+    qtbot.keyClick(controls.cancel, Qt.Key.Key_Return)
+    assert not controls.active
+    assert not n.submitted
+
+
 def test_split_saves_every_piece_as_one_region(neighbor):
     n = neighbor
     n.source.geometry = rectangle(0.45, 0, 0.55, 1).to_geometry()

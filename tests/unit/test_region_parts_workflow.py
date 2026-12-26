@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QFont, QFontDatabase, QPixmap
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QFont, QFontDatabase, QKeyEvent, QPixmap
+from PySide6.QtWidgets import QApplication, QWidget
 
 from src.app.coordinators.feature_geometry_coordinator import (
     FeatureGeometryCoordinator,
@@ -107,6 +107,14 @@ def edit(qtbot, tmp_path, monkeypatch, init_theme_manager, db_service, qapp):
         qtbot.keyClick(widget.view, which)
         qapp.processEvents()
 
+    def enter(control):
+        """Press Enter where the keyboard focus really is."""
+        assert control.isVisible() and control.isEnabled()
+        control.setFocus(Qt.FocusReason.TabFocusReason)
+        qtbot.waitUntil(control.hasFocus)
+        qtbot.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
+        qapp.processEvents()
+
     def choose(text):
         index = tools.parts.pieces.findText(text)
         assert index >= 0, text
@@ -131,6 +139,7 @@ def edit(qtbot, tmp_path, monkeypatch, init_theme_manager, db_service, qapp):
         draw=draw,
         press=press,
         key=key,
+        enter=enter,
         choose=choose,
         confirm=confirm,
         working=lambda: coordinator._session["working_geometry"],
@@ -184,6 +193,83 @@ def test_confirm_and_cancel_stay_in_view_when_the_strip_grows(edit, qapp):
         qapp.processEvents()
         assert bar.isVisible()
         assert 0 <= bar.y() <= edit.widget.view.height() - bar.height()
+
+
+def test_enter_on_cut_this_region_opens_the_cut(edit):
+    edit.start(WEST)
+    edit.enter(edit.cut.start)
+    assert edit.cut.active
+    assert not edit.commands
+
+
+def test_enter_on_cancel_cut_discards_the_split(edit):
+    edit.start(_box(0.1, 0.1, 0.9, 0.9))
+    before = edit.working()
+    edit.enter(edit.cut.start)
+    edit.enter(edit.cut.draw)
+    edit.draw(_box(0.4, 0.05, 0.6, 0.95))
+    edit.enter(edit.cut.preview)
+    assert edit.cut.use.isEnabled()
+    edit.enter(edit.cut.cancel)
+    assert not edit.cut.active
+    assert edit.working() == before
+    assert edit.widget.active_map_session_mode() == "vertices"
+    assert not edit.commands
+
+
+def test_enter_on_the_piece_picker_opens_its_list(edit, qapp):
+    edit.start(WEST, EAST)
+    pieces = edit.parts.pieces
+    edit.enter(pieces)
+    assert pieces.view().isVisible()
+    pieces.hidePopup()
+    qapp.processEvents()
+    assert edit.widget.active_map_session_mode() == "vertices"
+    assert not edit.commands
+
+
+def test_enter_on_cancel_discards_the_whole_edit(edit):
+    edit.start(WEST, EAST)
+    edit.choose("Part 2")
+    edit.enter(edit.parts.remove_part)
+    assert edit.working() == _geometry(WEST)
+    edit.enter(edit.widget.btn_cancel_map_edit)
+    assert edit.widget.active_map_session_mode() is None
+    assert edit.coordinator._session is None
+    assert not edit.commands
+    assert edit.stored() == _geometry(WEST, EAST)
+
+
+def test_enter_on_confirm_saves_once(edit):
+    edit.start(WEST, EAST)
+    edit.enter(edit.widget.btn_confirm_map_edit)
+    assert len(edit.commands) == 1
+
+
+def test_enter_outside_the_edit_controls_never_saves(edit):
+    edit.start(WEST, EAST)
+    edit.enter(edit.widget.map_selector)
+    edit.widget.map_selector.hidePopup()
+    assert edit.widget.active_map_session_mode() == "vertices"
+    assert not edit.commands
+
+
+def test_holding_enter_does_not_run_on_into_another_step(edit, qapp):
+    edit.start(WEST)
+    edit.enter(edit.cut.start)
+    for receiver in (edit.cut.draw, edit.widget.view):
+        qapp.sendEvent(
+            receiver,
+            QKeyEvent(
+                QKeyEvent.Type.KeyPress,
+                Qt.Key.Key_Return,
+                Qt.KeyboardModifier.NoModifier,
+                "",
+                True,
+            ),
+        )
+    assert edit.cut._mode == "choose"
+    assert not edit.commands
 
 
 def test_escape_leaves_the_innermost_step_first(edit):

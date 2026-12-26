@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** 3d2897d9
+**Commit:** b01bf503
 ---
 
 # Changelog
@@ -28,6 +28,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-26)* **Map edit keyboard control**. Pressing Enter on a focused button or list during a map edit now uses that control. Before, Enter on Cancel could save the edit. Only the map itself and Confirm save, and holding Enter no longer runs on into the next step. [KRT-282](https://linear.app/projektkraken/issue/KRT-282)
 
 - *(2026-12-26)* **Region outline checks**. Regions can no longer be created without an outline or lose the one they have. Dated outlines are checked exactly as received instead of being silently corrected, including true/false values and malformed hole lists. Editing one dated outline leaves the stored data of the others untouched, and redo restores borders saved by older builds. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 

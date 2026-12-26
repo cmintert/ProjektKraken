@@ -26,10 +26,8 @@ from PySide6.QtCore import QSettings, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import (
     QAction,
     QKeyEvent,
-    QKeySequence,
     QPaintEvent,
     QResizeEvent,
-    QShortcut,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -65,6 +63,7 @@ from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.compact_date_widget import CompactDateWidget
 from src.gui.widgets.empty_state_widget import EmptyStateWidget
 from src.gui.widgets.map.border_trace_controls import BorderTraceControls
+from src.gui.widgets.map.control_enter import handle_control_enter
 from src.gui.widgets.map.feature_actions import FeatureActionPresenter
 from src.gui.widgets.map.feature_items import PathItem, RegionItem
 from src.gui.widgets.map.layer_navigation_focus import LayerNavigationFocus
@@ -743,12 +742,6 @@ class MapWidget(
         )
         button.hide()
         button.clicked.connect(self.view._vertex_editor.smooth_path)
-        shortcut = QShortcut(button)
-        shortcut.setKeys(
-            [QKeySequence(Qt.Key.Key_Return), QKeySequence(Qt.Key.Key_Enter)]
-        )
-        shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-        shortcut.activated.connect(button.click)
         self.view.feature_geometry_preview_changed.connect(
             self._update_smooth_path_button
         )
@@ -2445,6 +2438,8 @@ class MapWidget(
                 event.accept()
                 return
         if self.active_map_session_mode() is not None:
+            if handle_control_enter(event, self, self.view):
+                return
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 self.confirm_active_session()
                 event.accept()

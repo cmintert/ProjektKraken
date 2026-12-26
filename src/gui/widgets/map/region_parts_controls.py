@@ -3,8 +3,7 @@
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QVBoxLayout, QWidget
 
 from src.core.region_draft import part_holes, region_piece
 from src.core.region_geometry import Geometry
@@ -79,27 +78,8 @@ class RegionPartsControls(RegionSubtool):
         self.cancel = self._button("Cancel part", self.close_step, actions)
         actions.addStretch()
         layout.addLayout(actions)
-        for control in (
-            self.disclosure,
-            self.add,
-            self.remove_part,
-            self.remove_hole,
-            self.use,
-            self.cancel,
-        ):
-            self._own_enter(control)
         self.set_target(None)
         self.restyle()
-
-    @staticmethod
-    def _own_enter(button: QAbstractButton) -> None:
-        """Let Enter press the focused control instead of saving the edit."""
-        shortcut = QShortcut(button)
-        shortcut.setKeys(
-            [QKeySequence(Qt.Key.Key_Return), QKeySequence(Qt.Key.Key_Enter)]
-        )
-        shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-        shortcut.activated.connect(button.click)
 
     @property
     def active(self) -> bool:
