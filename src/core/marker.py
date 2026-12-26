@@ -16,11 +16,11 @@ from typing import Any, Dict, List, Optional, Tuple, cast
 
 from src.core.region_geometry import (
     Geometry,
-    RegionPolygon,
     feature_anchor,
     geometry_rings,
     ring_points,
 )
+from src.core.region_multipart import RegionGeometry
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,8 @@ class MapFeature:
         """Deserializes geometry into a list of (x, y) tuples.
 
         Falls back to the Anchor ``[(self.x, self.y)]`` when geometry
-        is ``None`` or empty.
+        is ``None`` or empty. A region yields only its first outline; use
+        ``RegionGeometry`` for holes and further parts.
 
         Returns:
             List of (x, y) coordinate tuples.
@@ -153,6 +154,8 @@ class MapFeature:
 
         """
         pts = self.points
+        if self.geometry:
+            pts = [p for r in geometry_rings(self.geometry) for p in ring_points(r)]
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
         return (min(xs), min(ys), max(xs), max(ys))
@@ -199,7 +202,7 @@ class MapFeature:
             return 0.0
         if not self.geometry or len(self.points) < _POLYGON_MIN_POINTS:
             return 0.0
-        return RegionPolygon.from_geometry(self.geometry).perimeter(
+        return RegionGeometry.from_geometry(self.geometry).perimeter(
             map_width, map_height
         )
 
@@ -221,7 +224,7 @@ class MapFeature:
             return 0.0
         if not self.geometry or len(self.points) < _POLYGON_MIN_POINTS:
             return 0.0
-        return RegionPolygon.from_geometry(self.geometry).area * map_width * map_height
+        return RegionGeometry.from_geometry(self.geometry).area * map_width * map_height
 
     def compute_segment_count(self) -> int:
         """Returns the number of line segments in the geometry.
@@ -246,7 +249,8 @@ class MapFeature:
 
         Returns:
             Dict with keys like ``length``, ``area``, ``perimeter``,
-            ``segment_count``, ``bounding_box``, plus any user-defined
+            ``segment_count``, ``bounding_box``, ``part_count`` for regions
+            with several parts, plus any user-defined
             attributes from ``self.attributes``.
 
         """
@@ -263,6 +267,8 @@ class MapFeature:
         if self.is_region:
             props["area"] = self.compute_area()
             props["perimeter"] = self.compute_perimeter()
+            if isinstance(self.geometry, dict) and "polygons" in self.geometry:
+                props["part_count"] = len(self.geometry["polygons"])
         # Merge user-defined spatial attributes (road_quality, river_depth, etc.)
         props.update(self.attributes)
         return props

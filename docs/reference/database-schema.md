@@ -291,6 +291,8 @@ erDiagram
 
 Each row replaces a path or region's Base Geometry from `effective_date` until a later row becomes applicable. The stored anchor is recalculated from `geometry`; styles and labels remain properties of the parent marker.
 
+Here and in `markers`, `geometry` is JSON with coordinates from 0 to 1. A path or plain region is a list of `{x, y}` points. A region with holes is `{outer, holes}`. A region with two or more parts is `{polygons: [{outer, holes}, ...]}`; a region with one part never uses that form.
+
 **Indexes:** `uq_feature_geometry_state_date`
 
 ### `moving_features`

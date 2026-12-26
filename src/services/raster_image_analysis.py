@@ -22,6 +22,7 @@ from typing import Any, Optional
 import numpy as np
 
 from src.core.raster_mapping import lookup_label_for_value
+from src.core.region_geometry import RegionPolygon, signed_area
 
 logger = logging.getLogger(__name__)
 
@@ -330,28 +331,35 @@ def sample_raster_region_semantics(
     value_entity_map: dict,
     *,
     holes: tuple[tuple[tuple[float, float], ...], ...] = (),
+    other_parts: tuple[RegionPolygon, ...] = (),
 ) -> Optional[str]:
     """Return leading semantic classes by covered raster-cell area."""
-    if len(points) < _MIN_REGION_POINTS or not _valid_vem(value_entity_map):
+    parts = (RegionPolygon(points, holes), *other_parts)
+    if any(len(part.outer) < _MIN_REGION_POINTS for part in parts) or not _valid_vem(
+        value_entity_map
+    ):
         return None
     opened = _open_discrete_raster(file_path)
     if opened is None:
         return None
     image, width, height = opened
     try:
-        if any(not _in_normalized_bounds(point) for point in points):
+        if any(not _in_normalized_bounds(p) for part in parts for p in part.outer):
             return None
         from PIL import Image as PilImage
         from PIL import ImageDraw
 
         mask = PilImage.new("1", (width, height), 0)
-        polygon = [_normalized_pixel(point, width, height) for point in points]
         draw = ImageDraw.Draw(mask)
-        draw.polygon(polygon, fill=1)
-        for hole in holes:
-            draw.polygon(
-                [_normalized_pixel(point, width, height) for point in hole], fill=0
-            )
+        # Wider outlines first, so clearing a lake cannot erase its island. Filled
+        # area would not do: a thin shore can be smaller than the island inside.
+        for part in sorted(
+            parts, key=lambda part: abs(signed_area(part.outer)), reverse=True
+        ):
+            for ring, fill in ((part.outer, 1), *((hole, 0) for hole in part.holes)):
+                draw.polygon(
+                    [_normalized_pixel(p, width, height) for p in ring], fill=fill
+                )
         image_values = np.asarray(image)
         mask_values = np.asarray(mask, dtype=bool)
         covered = image_values[mask_values]

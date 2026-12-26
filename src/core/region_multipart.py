@@ -95,17 +95,18 @@ class RegionGeometry:
         """Construct a GEOS shape without merging or repairing anything.
 
         Raises:
-            RegionPartError: If a part is invalid or two parts share ground.
+            ValueError: If the only part is invalid.
+            RegionPartError: If one of several parts is invalid or two share ground.
         """
         from shapely.geometry import MultiPolygon
 
+        if len(self.parts) == 1:
+            return self.parts[0].validated()
         shapes = _validated_parts(self.parts)
         for first, second in _sharing_pairs(shapes):
             raise RegionPartError(
                 (first, second), "Parts must not overlap or share a border."
             )
-        if len(shapes) == 1:
-            return shapes[0]
         return MultiPolygon(shapes)
 
 

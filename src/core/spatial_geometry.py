@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Sequence
 
 from src.core.region_geometry import MIN_REGION_AREA, Geometry, Point, RegionPolygon
+from src.core.region_multipart import RegionGeometry
 
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
@@ -26,11 +27,20 @@ _MIN_DISTINCT_PATH_POINTS = 2
 
 @dataclass(frozen=True)
 class SpatialGeometry:
-    """A validated point, open path, or closed region."""
+    """A validated point, open path, or closed region.
+
+    ``points`` and ``holes`` describe a region's first part.
+    """
 
     kind: GeometryKind
     points: tuple[Point, ...]
     holes: tuple[tuple[Point, ...], ...] = ()
+    other_parts: tuple[RegionPolygon, ...] = ()
+
+    @property
+    def parts(self) -> tuple[RegionPolygon, ...]:
+        """Return every filled part of a region."""
+        return (RegionPolygon(self.points, self.holes), *self.other_parts)
 
     @classmethod
     def from_feature(
@@ -77,11 +87,12 @@ def _explicit_region(feature_type: str, geometry: Geometry) -> SpatialGeometry |
     if feature_type != "region":
         return None
     try:
-        polygon = RegionPolygon.from_geometry(geometry)
-        polygon.validated()
+        region = RegionGeometry.from_geometry(geometry)
+        region.validated()
     except (TypeError, ValueError, KeyError):
         return None
-    return SpatialGeometry("region", polygon.outer, polygon.holes)
+    first, *others = region.parts
+    return SpatialGeometry("region", first.outer, first.holes, tuple(others))
 
 
 @dataclass(frozen=True)
@@ -111,7 +122,8 @@ def relate_geometries(
     """Return the directed relation between two validated geometries."""
     scaled_source = _scale_geometry(source, metric)
     scaled_target = _scale_geometry(target, metric)
-    classify = _classify_with_holes if source.holes or target.holes else _classify
+    compound = any(item.holes or item.other_parts for item in (source, target))
+    classify = _classify_compound if compound else _classify
     kind, source_point, target_point = classify(
         scaled_source, scaled_target, metric.tolerance
     )
@@ -124,7 +136,7 @@ def relate_geometries(
     )
 
 
-def _classify_with_holes(
+def _classify_compound(
     source: SpatialGeometry, target: SpatialGeometry, tolerance: float
 ) -> tuple[RelationKind, Point, Point]:
     from shapely.ops import nearest_points
@@ -144,14 +156,15 @@ def _classify_with_holes(
 
 
 def _geos_shape(geometry: SpatialGeometry) -> BaseGeometry:
-    from shapely.geometry import LineString, Polygon
+    from shapely.geometry import LineString, MultiPolygon, Polygon
     from shapely.geometry import Point as GeosPoint
 
     if geometry.kind == "point":
         return GeosPoint(*geometry.points[0])
     if geometry.kind == "path":
         return LineString(geometry.points)
-    return Polygon(geometry.points, geometry.holes)
+    polygons = [Polygon(part.outer, part.holes) for part in geometry.parts]
+    return polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
 
 
 def _filled_relation(
@@ -332,19 +345,17 @@ def _classify_region_region(
 
 
 def _segments(geometry: SpatialGeometry) -> tuple[tuple[Point, Point], ...]:
-    if geometry.holes:
+    if geometry.kind == "region":
         return tuple(
             pair
-            for ring in (geometry.points, *geometry.holes)
+            for part in geometry.parts
+            for ring in (part.outer, *part.holes)
             for pair in zip(ring, ring[1:] + ring[:1])
         )
     points = geometry.points
     if geometry.kind == "point":
         return ((points[0], points[0]),)
-    pairs = [(points[index], points[index + 1]) for index in range(len(points) - 1)]
-    if geometry.kind == "region":
-        pairs.append((points[-1], points[0]))
-    return tuple(pairs)
+    return tuple(zip(points, points[1:]))
 
 
 def _closest_point_on_segments(
@@ -503,15 +514,16 @@ def _closest_point_on_segment(point: Point, start: Point, end: Point) -> Point:
 def _scale_geometry(
     geometry: SpatialGeometry, metric: GeometryMetric
 ) -> SpatialGeometry:
+    def scale(ring: tuple[Point, ...]) -> tuple[Point, ...]:
+        return tuple((x * metric.x_scale, y * metric.y_scale) for x, y in ring)
+
     return SpatialGeometry(
         geometry.kind,
+        scale(geometry.points),
+        tuple(map(scale, geometry.holes)),
         tuple(
-            (point[0] * metric.x_scale, point[1] * metric.y_scale)
-            for point in geometry.points
-        ),
-        tuple(
-            tuple((x * metric.x_scale, y * metric.y_scale) for x, y in ring)
-            for ring in geometry.holes
+            RegionPolygon(scale(part.outer), tuple(map(scale, part.holes)))
+            for part in geometry.other_parts
         ),
     )
 

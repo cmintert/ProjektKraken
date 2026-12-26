@@ -327,7 +327,11 @@ class SpatialContextBuilder:
                 label = sample_raster_path_semantics(abs_path, geometry.points, vem)
             else:
                 label = sample_raster_region_semantics(
-                    abs_path, geometry.points, vem, holes=geometry.holes
+                    abs_path,
+                    geometry.points,
+                    vem,
+                    holes=geometry.holes,
+                    other_parts=geometry.other_parts,
                 )
             if not label:
                 continue

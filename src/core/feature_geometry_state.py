@@ -53,12 +53,9 @@ def validate_feature_geometry(feature_type: str, geometry: Geometry) -> None:
     region = RegionGeometry.from_geometry(geometry)
     for ring in geometry_rings(geometry):
         _validate_vertices(ring)
-    if len(region.parts) > 1:
-        region.validated()
-        return
-    if isinstance(geometry, dict) and "polygons" in geometry:
+    if len(region.parts) == 1 and isinstance(geometry, dict) and "polygons" in geometry:
         raise ValueError("A region with one part must use the one-part format.")
-    region.parts[0].validated()
+    region.validated()
 
 
 def _validate_vertices(ring: Ring) -> None:

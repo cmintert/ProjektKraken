@@ -331,7 +331,7 @@ snapshot.
 | `read_context_section` | Historical context sections before the presentation budget, retaining sources and omissions. |
 | `browse_facets` | Saved types and reconciled tags for filtering. |
 | `read_longform` | Saved reading order, hierarchy, title overrides and underlying object IDs. |
-| `browse_maps`, `read_map` | Map identities, descriptions, layers and features; optional date evaluation retains validity and geometry sources. |
+| `browse_maps`, `read_map` | Map identities, descriptions, layers and features; optional date evaluation retains validity and geometry sources. A region is returned as an outline, an outline with holes, or a `polygons` list when it has several separate parts. |
 | `list_attachments` | Saved captions, IDs, order and dimensions; original filenames and paths are excluded. |
 | `search_shared_content` | Lexical search in enabled Longform text, map descriptions and attachment captions. |
 | `get_image_preview` | A bounded raster preview or map crop with its saved variant identity. |

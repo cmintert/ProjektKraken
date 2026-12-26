@@ -372,7 +372,12 @@ def _register_rich_tools(
         cursor: str | None = None,
         limit: int = 25,
     ) -> dict[str, Any]:
-        """Read map facts and canonical layer validity; visibility is not existence."""
+        """Read map facts and canonical layer validity; visibility is not existence.
+
+        A region's geometry is an outline (list of x/y points from 0 to 1), an
+        object with outer and holes, or an object with polygons listing two or
+        more such parts of the same region.
+        """
         return await call(
             "read_map", {k: v for k, v in locals().items() if k != "call"}
         )

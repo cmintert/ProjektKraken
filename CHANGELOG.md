@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** ca4e14e9
+**Commit:** b2152ca4
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-26)* **Multipart region reading**. Maps, measurements, spatial context, raster sampling, connected maps and MCP map reads now handle every part of a region, including islands in lakes. The map tooltip shows the number of parts. [KRT-281](https://linear.app/projektkraken/issue/KRT-281)
 
 - *(2026-12-26)* **Multipart region storage**. World schema 12 can hold regions with several parts. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. New or changed region outlines must be valid, while existing invalid outlines still load and do not block other edits. No tool creates multipart regions yet. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 
