@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** b828b3d2
+**Commit:** d14129b5
 ---
 
 # Changelog
@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- *(2026-12-26)* **Multipart region package check**. The packaged application now proves that a region with a lake, an island and an islet survives saving, reopening, undo, redo and backup restore. Added scripts that time large regions and compare old worlds before and after an upgrade, and recorded their results. The comparison works on its own disposable copy of a world. [KRT-283](https://linear.app/projektkraken/issue/KRT-283)
+- *(2026-12-26)* **Multipart region package check**. The packaged application now proves that a region with a lake, an island and an islet survives saving, reopening, undo, redo and backup restore. Added scripts that time large regions and compare old worlds before and after an upgrade, and recorded their results and the acceptance. The comparison works on its own disposable copy of a world. [KRT-283](https://linear.app/projektkraken/issue/KRT-283)
 
 - *(2026-12-26)* **Multipart region editing**. Add and remove separate parts, fill holes and drag any vertex while editing a region border. Cuts and neighboring regions that split into pieces now stay together as one region. Kraken previews and names parts that will merge before you confirm. Confirm and Cancel stay visible when the edit controls grow. [KRT-282](https://linear.app/projektkraken/issue/KRT-282)
 

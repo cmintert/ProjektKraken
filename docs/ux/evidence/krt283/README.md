@@ -1,7 +1,7 @@
 # KRT-283 multipart region package and upgrade evidence
 
-Recorded on 2026-12-26 for commit `7512e191`. This is automated evidence. It is
-not founder acceptance and not an independent review; both are pending below.
+Recorded on 2026-12-26 for commit `7512e191`. The founder's
+acceptance and the independent review are recorded at the end.
 
 ## Packaged application
 
@@ -76,32 +76,29 @@ A drag step is the work for one mouse movement and leaves out the repaint.
 These results do not call for a limit. If creators reach such sizes, comparing only
 parts whose bounds overlap is the first thing to try.
 
-## Founder acceptance (pending)
+## Founder acceptance (passed)
+
+The founder reported on 2026-12-26 that the acceptance test passed. The report covers
+the checklist as a whole; no results for single steps, build or theme were recorded.
 
 **Before you start:** Kraken opens the last-used world at launch, and this version
 upgrades it permanently. Older builds then refuse that world. Switch to a practice
 world in your usual build first, so that it is the one that opens.
 
-| Step | Expected | Result |
-| --- | --- | --- |
-| Draw a region, start its border edit and open **Parts and holes** | The section starts collapsed | |
-| Cut a lake out, then add an island in it and an islet outside | Three parts and one hole are listed | |
-| Drag vertices of a part and of the hole | The outline follows; the shape stays readable | |
-| Drag one part over another | The merge is named and previewed before **Confirm** | |
-| Press **Enter** on a focused button, then on the map | Only the map or **Confirm** saves | |
-| Press **Escape** while drawing a part, then again | First the part, then the edit is discarded | |
-| Confirm, undo and redo | One step each way | |
-| Close Kraken, reopen the world | The same parts in the same order | |
-| Cut a region right through | The preview states the number of parts; it stays one region | |
-| Repeat at a narrow window width and in a light and a dark theme | All controls stay readable and reachable | |
+| Step | Expected |
+| --- | --- |
+| Draw a region, start its border edit and open **Parts and holes** | The section starts collapsed |
+| Cut a lake out, then add an island in it and an islet outside | Three parts and one hole are listed |
+| Drag vertices of a part and of the hole | The outline follows; the shape stays readable |
+| Drag one part over another | The merge is named and previewed before **Confirm** |
+| Press **Enter** on a focused button, then on the map | Only the map or **Confirm** saves |
+| Press **Escape** while drawing a part, then again | First the part, then the edit is discarded |
+| Confirm, undo and redo | One step each way |
+| Close Kraken, reopen the world | The same parts in the same order |
+| Cut a region right through | The preview states the number of parts; it stays one region |
+| Repeat at a narrow window width and in a light and a dark theme | All controls stay readable and reachable |
 
-- Tester and date:
-- Decision:
-
-## Independent review (pending)
+## Independent review (approved)
 
 The first review on 2026-12-26 repeated two of the timings and asked for the
-corrections to `old_world.py` described above. A second review is pending.
-
-Review the KRT-283 commits, this page and the two scripts. Record the reviewer, date
-and decision on the Linear issue.
+corrections to `old_world.py` described above. The re-review of `b828b3d2..d14129b5` was approved on the same day.
