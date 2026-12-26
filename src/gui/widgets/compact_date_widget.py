@@ -4,12 +4,13 @@ Provides a polished, calendar-aware date input widget with:
 - Year spinbox
 - Month dropdown (populated from calendar)
 - Day dropdown (adjusts to month length)
-- Optional time inputs (hour/minute)
+- Optional time inputs (hour/minute/second)
 - Calendar popup button
 - Live preview of formatted date
 """
 
 import logging
+import math
 import os
 from typing import Optional
 
@@ -47,6 +48,26 @@ from src.gui.widgets.wrapping_combo_box import WrappingComboBox as QComboBox
 
 logger = logging.getLogger(__name__)
 
+_SECONDS_PER_DAY = 86400
+# Stored dates are floats, so a whole second can sit just below its own value.
+_SECOND_TOLERANCE = 1e-3
+# Clock precisions, coarsest first, with the seconds each one can tell apart.
+_CLOCK_PRECISIONS = (
+    (TemporalPrecision.HOUR, 3600),
+    (TemporalPrecision.MINUTE, 60),
+    (TemporalPrecision.SECOND, 1),
+)
+
+
+def _split_day(value: float) -> tuple[int, int]:
+    """Split a lore date into its day and the whole second shown on the clock."""
+    day = math.floor(value)
+    slack = max(_SECOND_TOLERANCE, 2 * math.ulp(value) * _SECONDS_PER_DAY)
+    seconds = int((value - day) * _SECONDS_PER_DAY + slack)
+    if seconds >= _SECONDS_PER_DAY:
+        return day + 1, seconds - _SECONDS_PER_DAY
+    return day, seconds
+
 
 class CompactDateWidget(QWidget):
     """A polished date input widget with calendar-aware dropdowns.
@@ -55,7 +76,7 @@ class CompactDateWidget(QWidget):
     - Year spinbox
     - Month dropdown with calendar-specific names
     - Day dropdown that adjusts to month length
-    - Hour/Minute inputs for time
+    - Hour/Minute/Second inputs for time
     - Calendar popup for visual date selection
     - Live preview of formatted date
     - Direct text input parsing
@@ -83,6 +104,9 @@ class CompactDateWidget(QWidget):
         self._compact_event_start = False
         self._draft_pending = False
         self._accepted_value = 0.0
+        # The value last loaded and the fields it produced, so that an
+        # untouched control hands back exactly what it was given.
+        self._loaded: tuple[float, tuple[object, ...]] | None = None
         self._expression: TemporalExpression | None = None
         self.allow_duration_range = False
         # Set size policy to prevent vertical squashing
@@ -91,6 +115,7 @@ class CompactDateWidget(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         self._converter: CalendarConverter | None = None
+        self._calendar_key: str | None = None
         self._parser: Optional[DateParser] = None
         self._updating = False
 
@@ -557,8 +582,11 @@ class CompactDateWidget(QWidget):
         else:
             text = f"{year}-{self.combo_month.currentIndex() + 1:02d}-{day:02d}"
         hour, minute = self.spin_hour.value(), self.spin_minute.value()
-        if hour or minute:
+        second = self.spin_second.value()
+        if hour or minute or second:
             text += f" {hour:02d}:{minute:02d}"
+        if second:
+            text += f":{second:02d}"
         return text
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
@@ -675,9 +703,12 @@ class CompactDateWidget(QWidget):
         self._time_container.setSizePolicy(
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
         )
-        time_row = QHBoxLayout(self._time_container)
-        time_row.setContentsMargins(0, 0, 0, 0)
+        time_layout = QVBoxLayout(self._time_container)
+        time_layout.setContentsMargins(0, 0, 0, 0)
+        time_layout.setSpacing(4)
+        time_row = QHBoxLayout()
         time_row.setSpacing(8)
+        time_layout.addLayout(time_row)
 
         self.spin_hour = declare_inspection(
             ScrollSafeSpinBox(),
@@ -706,6 +737,26 @@ class CompactDateWidget(QWidget):
         self.spin_minute.setFixedWidth(88)
         time_row.addWidget(self.spin_minute, stretch=0)
 
+        self.spin_second = declare_inspection(
+            ScrollSafeSpinBox(),
+            "src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second|date.precision|help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second",
+        )
+        self.spin_second.setRange(0, 59)
+        self.spin_second.setValue(0)
+        self.spin_second.setSuffix("s")
+        self.spin_second.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+        )
+        self.spin_second.setFixedWidth(88)
+        time_row.addWidget(self.spin_second, stretch=0)
+        time_row.addStretch(1)
+        for spin, name in (
+            (self.spin_hour, "Hour"),
+            (self.spin_minute, "Minute"),
+            (self.spin_second, "Second"),
+        ):
+            spin.setAccessibleName(name)
+
         self.txt_date = declare_inspection(
             QLineEdit(),
             "src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-txt-date|date.precision|help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-txt-date",
@@ -714,8 +765,8 @@ class CompactDateWidget(QWidget):
         self.txt_date.setToolTip("Enter date text (e.g. '15 Jan 3019')")
         self.txt_date.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.txt_date.setFixedWidth(140)
-        time_row.addWidget(self.txt_date, stretch=0)
-        time_row.addStretch(1)
+        # Its own line: beside three time fields it would force a wide panel.
+        time_layout.addWidget(self.txt_date)
 
         self._time_container.setVisible(False)
         main_layout.addWidget(self._time_container)
@@ -741,6 +792,7 @@ class CompactDateWidget(QWidget):
         # Time row keeps its own normal styles.
         self.spin_hour.setStyleSheet(spinbox_style)
         self.spin_minute.setStyleSheet(spinbox_style)
+        self.spin_second.setStyleSheet(spinbox_style)
         self.txt_date.setStyleSheet(
             input_style + " font-family: 'Consolas', monospace; font-size: 11px;"
         )
@@ -753,8 +805,9 @@ class CompactDateWidget(QWidget):
         self.spin_year.valueChanged.connect(self._on_input_changed)
         self.combo_month.currentIndexChanged.connect(self._on_month_changed)
         self.combo_day.currentIndexChanged.connect(self._on_input_changed)
-        self.spin_hour.valueChanged.connect(self._on_input_changed)
-        self.spin_minute.valueChanged.connect(self._on_input_changed)
+        self.spin_hour.valueChanged.connect(self._on_hour_changed)
+        self.spin_minute.valueChanged.connect(self._on_minute_changed)
+        self.spin_second.valueChanged.connect(self._on_second_changed)
         self.btn_calendar.clicked.connect(self._open_calendar_popup)
         self.btn_time_toggle.toggled.connect(self._on_time_toggle)
         self.txt_date.editingFinished.connect(self._on_text_edited)
@@ -808,6 +861,7 @@ class CompactDateWidget(QWidget):
             converter is None or self._expression.calendar_id != converter._config.id
         )
         self._converter = converter
+        self._calendar_key = converter._config.to_json() if converter else None
         if self._converter and self._converter._config:
             self._parser = DateParser(self._converter._config)
         elif self._text_first:
@@ -896,7 +950,49 @@ class CompactDateWidget(QWidget):
         self._on_input_changed()
 
     @Slot()
-    def _on_input_changed(self) -> None:
+    def _on_hour_changed(self) -> None:
+        self._on_input_changed(filled_in=TemporalPrecision.HOUR)
+
+    @Slot()
+    def _on_minute_changed(self) -> None:
+        self._on_input_changed(filled_in=TemporalPrecision.MINUTE)
+
+    @Slot()
+    def _on_second_changed(self) -> None:
+        self._on_input_changed(filled_in=TemporalPrecision.SECOND)
+
+    def _clock_precision(
+        self, filled_in: TemporalPrecision | None
+    ) -> TemporalPrecision | None:
+        """Choose a time precision the user already gave or has just filled in.
+
+        Args:
+            filled_in: The time field being edited, if this is a time edit.
+
+        Returns:
+            The precision, or None when the date names no time of day.
+        """
+        order = [precision for precision, _ in _CLOCK_PRECISIONS]
+        given: TemporalPrecision | None = None
+        if self._expression is not None:
+            if self._expression.precision in order:
+                given = self._expression.precision
+        elif self._loaded is not None:
+            # A plain stored instant: only as fine as the time it actually holds.
+            seconds = _split_day(self._loaded[0])[1]
+            if seconds:
+                given = next(
+                    precision
+                    for precision, unit in _CLOCK_PRECISIONS
+                    if seconds % unit == 0
+                )
+        named = [item for item in (given, filled_in) if item is not None]
+        return max(named, key=order.index) if named else None
+
+    @Slot()
+    def _on_input_changed(
+        self, *_args: object, filled_in: TemporalPrecision | None = None
+    ) -> None:
         """Handles any input change."""
         if self._updating:
             return
@@ -906,11 +1002,11 @@ class CompactDateWidget(QWidget):
             day_index = self.combo_day.currentIndex()
             month = month_index + 1 if month_index >= 0 else None
             day = day_index + 1 if day_index >= 0 and month is not None else None
-            has_time = self.btn_time_toggle.isChecked() and day is not None
-            precision = (
-                TemporalPrecision.MINUTE
-                if has_time
-                else TemporalPrecision.DAY
+            clock = None
+            if self.btn_time_toggle.isChecked() and day is not None:
+                clock = self._clock_precision(filled_in)
+            precision = clock or (
+                TemporalPrecision.DAY
                 if day is not None
                 else TemporalPrecision.MONTH
                 if month is not None
@@ -921,8 +1017,13 @@ class CompactDateWidget(QWidget):
                 year=self.spin_year.value(),
                 month=month,
                 day=day,
-                hour=self.spin_hour.value() if has_time else None,
-                minute=self.spin_minute.value() if has_time else None,
+                hour=self.spin_hour.value() if clock else None,
+                minute=self.spin_minute.value()
+                if clock and clock is not TemporalPrecision.HOUR
+                else None,
+                second=self.spin_second.value()
+                if clock is TemporalPrecision.SECOND
+                else None,
                 precision=precision,
                 qualifier=(
                     self._expression.qualifier
@@ -1008,27 +1109,37 @@ class CompactDateWidget(QWidget):
         """
         if self._expression is not None and self._converter is not None:
             return self._expression.representative_time(self._converter)
-        if not self._converter:
-            # Fallback: simple calculation
-            year = self.spin_year.value()
-            month = self.combo_month.currentIndex() + 1
-            day = self.combo_day.currentIndex() + 1
-            hour = self.spin_hour.value()
-            minute = self.spin_minute.value()
+        if self._loaded is not None and self._loaded[1] == self._field_key():
+            return self._loaded[0]
+        return self._value_from_fields()
 
-            # Rough estimate: 365 days/year, 30 days/month
-            days = float((year - 1) * 365 + (month - 1) * 30 + (day - 1))
-            days += (hour * 60 + minute) / (24 * 60)
-            return days
+    def _field_key(self) -> tuple[object, ...]:
+        """Identify what the structured fields and their calendar currently say."""
+        return (
+            self.spin_year.value(),
+            self.combo_month.currentIndex(),
+            self.combo_day.currentIndex(),
+            self.spin_hour.value(),
+            self.spin_minute.value(),
+            self.spin_second.value(),
+            self._calendar_key,
+        )
 
-        # Use converter
+    def _value_from_fields(self) -> float:
+        """Calculate the date the structured fields name."""
         year = self.spin_year.value()
         month = self.combo_month.currentIndex() + 1
         day = self.combo_day.currentIndex() + 1
-        hour = self.spin_hour.value()
-        minute = self.spin_minute.value()
+        time_fraction = (
+            self.spin_hour.value() * 3600
+            + self.spin_minute.value() * 60
+            + self.spin_second.value()
+        ) / _SECONDS_PER_DAY
 
-        time_fraction = (hour * 60 + minute) / (24 * 60)
+        if not self._converter:
+            # Rough estimate: 365 days/year, 30 days/month
+            days = float((year - 1) * 365 + (month - 1) * 30 + (day - 1))
+            return days + time_fraction
 
         date = CalendarDate(
             year=year,
@@ -1057,8 +1168,9 @@ class CompactDateWidget(QWidget):
         prev_updating = self._updating
         self._updating = True
         try:
+            lore_day, seconds = _split_day(days_float)
             if self._converter:
-                date = self._converter.from_float(days_float)
+                date = self._converter.from_float(float(lore_day))
                 self.spin_year.setValue(date.year)
 
                 # Ensure months are populated for this year
@@ -1072,15 +1184,6 @@ class CompactDateWidget(QWidget):
                 if 1 <= date.day <= self.combo_day.count():
                     self.combo_day.setCurrentIndex(date.day - 1)
 
-                # Time
-                total_minutes = int(date.time_fraction * 24 * 60)
-                self.spin_hour.setValue(total_minutes // 60)
-                self.spin_minute.setValue(total_minutes % 60)
-
-                # Auto-expand time row for non-midnight dates.
-                has_time = total_minutes != 0
-                if self.btn_time_toggle.isChecked() != has_time:
-                    self.btn_time_toggle.setChecked(has_time)
             else:
                 # Fallback
                 year = int(days_float / 365) + 1
@@ -1094,6 +1197,14 @@ class CompactDateWidget(QWidget):
                 self._populate_days()
                 if day <= self.combo_day.count():
                     self.combo_day.setCurrentIndex(day - 1)
+
+            self.spin_hour.setValue(seconds // 3600)
+            self.spin_minute.setValue(seconds // 60 % 60)
+            self.spin_second.setValue(seconds % 60)
+            # Auto-expand time row for non-midnight dates.
+            if self.btn_time_toggle.isChecked() != bool(seconds):
+                self.btn_time_toggle.setChecked(bool(seconds))
+            self._loaded = (float(days_float), self._field_key())
 
             self._update_preview()
             if self._text_first and hasattr(self, "feedback"):
@@ -1109,6 +1220,7 @@ class CompactDateWidget(QWidget):
     def set_expression(self, expression: TemporalExpression) -> None:
         """Load an assertion without completing unspecified components."""
         self._expression = expression
+        self._loaded = None
         self._updating = True
         try:
             self.spin_year.setValue(expression.year or 0)
@@ -1124,6 +1236,7 @@ class CompactDateWidget(QWidget):
             )
             self.spin_hour.setValue(expression.hour or 0)
             self.spin_minute.setValue(expression.minute or 0)
+            self.spin_second.setValue(expression.second or 0)
             self.btn_time_toggle.setChecked(expression.hour is not None)
             if self._text_first:
                 self.qualifier_combo.setCurrentIndex(
@@ -1181,7 +1294,7 @@ class CompactDateWidget(QWidget):
             layout = self.layout()
             assert layout is not None
             return layout.minimumSize()
-        return QSize(250, 72)
+        return QSize(280, 72)
 
     def sizeHint(self) -> QSize:
         """Returns the preferred size hint.
@@ -1197,8 +1310,10 @@ class CompactDateWidget(QWidget):
             if layout.hasHeightForWidth():
                 hint.setHeight(max(hint.height(), layout.heightForWidth(self.width())))
             return hint
-        if self._time_container.isVisible():
-            return QSize(350, 72)
+        if not self._time_container.isHidden():
+            layout = self.layout()
+            assert layout is not None
+            return QSize(350, max(72, layout.sizeHint().height()))
         return QSize(350, 34)
 
 

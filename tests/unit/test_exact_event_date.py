@@ -1,0 +1,193 @@
+"""An Event gives an exact date only when its timing really names one."""
+
+from fractions import Fraction
+
+import pytest
+
+from src.core.calendar import CalendarConfig, CalendarConverter
+from src.core.event_timing.exact import exact_event_date
+from src.core.event_timing.solver import resolve_world
+from src.core.events import Event
+from src.core.temporal_expression import (
+    TemporalExpression,
+    TemporalPrecision,
+    TemporalQualifier,
+)
+
+pytestmark = pytest.mark.ci_fast
+
+CALENDAR = CalendarConfig.create_default()
+CONVERTER = CalendarConverter(CALENDAR)
+MARCH_12 = CONVERTER.start_of_day(1218, 3, 12)
+
+
+def _expression(precision: str, qualifier: str = "asserted", **parts):
+    return TemporalExpression(
+        calendar_id=CALENDAR.id,
+        year=1218,
+        precision=TemporalPrecision(precision),
+        qualifier=TemporalQualifier(qualifier),
+        **parts,
+    ).to_dict()
+
+
+def _day(qualifier: str = "asserted", **parts):
+    return _expression("day", qualifier, month=3, day=12, **parts)
+
+
+def _event(identity: str, start: dict, **timing) -> Event:
+    timing = {"start": start, "end_mode": "none", **timing}
+    return Event(
+        id=identity,
+        name=identity,
+        lore_date=None,
+        attributes={"_temporal_v2": {"schema": 2, "timing": timing}},
+    )
+
+
+def _manual(expression: dict) -> dict:
+    return {"kind": "manual", "expression": expression}
+
+
+def _follows(source: str, days: float = 0.0, endpoint: str = "start") -> dict:
+    return {
+        "kind": "event",
+        "anchor_id": f"event:{source}",
+        "endpoint": endpoint,
+        "offset": {"unit": "days", "value": days},
+    }
+
+
+def _resolve(*events: Event):
+    return resolve_world(list(events), CONVERTER)
+
+
+@pytest.mark.parametrize(
+    ("precision", "parts", "seconds"),
+    [
+        ("day", {}, 0),
+        ("hour", {"hour": 10}, 36000),
+        ("minute", {"hour": 10, "minute": 30}, 37800),
+        ("second", {"hour": 10, "minute": 30, "second": 45}, 37845),
+    ],
+)
+def test_a_named_day_or_finer_takes_effect_at_its_start(precision, parts, seconds):
+    expression = _expression(precision, month=3, day=12, **parts)
+    result = exact_event_date(_resolve(_event("treaty", _manual(expression))), "treaty")
+    assert result.reason == ""
+    assert result.date == pytest.approx(MARCH_12 + seconds / 86400, abs=1e-9)
+
+
+@pytest.mark.parametrize("instant", [444570.4380208333, -12.25, 0.0])
+def test_a_stored_instant_is_accepted_unchanged(instant):
+    event = _event("treaty", {"kind": "manual", "instant": instant})
+    assert exact_event_date(_resolve(event), "treaty").date == instant
+
+
+@pytest.mark.parametrize(
+    ("expression", "words"),
+    [
+        (_expression("year"), "does not name a day"),
+        (_expression("month", month=3), "does not name a day"),
+        (_day("approximate"), "approximate"),
+        (_day("uncertain"), "uncertain"),
+        (_day("approximate_uncertain"), "uncertain"),
+        (_day("estimated"), "estimated"),
+        (_day(explicit_outer_start=MARCH_12 - 3), "limits"),
+    ],
+)
+def test_vague_dates_are_refused_with_a_reason(expression, words):
+    result = exact_event_date(_resolve(_event("treaty", _manual(expression))), "treaty")
+    assert result.date is None
+    assert words in result.reason
+
+
+def test_a_range_narrowed_by_chronology_is_refused():
+    battle = _event("battle", {"kind": "manual", "instant": MARCH_12 + 0.5})
+    treaty = _event("treaty", _manual(_day()))
+    treaty.attributes["_temporal_v2"]["constraints"] = [
+        {
+            "anchor_a": "event:treaty",
+            "relation": "after",
+            "anchor_b": "event:battle",
+        }
+    ]
+    result = exact_event_date(_resolve(battle, treaty), "treaty")
+    assert result.date is None
+    assert "Chronology" in result.reason
+
+
+def test_an_end_that_does_not_exist_is_refused():
+    event = _event("treaty", _manual(_day()))
+    result = exact_event_date(_resolve(event), "treaty", "end")
+    assert result.date is None
+    assert "no authored end" in result.reason
+
+
+def test_an_unknown_event_is_refused():
+    assert exact_event_date(_resolve(), "gone").reason
+
+
+def test_duration_and_followers_resolve_through_the_chain():
+    war = _event("war", _manual(_day()), end_mode="duration", duration_days=2.0)
+    treaty = _event("treaty", _follows("war", 0.5, "end"))
+    feast = _event("feast", _follows("treaty", -1.0))
+    resolution = _resolve(war, treaty, feast)
+
+    assert exact_event_date(resolution, "war", "end").date == MARCH_12 + 2
+    assert exact_event_date(resolution, "treaty").date == MARCH_12 + 2.5
+    assert exact_event_date(resolution, "feast").date == MARCH_12 + 1.5
+
+
+def test_a_follower_of_a_vague_date_is_refused():
+    war = _event("war", _manual(_expression("year")))
+    treaty = _event("treaty", _follows("war", 1.0))
+    assert (
+        "does not name a day"
+        in exact_event_date(_resolve(war, treaty), "treaty").reason
+    )
+
+
+def test_the_offset_is_added_in_whole_seconds():
+    event = _event("treaty", _manual(_day()))
+    offset = 2 * 86400 + 3 * 3600 + 5
+    result = exact_event_date(_resolve(event), "treaty", offset_seconds=offset)
+    assert result.date == float(Fraction(int(MARCH_12)) + Fraction(offset, 86400))
+    earlier = exact_event_date(_resolve(event), "treaty", offset_seconds=-1)
+    assert earlier.date == pytest.approx(MARCH_12 - 1 / 86400, abs=1e-9)
+
+
+def test_a_repeating_event_resolves_to_its_own_date():
+    event = _event("feast", _manual(_day()))
+    event.attributes["_recurrence"] = {
+        "schema": 1,
+        "frequency": "days",
+        "interval": 7,
+    }
+    assert exact_event_date(_resolve(event), "feast").date == MARCH_12
+
+
+def test_a_date_outside_the_supported_range_is_refused():
+    event = _event("end", {"kind": "manual", "instant": 1e12})
+    result = exact_event_date(_resolve(event), "end", offset_seconds=10**9)
+    assert "range" in result.reason
+
+
+def test_seconds_that_cannot_be_stored_are_refused():
+    event = _event("far", {"kind": "manual", "instant": 5e11})
+    result = exact_event_date(_resolve(event), "far", offset_seconds=2)
+    assert result.date is None
+    assert "Seconds" in result.reason
+
+
+def test_reading_a_date_leaves_the_event_untouched():
+    event = _event("treaty", _manual(_day("uncertain")))
+    before = event.to_dict()
+    exact_event_date(_resolve(event), "treaty")
+    assert event.to_dict() == before
+
+
+@pytest.mark.parametrize("bad", [1.5, True, "1"])
+def test_only_whole_second_offsets_are_accepted(bad):
+    with pytest.raises(ValueError):
+        exact_event_date(_resolve(), "treaty", offset_seconds=bad)

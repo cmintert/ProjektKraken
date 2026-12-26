@@ -95,8 +95,8 @@ worlds, or receiving changed saved timing cancels the current preview.
   Approximate dates use a representative position, explained in the viewing
   status after navigation. Selection and World Time stay unchanged.
 - Choose **Go to date → Enter a date…** to enter an exact date in the active
-  calendar. In narrow layouts, the same menu is under **More actions**. Add an
-  hour and minute if needed; a date alone goes to the start of that day. The
+  calendar. In narrow layouts, the same menu is under **More actions**. Add a
+  time, down to the second, if needed; a date alone goes to the start of that day. The
   playhead moves there and the timeline centers on it, even without an event.
 - In the Event editor, choose **More actions → Show world at this event** to move the playhead
   to the event's saved date and center the timeline. Maps, entity state, and the
@@ -497,6 +497,14 @@ setting date uncertainty.
 (help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-minute)=
 
 **Minute** — Set the minute component of this date.
+
+(help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second)=
+
+**Second** — Set the second component of this date.
+
+A date keeps the precision you gave it. Editing another part of the date does not
+add a time, and filling in a time field makes the date only as precise as that
+field.
 
 (help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-txt-date)=
 

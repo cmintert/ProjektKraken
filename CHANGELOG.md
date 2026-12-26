@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** d14129b5
+**Commit:** 94506b68
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-26)* **Seconds in dates**. The date control now has a seconds field. Added the rule that resolves an Event's start or end to one exact date, or says why it cannot; nothing uses it yet. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 
 - *(2026-12-26)* **Multipart region package check**. The packaged application now proves that a region with a lake, an island and an islet survives saving, reopening, undo, redo and backup restore. Added scripts that time large regions and compare old worlds before and after an upgrade, and recorded their results and the acceptance. The comparison works on its own disposable copy of a world. [KRT-283](https://linear.app/projektkraken/issue/KRT-283)
 
@@ -30,6 +32,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-26)* **Date precision**. Editing a date no longer adds a time of day you did not enter, and a date you leave untouched is saved exactly as it was loaded. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 
 - *(2026-12-26)* **Map edit keyboard control**. Pressing Enter on a focused button or list during a map edit now uses that control. Before, Enter on Cancel could save the edit. Only the map itself and Confirm save, and holding Enter no longer runs on into the next step. [KRT-282](https://linear.app/projektkraken/issue/KRT-282)
 

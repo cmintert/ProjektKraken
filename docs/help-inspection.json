@@ -3272,6 +3272,16 @@
       "kind": "ScrollSafeSpinBox"
     },
     {
+      "id": "src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second",
+      "topic_id": "date.precision",
+      "target": "help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second",
+      "source": "src/gui/widgets/compact_date_widget.py",
+      "symbol": "CompactDateWidget._setup_ui",
+      "binding": "self.spin_second",
+      "label": "spin_second",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
       "id": "src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-txt-date",
       "topic_id": "date.precision",
       "target": "help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-txt-date",
@@ -13001,8 +13011,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget._apply_styles",
-      "sha256": "b31fa8e6e47ed816b8dc901ffb3500baeddbcf8377e49e6afca2922edae88125",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "5fcc3740f9487655ab677e3492e33ed955e9387d8051b14edf433ed9da0f0f3d",
+      "review_note": "KRT-286: Styles the new seconds field like hour and minute; no Help text changes."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
@@ -13013,8 +13023,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget._entry_text",
-      "sha256": "87d7c99d6450cd4481fac1718ce9c3605954765b59ccf98da5e9ff1f6c6f3009",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "8ffdf1559762089799585be214737f0ba349f9852d63891b443c006ce7ddc7ef",
+      "review_note": "KRT-286: Shows seconds only when nonzero; date entry syntax in Help is unchanged."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
@@ -13067,8 +13077,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget._setup_ui",
-      "sha256": "c816b0d221e4101e6fc2d88535a53a5b3b8bb851c1d0c36a5905fe959497e0c3",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "cd8d6ed3c92aeb7b91d07183d1dd8a8c838f75637eb228c47b36a4832bb3a7ea",
+      "review_note": "KRT-286: Adds the seconds field with its own Help entry and moves the text box below the time fields."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
@@ -13103,20 +13113,20 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.get_value",
-      "sha256": "c52e97853d1404bda98ede06f3ba68f9b581ca9f66aff854d9dadd3542c69edf",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "99edfabf662be6eafc47e13f98a852a51afadcd797b813cef37de0a84ec1d5a8",
+      "review_note": "KRT-286: Returns an untouched loaded date exactly; no visible wording or action changes."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.set_expression",
-      "sha256": "6ea3690ad3b007290938376e155585be8e7c2ab42b3feaf049654e082fcb18e6",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "0d5302d2cba48e63cf0f8d3d06b233df66f94512c9d721b85f118af74b172768",
+      "review_note": "KRT-286: Loads seconds; Help now states that a date keeps its precision."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.set_value",
-      "sha256": "401175153ee93d77b4cd352a926221ea3e44c174c6182b74686d5edf0d176eab",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "f20dceba50db561145ae014b565a672de46bc2dad5b17970c1421e8cfc87dfac",
+      "review_note": "KRT-286: Shows the whole second and keeps the loaded value; Help now describes seconds and precision."
     },
     {
       "source": "src/gui/widgets/compact_duration_widget.py",
@@ -18006,8 +18016,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.set_calendar_converter",
-      "sha256": "5d54faf2ccecca019e9e306a79b8d9ef6beb06a1d47aa95585b05415318a5461",
-      "review_note": "KRT-179: Calendar and draft recovery feedback remains visible when needed."
+      "sha256": "82e371b17f9100ffa9ff48e7ba7ac6eb4b45236cc7397126dae01e72c8731302",
+      "review_note": "KRT-286: Only remembers which calendar the fields belong to; recovery feedback is unchanged."
     },
     {
       "source": "src/gui/widgets/relation_form.py",
