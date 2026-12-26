@@ -308,3 +308,145 @@ def test_recorded_legacy_dated_edit_replays(db_service, map_id):
     assert command.undo(db_service).success
     assert command.execute(db_service).success
     assert db_service.feature_geometry_repo.snapshot_by_marker("marker") == snapshot
+
+
+@pytest.mark.parametrize("empty", [None, [], {}], ids=["none", "list", "dict"])
+def test_regions_cannot_be_created_or_left_without_an_outline(
+    db_service, map_id, empty
+):
+    created = {**_marker(map_id).to_dict(), "geometry": empty}
+    assert not CreateMarkerCommand(created).execute(db_service).success
+    assert db_service.get_marker("marker") is None
+
+    db_service.insert_marker(_marker(map_id))
+    saved = db_service.get_marker("marker").to_dict()
+    before = {key: saved[key] for key in ("geometry", "x", "y")}
+    for command in (
+        UpdateMarkerCommand("marker", {"geometry": empty}),
+        UpdateFeatureBaseGeometryCommand(
+            "marker", before, {**before, "geometry": empty}
+        ),
+    ):
+        assert not command.execute(db_service).success
+        assert db_service.get_marker("marker").to_dict() == saved
+
+
+def test_point_cannot_become_a_region_without_an_outline(db_service, map_id):
+    point = _marker(map_id, feature_type="point")
+    point.geometry = None
+    db_service.insert_marker(point)
+
+    result = UpdateMarkerCommand("marker", {"feature_type": "region"}).execute(
+        db_service
+    )
+
+    assert not result.success
+    assert db_service.get_marker("marker").is_point
+
+
+def test_legacy_region_without_an_outline_stays_editable(db_service, map_id):
+    legacy = _marker(map_id)
+    legacy.geometry = None
+    db_service.insert_marker(legacy)
+
+    for update in ({"label": "New"}, {"geometry": []}, {"geometry": RING}):
+        assert UpdateMarkerCommand("marker", update).execute(db_service).success
+    assert db_service.get_marker("marker").geometry == RING
+
+
+UNCLEAN = pytest.mark.parametrize(
+    "geometry",
+    [
+        [{"x": "0.1", "y": 0.1}, *RING[1:]],
+        [{"x": 0.1, "y": 0.1, "z": 1}, *RING[1:]],
+        {**HOLED, "name": "Lake"},
+        {**MULTIPART, "name": "Realm"},
+        {"polygons": [{**part, "name": "Isle"} for part in MULTIPART["polygons"]]},
+        {"polygons": [HOLED]},
+        {"outer": RING},
+        None,
+    ],
+    ids=[
+        "string",
+        "vertex-key",
+        "holed-key",
+        "multipart-key",
+        "part-key",
+        "one-part",
+        "no-holes",
+        "none",
+    ],
+)
+
+
+@UNCLEAN
+@pytest.mark.parametrize("replaces", [False, True], ids=["new", "changed"])
+def test_dated_geometry_is_checked_before_it_is_normalized(
+    db_service, map_id, geometry, replaces
+):
+    db_service.insert_marker(_marker(map_id))
+    repo = db_service.feature_geometry_repo
+    if replaces:
+        repo.replace_marker_states("marker", [_state(_ring(0.5, 0.5, 0.6, 0.6))])
+    before = repo.snapshot_by_marker("marker")
+    after = {**_state(RING).to_dict(), "geometry": geometry}
+    command = ReplaceFeatureGeometryStatesCommand(map_id, "marker", before, [after])
+
+    # The worker receives commands through JSON, never the live object.
+    assert not _reload(command).execute(db_service).success
+    assert repo.snapshot_by_marker("marker") == before
+
+
+def test_unclean_legacy_dated_row_does_not_block_other_edits(db_service, map_id):
+    db_service.insert_marker(_marker(map_id))
+    repo = db_service.feature_geometry_repo
+    _store_state_unchecked(db_service, _state(RING, 1.0, "legacy"))
+    unclean = [{"x": str(p["x"]), "y": p["y"], "z": 1} for p in RING]
+    with db_service.transaction() as conn:
+        conn.execute(
+            "UPDATE feature_geometry_states SET geometry = ?", (json.dumps(unclean),)
+        )
+    before = repo.snapshot_by_marker("marker")
+    command = ReplaceFeatureGeometryStatesCommand(
+        map_id, "marker", before, [*before, _state(RING, 2.0, "new")]
+    )
+
+    assert command.execute(db_service).success
+    assert _reload(command).undo(db_service).success
+    assert repo.snapshot_by_marker("marker") == before
+
+
+@pytest.mark.parametrize("undone_before_upgrade", [False, True])
+def test_recorded_legacy_base_edit_replays(db_service, map_id, undone_before_upgrade):
+    """An older build saved these commands without a ``recorded`` field."""
+    current = RING if undone_before_upgrade else BOWTIE
+    db_service.insert_marker(_marker(map_id, current))
+    anchor = {"x": 0.25, "y": 0.25}
+    command = UpdateFeatureBaseGeometryCommand.from_dict(
+        {
+            "marker_id": "marker",
+            "before": {"geometry": copy.deepcopy(RING), **anchor},
+            "after": {"geometry": copy.deepcopy(BOWTIE), **anchor},
+        }
+    )
+    command.restore_base_state({"is_executed": not undone_before_upgrade})
+
+    if not undone_before_upgrade:
+        assert command.undo(db_service).success
+        assert db_service.get_marker("marker").geometry == RING
+        command = _reload(command)
+    assert command.execute(db_service).success
+    assert db_service.get_marker("marker").geometry == BOWTIE
+
+
+def test_new_base_edit_is_still_checked_after_transport(db_service, map_id):
+    db_service.insert_marker(_marker(map_id))
+    before = {"geometry": copy.deepcopy(RING), "x": 0.25, "y": 0.25}
+    command = UpdateFeatureBaseGeometryCommand(
+        "marker", before, {**before, "geometry": copy.deepcopy(BOWTIE)}
+    )
+
+    for _attempt in range(2):
+        command = _reload(command)
+        assert not command.execute(db_service).success
+    assert db_service.get_marker("marker").geometry == RING

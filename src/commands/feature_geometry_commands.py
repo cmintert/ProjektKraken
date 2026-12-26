@@ -143,6 +143,8 @@ class UpdateFeatureBaseGeometryCommand(BaseCommand):
         self.marker_id = marker_id
         self.update_data = copy.deepcopy(after)
         self.before = copy.deepcopy(before)
+        # Once applied, a redo replays history without newer geometry rules.
+        self._recorded = False
 
     def _replace(
         self,
@@ -168,8 +170,11 @@ class UpdateFeatureBaseGeometryCommand(BaseCommand):
     def execute(self, db_service: DatabaseService) -> CommandResult:
         """Apply only when the original Base geometry still matches."""
         try:
-            map_id = self._replace(db_service, self.before, self.update_data)
+            map_id = self._replace(
+                db_service, self.before, self.update_data, replay=self._recorded
+            )
             self._is_executed = True
+            self._recorded = True
             return CommandResult(
                 True,
                 "Base geometry updated.",
@@ -207,9 +212,13 @@ class UpdateFeatureBaseGeometryCommand(BaseCommand):
             "marker_id": self.marker_id,
             "before": self.before,
             "after": self.update_data,
+            "recorded": self._recorded,
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> "UpdateFeatureBaseGeometryCommand":
         """Restore a serialized geometry command."""
-        return cls(data["marker_id"], data["before"], data["after"])
+        command = cls(data["marker_id"], data["before"], data["after"])
+        # Only history saved by an older build lacks the field.
+        command._recorded = bool(data.get("recorded", True))
+        return command

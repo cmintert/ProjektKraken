@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-26
-**Commit:** b2152ca4
+**Commit:** d8144f05
 ---
 
 # Changelog
@@ -26,6 +26,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-26)* **Region outline checks**. Regions can no longer be created without an outline or lose the one they have. Dated outlines are checked exactly as received instead of being silently corrected, and redo restores borders saved by older builds. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 
 - *(2026-12-24)* **WikiLinks**. Prevented incomplete generated mentions from
   blocking world reopening. Updated existing worlds' validation rules and added

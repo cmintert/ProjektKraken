@@ -10592,8 +10592,8 @@
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "UpdateFeatureBaseGeometryCommand.execute",
-      "sha256": "7bcf184bf8aaf213a5e88515cb35737b73aec5363ead144180d7408c870f3598",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "f5f19d71e04744c4209fe98463e5d99381dbb75fe489da54e848fcfa8aed12c4",
+      "review_note": "KRT-280 lets redo restore a border that was already saved, even one that newer outline rules refuse. A new border edit is still checked before saving, so the edit and undo explanations remain accurate."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",

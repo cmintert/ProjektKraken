@@ -89,6 +89,8 @@ class FeatureGeometryRepository(BaseRepository):
         dates: set[float] = set()
         ids: set[str] = set()
         for raw in replacement:
+            if not replay:
+                self._validate_changed(raw, feature_type, stored)
             state = (
                 raw
                 if isinstance(raw, FeatureGeometryState)
@@ -108,7 +110,6 @@ class FeatureGeometryRepository(BaseRepository):
             elif previous is not None and previous.geometry == state.geometry:
                 anchor_x, anchor_y = previous.anchor_x, previous.anchor_y
             else:
-                validate_feature_geometry(feature_type, state.geometry)
                 anchor_x, anchor_y = calculate_feature_anchor(state.geometry)
             prepared.append(
                 FeatureGeometryState(
@@ -157,6 +158,21 @@ class FeatureGeometryRepository(BaseRepository):
                 ],
             )
         return self.snapshot_by_marker(marker_id)
+
+    @staticmethod
+    def _validate_changed(
+        raw: FeatureGeometryState | dict[str, Any],
+        feature_type: str,
+        stored: dict[str, FeatureGeometryState],
+    ) -> None:
+        """Check new geometry as received; decoding would hide its faults."""
+        if isinstance(raw, FeatureGeometryState):
+            state_id, geometry = raw.id, raw.geometry
+        else:
+            state_id, geometry = str(raw.get("id")), raw["geometry"]
+        previous = stored.get(state_id)
+        if previous is None or previous.geometry != geometry:
+            validate_feature_geometry(feature_type, geometry)
 
     def restore_snapshot(self, snapshot: dict[str, Any]) -> None:
         """Restore one exact state row after a cascading deletion."""

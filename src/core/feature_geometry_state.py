@@ -32,7 +32,7 @@ def validate_feature_geometry(feature_type: str, geometry: Geometry) -> None:
 
     Args:
         feature_type: Map feature discriminator.
-        geometry: Normalized coordinate dictionaries.
+        geometry: The incoming payload, before any decoder converts it.
 
     Raises:
         ValueError: If the feature type, structure or coordinates are invalid.
@@ -79,15 +79,14 @@ def validate_marker_geometry(
     Raises:
         ValueError: If changed geometry is invalid for the marker's type.
     """
-    if not marker.geometry:
-        return
-    if previous is not None and (marker.feature_type, marker.geometry) == (
+    # Storage writes every empty geometry as NULL, so all empty values are equal.
+    if previous is not None and (marker.feature_type, marker.geometry or None) == (
         previous.feature_type,
-        previous.geometry,
+        previous.geometry or None,
     ):
         return
-    if marker.is_region or isinstance(marker.geometry, dict):
-        validate_feature_geometry(marker.feature_type, marker.geometry)
+    if marker.is_region or (marker.geometry and isinstance(marker.geometry, dict)):
+        validate_feature_geometry(marker.feature_type, marker.geometry or [])
 
 
 def calculate_feature_anchor(geometry: Geometry) -> tuple[float, float]:
