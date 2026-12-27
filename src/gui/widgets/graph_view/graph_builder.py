@@ -19,7 +19,10 @@ from pyvis.network import Network  # type: ignore[import-untyped]
 from src.core import style_constants as SC
 from src.core.paths import get_resource_path
 from src.core.style_constants import V_BORDER, V_BORDER_WIDTH, V_FILL, V_SIZE_SCALE
-from src.gui.widgets.graph_view.graph_interaction import GRAPH_INTERACTION
+from src.gui.widgets.graph_view.graph_interaction import (
+    GRAPH_INTERACTION,
+    load_web_channel_js,
+)
 from src.services.visual_resolver import VisualResolver
 
 logger = logging.getLogger(__name__)
@@ -751,8 +754,7 @@ class GraphBuilder:
         )
         return html_content.replace(
             "</body>",
-            '<script src="qrc:///qtwebchannel/qwebchannel.js"></script>'
-            f"<script>{script}</script></body>",
+            f"<script>{load_web_channel_js()}</script><script>{script}</script></body>",
         )
 
     def build_empty_html(self, theme_config: dict[str, str] | None = None) -> str:

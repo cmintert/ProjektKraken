@@ -367,8 +367,8 @@ class AISearchManager(QObject):
         worker.failed.connect(self._on_search_failed)
         worker.completed.connect(thread.quit)
         worker.failed.connect(thread.quit)
-        worker.completed.connect(worker.deleteLater)
-        worker.failed.connect(worker.deleteLater)
+        # No deleteLater for the worker: Python owns it, and also releasing it in
+        # _on_search_thread_finished would destroy it twice and abort.
         thread.finished.connect(self._on_search_thread_finished)
         thread.finished.connect(thread.deleteLater)
         self._search_thread = thread
