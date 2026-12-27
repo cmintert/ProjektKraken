@@ -7,10 +7,10 @@ import json
 import math
 from typing import Any, Sequence
 
+from src.core.event_binding import lore_second
 from src.core.feature_geometry_state import (
     FeatureGeometryState,
     calculate_feature_anchor,
-    lore_second,
     same_geometry,
     validate_feature_geometry,
 )
@@ -23,6 +23,22 @@ _INSERT_STATE = """
          anchor_offset_seconds)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
+
+
+_LINKED_STATES = """
+    SELECT s.id, s.marker_id, s.effective_date, s.anchor_event_id,
+           s.anchor_endpoint, s.anchor_offset_seconds, m.map_id, m.feature_type,
+           maps.name AS map_name,
+           COALESCE(NULLIF(m.label, ''), en.name, ev.name, maps.name) AS name
+    FROM feature_geometry_states AS s
+    JOIN markers AS m ON m.id = s.marker_id
+    JOIN maps ON maps.id = m.map_id
+    LEFT JOIN entities AS en ON en.id = m.object_id
+    LEFT JOIN events AS ev ON ev.id = m.object_id
+"""
+
+# Outside every supported date, and far enough apart to stay distinct.
+_PARKED_DATE_STEP = 1e200
 
 
 class FeatureGeometryConflictError(RuntimeError):
@@ -59,6 +75,146 @@ class FeatureGeometryRepository(BaseRepository):
             (map_id,),
         ).fetchall()
         return [self._state_from_row(row).to_dict() for row in rows]
+
+    def linked_features(self) -> list[dict[str, Any]]:
+        """Return every feature that follows an Event, with all of its states.
+
+        Fixed states are included because a moved one could collide with them.
+        """
+        rows = self._require_connection().execute(
+            _LINKED_STATES
+            + """
+            WHERE s.marker_id IN (
+                SELECT marker_id FROM feature_geometry_states
+                WHERE anchor_event_id IS NOT NULL
+            )
+            ORDER BY s.marker_id, s.effective_date, s.id
+            """
+        )
+        features: list[dict[str, Any]] = []
+        for row in rows:
+            if not features or features[-1]["marker_id"] != row["marker_id"]:
+                features.append(
+                    {
+                        key: row[key]
+                        for key in (
+                            "marker_id",
+                            "map_id",
+                            "map_name",
+                            "name",
+                            "feature_type",
+                        )
+                    }
+                    | {"states": []}
+                )
+            features[-1]["states"].append(
+                {
+                    "id": row["id"],
+                    "date": row["effective_date"],
+                    "link": self._link_from_row(row),
+                }
+            )
+        return features
+
+    def links_to_event(self, event_id: str) -> list[dict[str, Any]]:
+        """Return the states that follow one Event, grouped by map and feature."""
+        rows = self._require_connection().execute(
+            _LINKED_STATES
+            + """
+            WHERE s.anchor_event_id = ?
+            ORDER BY maps.name, name, s.marker_id, s.effective_date, s.id
+            """,
+            (event_id,),
+        )
+        return [
+            {
+                "state_id": row["id"],
+                "marker_id": row["marker_id"],
+                "map_id": row["map_id"],
+                "map_name": row["map_name"],
+                "name": row["name"],
+                "feature_type": row["feature_type"],
+                "date": row["effective_date"],
+                "link": self._link_from_row(row),
+            }
+            for row in rows
+        ]
+
+    def has_links(self) -> bool:
+        """Whether any state in this world follows an Event."""
+        return (
+            self._require_connection()
+            .execute(
+                "SELECT 1 FROM feature_geometry_states "
+                "WHERE anchor_event_id IS NOT NULL LIMIT 1"
+            )
+            .fetchone()
+            is not None
+        )
+
+    def apply_link_changes(
+        self, changes: Sequence[dict[str, Any]], *, reverse: bool = False
+    ) -> None:
+        """Write recorded dates and links of single states, and nothing else.
+
+        Geometry, anchors and modification times stay as stored. Each change
+        names its expected current values, so history never overwrites a state
+        that was edited since.
+
+        Args:
+            changes: Records with state_id and before/after date and link.
+            reverse: Restore the before values instead.
+
+        Raises:
+            FeatureGeometryConflictError: If a state no longer has the values
+                the change was calculated from.
+        """
+        old, new = ("after", "before") if reverse else ("before", "after")
+        with self.transaction() as connection:
+            for change in changes:
+                row = connection.execute(
+                    "SELECT effective_date, anchor_event_id, anchor_endpoint, "
+                    "anchor_offset_seconds FROM feature_geometry_states "
+                    "WHERE id = ?",
+                    (change["state_id"],),
+                ).fetchone()
+                if (
+                    row is None
+                    or row["effective_date"] != change[f"{old}_date"]
+                    or self._link_from_row(row) != change[f"{old}_link"]
+                ):
+                    raise FeatureGeometryConflictError(
+                        "A border or path changed since this was calculated."
+                    )
+            # States of one feature may swap places; park them before placing.
+            moved = [
+                change
+                for change in changes
+                if change["before_date"] != change["after_date"]
+            ]
+            connection.executemany(
+                "UPDATE feature_geometry_states SET effective_date = ? WHERE id = ?",
+                [
+                    (index * _PARKED_DATE_STEP, change["state_id"])
+                    for index, change in enumerate(moved, start=1)
+                ],
+            )
+            connection.executemany(
+                "UPDATE feature_geometry_states SET effective_date = ?, "
+                "anchor_event_id = ?, anchor_endpoint = ?, "
+                "anchor_offset_seconds = ? WHERE id = ?",
+                [
+                    (
+                        change[f"{new}_date"],
+                        *(
+                            (change[f"{new}_link"] or {}).get(key)
+                            for key in ("event_id", "endpoint", "offset_seconds")
+                        ),
+                        change["state_id"],
+                    )
+                    for change in changes
+                ],
+            )
 
     def snapshot_by_marker(self, marker_id: str) -> list[dict[str, Any]]:
         """Return an exact JSON-safe snapshot for reversible operations."""
@@ -211,13 +367,19 @@ class FeatureGeometryRepository(BaseRepository):
         )
 
     @staticmethod
-    def _state_from_row(row: Any) -> FeatureGeometryState:
+    def _link_from_row(row: Any) -> dict[str, Any] | None:
+        # A world not yet upgraded has no link columns at all.
+        if dict(row).get("anchor_event_id") is None:
+            return None
+        return {
+            "event_id": row["anchor_event_id"],
+            "endpoint": row["anchor_endpoint"],
+            "offset_seconds": row["anchor_offset_seconds"],
+        }
+
+    @classmethod
+    def _state_from_row(cls, row: Any) -> FeatureGeometryState:
         data = dict(row)
         data["geometry"] = json.loads(data["geometry"])
-        if data.get("anchor_event_id") is not None:
-            data["event_binding"] = {
-                "event_id": data["anchor_event_id"],
-                "endpoint": data["anchor_endpoint"],
-                "offset_seconds": data["anchor_offset_seconds"],
-            }
+        data["event_binding"] = cls._link_from_row(data)
         return FeatureGeometryState.from_dict(data)

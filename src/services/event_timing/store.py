@@ -70,7 +70,9 @@ def capture(db: DatabaseService) -> dict[str, Any]:
                     "attributes": deepcopy(marker.attributes),
                 }
             )
+    links = db.feature_geometry_repo.linked_features()
     return {
+        **({"border_links": links} if links else {}),
         "world_id": db.db_path,
         "events": [event.to_dict() for event in events],
         "objects": objects,

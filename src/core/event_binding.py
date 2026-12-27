@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from fractions import Fraction
 from typing import Any, Literal, cast
 
+from src.core.calendar import CalendarConverter
 from src.core.temporal_expression import MAX_LORE_DAY
 
 _SECONDS_PER_DAY = 86400
@@ -48,3 +50,52 @@ class EventBinding:
             endpoint=cast(Literal["start", "end"], data["endpoint"]),
             offset_seconds=data["offset_seconds"],
         )
+
+
+def lore_second(date: float) -> int:
+    """Return the whole second a date rounds to, counted from day zero.
+
+    Dates calculated separately can differ by a tiny fraction, so two states of
+    one feature count as simultaneous when this matches. Creators are shown the
+    same second. The arithmetic is exact, because float rounding is off by
+    several seconds far from day zero.
+    """
+    return round(Fraction(date) * _SECONDS_PER_DAY)
+
+
+def format_moment(date: float, converter: CalendarConverter | None) -> str:
+    """Write a stored date for a creator, to the second.
+
+    Seconds matter here because an offset from an Event may include them.
+    """
+    day, seconds = divmod(lore_second(date), _SECONDS_PER_DAY)
+    if converter is None:
+        text = f"Lore day {day}"
+    else:
+        text = converter.format_date(float(day))
+    if not seconds:
+        return text
+    hour, remainder = divmod(seconds, 3600)
+    minute, second = divmod(remainder, 60)
+    clock = f"{hour:02d}:{minute:02d}"
+    return f"{text}, {clock}:{second:02d}" if second else f"{text}, {clock}"
+
+
+def describe_link(binding: EventBinding, event_name: str) -> str:
+    """Say what a link follows, such as "2 days after the end of the Treaty"."""
+    target = f"the {binding.endpoint} of {event_name}"
+    remaining = abs(binding.offset_seconds)
+    if not remaining:
+        return f"at {target}"
+    parts = []
+    for size, unit in (
+        (_SECONDS_PER_DAY, "day"),
+        (3600, "hour"),
+        (60, "minute"),
+        (1, "second"),
+    ):
+        amount, remaining = divmod(remaining, size)
+        if amount:
+            parts.append(f"{amount} {unit}" + ("" if amount == 1 else "s"))
+    direction = "after" if binding.offset_seconds > 0 else "before"
+    return f"{' '.join(parts)} {direction} {target}"

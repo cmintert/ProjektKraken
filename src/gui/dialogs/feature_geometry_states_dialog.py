@@ -8,17 +8,21 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QLabel,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
     QVBoxLayout,
 )
 
-from src.gui.utils.help_context import declare_inspection
-from src.gui.widgets.compact_date_widget import CompactDateWidget
-from src.gui.widgets.responsive_dialog_buttons import (
-    ResponsiveDialogButtonBox as QDialogButtonBox,
+from src.core.event_binding import format_moment
+from src.gui.dialogs.geometry_timing_dialog import (
+    GeometryTimingDialog,
+    LinkContext,
+    TimingChoice,
+    link_description,
 )
+from src.gui.utils.help_context import declare_inspection
 from src.gui.widgets.standard_buttons import StandardButton as QPushButton
 
 
@@ -31,14 +35,17 @@ class FeatureGeometryStatesDialog(QDialog):
         states: list[dict[str, Any]],
         calendar_converter: Any = None,
         parent: Any = None,
+        link_context: LinkContext | None = None,
     ) -> None:
         """Initialize the feature-geometry states dialog."""
         super().__init__(parent)
         self.setWindowTitle("Manage Geometry States")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(320)
+        self.resize(480, 360)
+        self._link_context = link_context
         self._states = {str(state["id"]): state for state in states}
         self._calendar_converter = calendar_converter
-        self.selected_action: tuple[str, str | None, float | None] | None = None
+        self.selected_action: tuple[str, str | None, TimingChoice | None] | None = None
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(feature_label))
@@ -46,16 +53,26 @@ class FeatureGeometryStatesDialog(QDialog):
             QListWidget(self),
             "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-self-state-list|map.historical-geometry|help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-self-state-list",
         )
+        self.state_list.setWordWrap(True)
+        self.state_list.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.state_list.setResizeMode(QListView.ResizeMode.Adjust)
+        self.state_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         base_item = QListWidgetItem("Base Geometry")
         base_item.setData(Qt.ItemDataRole.UserRole, None)
         self.state_list.addItem(base_item)
         for state in sorted(states, key=lambda item: float(item["effective_date"])):
             lore_date = float(state["effective_date"])
-            label = (
-                calendar_converter.format_date(lore_date)
-                if calendar_converter is not None
-                else f"Lore day {lore_date:g}"
+            label = format_moment(lore_date, calendar_converter)
+            follows = link_description(
+                state,
+                self._other_dates(str(state["id"])),
+                link_context,
+                calendar_converter,
             )
+            if follows:
+                label = f"{label}\n{follows}"
             item = QListWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, str(state["id"]))
             self.state_list.addItem(item)
@@ -70,7 +87,7 @@ class FeatureGeometryStatesDialog(QDialog):
             "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-edit-button|map.historical-geometry|help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-edit-button",
         )
         date_button = declare_inspection(
-            QPushButton("Change Date", self),
+            QPushButton("Change timing…", self),
             "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-date-button|map.historical-geometry|help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-date-button",
         )
         delete_button = declare_inspection(
@@ -82,7 +99,7 @@ class FeatureGeometryStatesDialog(QDialog):
             "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-close-button|map.historical-geometry|help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-close-button",
         )
         edit_button.clicked.connect(self._edit)
-        date_button.clicked.connect(self._change_date)
+        date_button.clicked.connect(self._change_timing)
         delete_button.clicked.connect(self._delete)
         close_button.clicked.connect(self.reject)
         actions.addWidget(edit_button)
@@ -109,34 +126,29 @@ class FeatureGeometryStatesDialog(QDialog):
         )
         self.accept()
 
-    def _change_date(self) -> None:
+    def _other_dates(self, state_id: str) -> list[float]:
+        return [
+            float(state["effective_date"])
+            for key, state in self._states.items()
+            if key != state_id
+        ]
+
+    def _change_timing(self) -> None:
         state_id = self._selected_state_id()
         if state_id is None:
             QMessageBox.information(self, "Base Geometry", "Base Geometry has no date.")
             return
-        state = self._states[state_id]
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Change Geometry State Date")
-        layout = QVBoxLayout(dialog)
-        date_input = CompactDateWidget(dialog)
-        if self._calendar_converter is not None:
-            date_input.set_calendar_converter(self._calendar_converter)
-        date_input.set_value(float(state["effective_date"]))
-        layout.addWidget(date_input)
-        buttons = declare_inspection(
-            QDialogButtonBox(
-                QDialogButtonBox.StandardButton.Ok
-                | QDialogButtonBox.StandardButton.Cancel,
-                parent=dialog,
-            ),
-            "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons|map.historical-geometry|help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons",
+        dialog = GeometryTimingDialog(
+            self._states[state_id],
+            self._other_dates(state_id),
+            self._link_context,
+            self._calendar_converter,
+            self,
         )
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.selected_action = ("move_state", state_id, date_input.get_value())
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.choice is not None:
+            self.selected_action = ("retime_state", state_id, dialog.choice)
             self.accept()
+        dialog.deleteLater()
 
     def _delete(self) -> None:
         state_id = self._selected_state_id()

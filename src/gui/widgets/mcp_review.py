@@ -311,9 +311,17 @@ class ProposalReview(QWidget):
             remove.clicked.connect(lambda checked=False, o=op: self._remove(o))
             layout.addWidget(remove)
         for consequence in (row.get("timing") or {}).get("consequences", []):
-            layout.addWidget(
-                _label("Timing · " + " · ".join(str(v) for v in consequence.values()))
+            parts = (
+                (
+                    consequence["review"]["heading"],
+                    f"{consequence['before_text']} → {consequence['after_text']}",
+                    consequence["review"]["explanation"],
+                    *consequence["border"]["new_order"],
+                )
+                if consequence.get("kind") == "border"
+                else consequence.values()
             )
+            layout.addWidget(_label("Timing · " + " · ".join(str(v) for v in parts)))
         self.fields_area.setWidget(page)
 
     def _remove(self, op: dict[str, Any]) -> None:

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, QPointF, Qt, Signal
@@ -738,3 +739,93 @@ def test_geometry_transition_resolves_each_target(target_type, decision):
             )
         )
         assert actions == [True] and not coordinator.is_active
+
+
+def _linked_state(date: float) -> dict:
+    return {
+        "id": "state",
+        "marker_id": "marker",
+        "effective_date": date,
+        "geometry": [{"x": 0.1, "y": 0.1}, {"x": 0.3, "y": 0.3}],
+        "anchor_x": 0.2,
+        "anchor_y": 0.2,
+        "created_at": 1.0,
+        "modified_at": 1.0,
+        "event_binding": {
+            "event_id": "treaty",
+            "endpoint": "start",
+            "offset_seconds": 0,
+        },
+    }
+
+
+def test_editing_within_the_same_second_keeps_the_followed_state() -> None:
+    window = _Window()
+    coordinator = FeatureGeometryCoordinator(window)
+    coordinator.bind_ui()
+    coordinator.on_markers_ready("map", [_marker_snapshot()])
+    coordinator.on_states_ready("map", [_linked_state(150.0)])
+    window.timeline.time = 150.0 + 0.2 / 86400
+    commands = []
+    window.command_requested.connect(commands.append)
+
+    coordinator.start_edit_at_playhead("object")
+    coordinator.apply_edit()
+
+    (state,) = commands[0].after_states
+    assert state["id"] == "state" and state["effective_date"] == 150.0
+    assert state["event_binding"]["event_id"] == "treaty"
+
+
+@pytest.mark.parametrize("binding", [None, {"event_id": "other"}])
+def test_an_accepted_timing_choice_is_saved_as_one_command(monkeypatch, binding):
+    from src.gui.dialogs import feature_geometry_states_dialog as module
+    from src.gui.dialogs.geometry_timing_dialog import TimingChoice
+
+    class _Chosen:
+        class DialogCode:
+            Accepted = 1
+
+        def __init__(self, *_args, **_kwargs) -> None:
+            self.selected_action = (
+                "retime_state",
+                "state",
+                TimingChoice(160.0, binding),
+            )
+
+        def exec(self) -> int:
+            return 1
+
+    monkeypatch.setattr(module, "FeatureGeometryStatesDialog", _Chosen)
+    window = _Window()
+    coordinator = FeatureGeometryCoordinator(window)
+    coordinator.on_markers_ready("map", [_marker_snapshot()])
+    coordinator.on_states_ready("map", [_linked_state(150.0)])
+    commands = []
+    window.command_requested.connect(commands.append)
+    loads = []
+    coordinator.load_link_context = loads.append
+
+    coordinator.manage_states("object")
+    assert not commands
+    loads[0](None, "")
+
+    assert len(commands) == 1
+    (state,) = commands[0].after_states
+    assert state["effective_date"] == 160.0
+    assert state.get("event_binding") == binding
+
+
+@pytest.mark.parametrize(
+    ("target_type", "prefix"),
+    [("new_state", "New state at"), ("state", "State from")],
+)
+def test_a_source_label_without_a_calendar_keeps_the_whole_date(
+    target_type, prefix
+) -> None:
+    coordinator = SimpleNamespace(_window=SimpleNamespace(calendar_converter=None))
+    target = {"effective_date": 1234567.0 + 1 / 86400}
+
+    label = FeatureGeometryCoordinator._source_label(coordinator, target_type, target)
+
+    assert label == f"{prefix} Lore day 1234567, 00:00:01"

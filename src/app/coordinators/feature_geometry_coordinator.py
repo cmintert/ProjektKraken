@@ -6,6 +6,7 @@ import copy
 import time
 import uuid
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from src.commands.feature_geometry_commands import (
     ReplaceFeatureGeometryStatesCommand,
     UpdateFeatureBaseGeometryCommand,
 )
+from src.core.event_binding import format_moment, lore_second
 from src.core.feature_geometry_state import (
     FeatureGeometryState,
     calculate_feature_anchor,
@@ -36,9 +38,24 @@ from src.core.region_geometry import Geometry
 from src.core.region_multipart import RegionGeometry
 
 if TYPE_CHECKING:
+    from src.app.coordinators.geometry_link_context import ContextCallback
     from src.app.main_window import MainWindow
     from src.gui.widgets.map.region_cut_controls import RegionCutControls
     from src.gui.widgets.map.region_edit_tools import RegionEditTools
+
+
+def _state_at(states: list[dict[str, Any]], date: float) -> dict[str, Any] | None:
+    """Find the state at a date: the exact one, else one in the same second.
+
+    Editing that state keeps its Event link instead of creating a twin.
+    """
+    second = lore_second(date)
+    same = [s for s in states if lore_second(s["effective_date"]) == second]
+    return min(
+        same,
+        key=lambda state: abs(float(state["effective_date"]) - date),
+        default=None,
+    )
 
 
 class FeatureGeometryCoordinator(QObject):
@@ -55,6 +72,8 @@ class FeatureGeometryCoordinator(QObject):
         self._bound = False
         self._session: dict[str, Any] | None = None
         self._pending_command_id: str | None = None
+        # Composed once the database thread exists; without it, only fixed dates.
+        self.load_link_context: Callable[[ContextCallback], None] | None = None
 
     @property
     def is_active(self) -> bool:
@@ -346,10 +365,7 @@ class FeatureGeometryCoordinator(QObject):
         map_id, marker_id, snapshot = located
         playhead = float(self._window.timeline.get_playhead_time())
         before = self.states_for_marker(map_id, marker_id)
-        exact = next(
-            (state for state in before if float(state["effective_date"]) == playhead),
-            None,
-        )
+        exact = _state_at(before, playhead)
         if exact is not None:
             self._start_session(
                 map_id,
@@ -385,19 +401,45 @@ class FeatureGeometryCoordinator(QObject):
         located = self._find_marker(object_id)
         if located is None:
             return
+        presenter = getattr(self._window.map_widget, "feature_actions", None)
+        guard = presenter.capture_guard(object_id, "history") if presenter else None
+        if self.load_link_context is None:
+            self._show_states(object_id, None, guard)
+            return
+
+        def opened(context: dict[str, Any] | None, error: str) -> None:
+            if guard is not None and not guard():
+                return
+            if error:
+                self._window.statusBar().showMessage(
+                    f"Event dates are unavailable: {error}", 5000
+                )
+            self._show_states(object_id, context, guard)
+
+        self.load_link_context(opened)
+
+    def _show_states(
+        self,
+        object_id: str,
+        context: dict[str, Any] | None,
+        guard: Callable[[], bool] | None,
+    ) -> None:
+        located = self._find_marker(object_id)
+        if located is None:
+            return
         map_id, marker_id, snapshot = located
         from src.gui.dialogs.feature_geometry_states_dialog import (
             FeatureGeometryStatesDialog,
         )
+        from src.gui.dialogs.geometry_timing_dialog import LinkContext
 
         states = self.states_for_marker(map_id, marker_id)
-        presenter = getattr(self._window.map_widget, "feature_actions", None)
-        guard = presenter.capture_guard(object_id, "history") if presenter else None
         dialog = FeatureGeometryStatesDialog(
             str(snapshot.get("label") or "Map feature"),
             states,
             getattr(self._window, "calendar_converter", None),
             self._window.map_widget,
+            link_context=LinkContext.from_dict(context) if context else None,
         )
         if (
             dialog.exec() != dialog.DialogCode.Accepted
@@ -405,7 +447,7 @@ class FeatureGeometryCoordinator(QObject):
             or (guard is not None and not guard())
         ):
             return
-        action, state_id, date = dialog.selected_action
+        action, state_id, timing = dialog.selected_action
         if action == "edit_base":
             base_target = {
                 "geometry": copy.deepcopy(snapshot.get("geometry") or []),
@@ -423,23 +465,18 @@ class FeatureGeometryCoordinator(QObject):
             return
         if action == "edit_state":
             self._start_session(map_id, marker_id, snapshot, "state", selected, states)
-        elif action == "move_state" and date is not None:
-            if any(
-                str(state["id"]) != state_id
-                and float(state["effective_date"]) == float(date)
-                for state in states
-            ):
-                self._window.statusBar().showMessage(
-                    "A geometry state already exists on that date.", 5000
-                )
-                return
+        elif action == "retime_state" and timing is not None:
             replacement = copy.deepcopy(states)
             for state in replacement:
                 if str(state["id"]) == state_id:
-                    state["effective_date"] = float(date)
+                    state["effective_date"] = timing.date
                     state["modified_at"] = time.time()
+                    if timing.binding is None:
+                        state.pop("event_binding", None)
+                    else:
+                        state["event_binding"] = dict(timing.binding)
             self._submit_state_command(
-                map_id, marker_id, states, replacement, "Move Geometry State"
+                map_id, marker_id, states, replacement, "Change Border Timing"
             )
         elif action == "delete_state":
             replacement = [state for state in states if str(state["id"]) != state_id]
@@ -738,14 +775,7 @@ class FeatureGeometryCoordinator(QObject):
                 "anchor_y": latest["y"],
             }
         elif target_type == "new_state":
-            exact = next(
-                (
-                    row
-                    for row in before_states
-                    if row["effective_date"] == target["effective_date"]
-                ),
-                None,
-            )
+            exact = _state_at(before_states, target["effective_date"])
             if exact is not None:
                 target_type, target = "state", exact
             else:
@@ -857,7 +887,9 @@ class FeatureGeometryCoordinator(QObject):
             return "Base Geometry"
         date = float(target["effective_date"])
         converter = getattr(self._window, "calendar_converter", None)
-        formatted = converter.format_date(date) if converter else f"Lore day {date:g}"
+        formatted = (
+            converter.format_date(date) if converter else format_moment(date, None)
+        )
         return (
             f"New state at {formatted}"
             if target_type == "new_state"

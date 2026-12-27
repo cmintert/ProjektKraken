@@ -462,6 +462,21 @@ class CommandCoordinator(QObject):
                 if retry is not None:
                     self.execute_command(retry)
                 return
+            if not is_undo_redo and "linked_borders_review" in result.data:
+                from PySide6.QtWidgets import QWidget
+
+                from src.app.coordinators.temporal_deletion import (
+                    confirm_linked_borders_deletion,
+                )
+
+                delete = confirm_linked_borders_deletion(
+                    result.data,
+                    self.window if isinstance(self.window, QWidget) else None,
+                    getattr(self.window, "calendar_converter", None),
+                )
+                if delete is not None:
+                    self.execute_command(delete)
+                return
             logger.debug("Command result failed: %s", result.command_name)
             self._show_error(result.message)
 

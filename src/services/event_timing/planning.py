@@ -73,6 +73,7 @@ class TimingChangePlan:
     before: TemporalWorldResolution | None
     after: TemporalWorldResolution | None
     resolved_world: dict[str, Any] | None = None
+    borders: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Cross a thread boundary without sharing solver state or callbacks."""
@@ -89,6 +90,7 @@ class TimingChangePlan:
             "resolved_world": self.after.to_dict()
             if self.after is not None
             else self.resolved_world,
+            "borders": deepcopy(self.borders),
         }
 
     @classmethod
@@ -146,8 +148,12 @@ def snapshot_fingerprint(snapshot: dict[str, Any]) -> str:
                 else None,
             )
         )
+    # Present only when something follows an Event, so that the fingerprints of
+    # history recorded before links existed stay the same.
+    links = snapshot.get("border_links")
     return digest(
         {
+            **({"border_links": links} if links else {}),
             "events": sorted(events),
             "calendar": snapshot.get("calendar"),
             "calendars": snapshot.get("calendars", []),
@@ -566,6 +572,20 @@ def prepare_change(
         converter,
         events,
     )
+    borders: list[dict[str, Any]] = []
+    if snapshot.get("border_links"):
+        from src.services.event_timing.borders import plan_borders
+
+        borders, border_consequences = plan_borders(
+            snapshot["border_links"],
+            before,
+            after,
+            before_converter,
+            converter,
+            {event.id: event.name for event in [*before_events, *events]},
+            request.deletes,
+        )
+        consequences.extend(border_consequences)
     confirmation = digest(
         {
             "base": base_fingerprint,
@@ -585,6 +605,7 @@ def prepare_change(
         errors,
         before,
         after,
+        borders=borders,
     )
 
 

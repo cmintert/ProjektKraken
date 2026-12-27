@@ -82,7 +82,11 @@ def requires_prepared_import(db: DatabaseService, delta: list[dict[str, Any]]) -
         for item in changes
         if item["after"] is not None
     ]
-    return has_calculated_events([*db.get_all_events(), *incoming])
+    # A followed Event may move through a chain of others, so any link counts.
+    return (
+        has_calculated_events([*db.get_all_events(), *incoming])
+        or db.feature_geometry_repo.has_links()
+    )
 
 
 def project_import(

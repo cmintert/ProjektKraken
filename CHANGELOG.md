@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-27
-**Commit:** e0df9475
+**Commit:** 1a73d3a8
 ---
 
 # Changelog
@@ -13,9 +13,13 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- *(2026-12-27)* **Storage for Event-bound borders**. World schema 13 can store a link from a dated path or region outline to an Event's start or end. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. A feature can no longer get two states in the same second. No control creates a link yet. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
+- *(2026-12-27)* **Let a border follow an Event**. In **Manage historical borders…** or **Manage historical paths…**, **Change Date** is now **Change timing…**: a dated state can apply on a date or with an Event's start or end, before or after by days, hours, minutes and seconds. Each row says what it follows or why the link is paused. The review of an Event change lists the borders that move and stay, and deleting a followed Event lists them by map first. Editing a border within the same second as a state now edits that state. [KRT-289](https://linear.app/projektkraken/issue/KRT-289)
 
-- *(2026-12-26)* **Seconds in dates**. The date control now has a seconds field. Added the rule that resolves an Event's start or end to one exact date, or says why it cannot; nothing uses it yet. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
+- *(2026-12-27)* **Borders follow Event changes**. Changing an Event now moves the borders and paths that follow it, on every map, in the same reviewed and undoable step. A link never restricts the Event: if a date stops being exact, the followed end is removed or two states would share a second, the affected border keeps its date and the review says why. Deleting a followed Event keeps border dates and removes the links. The command line reports the affected borders. [KRT-288](https://linear.app/projektkraken/issue/KRT-288)
+
+- *(2026-12-27)* **Storage for Event-bound borders**. World schema 13 can store a link from a dated path or region outline to an Event's start or end. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. A feature can no longer get two states in the same second. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
+
+- *(2026-12-26)* **Seconds in dates**. The date control now has a seconds field. Added the rule that resolves an Event's start or end to one exact date, or says why it cannot. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 
 - *(2026-12-26)* **Multipart region package check**. The packaged application now proves that a region with a lake, an island and an islet survives saving, reopening, undo, redo and backup restore. Added scripts that time large regions and compare old worlds before and after an upgrade, and recorded their results and the acceptance. The comparison works on its own disposable copy of a world. [KRT-283](https://linear.app/projektkraken/issue/KRT-283)
 
@@ -34,6 +38,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-27)* **Testing**. Graph authoring now receives the existing database worker thread explicitly, restoring undo/redo and automatic refresh startup tests.
 
 - *(2026-12-27)* **MCP reads with damaged records**. One Event or Entity with unreadable attributes no longer makes context, search or tag reads about other records fail. Records stored with empty attributes now load normally. [KRT-291](https://linear.app/projektkraken/issue/KRT-291)
 

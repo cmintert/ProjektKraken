@@ -59,7 +59,9 @@ def require_plan(
 
     dependencies = event_temporal_dependencies(db, proposed.id) if changed else []
     if changed and (
-        has_calculated_events([proposed, *db.get_all_events()]) or dependencies
+        has_calculated_events([proposed, *db.get_all_events()])
+        or dependencies
+        or any(db.feature_geometry_repo.links_to_event(proposed.id))
     ):
         return CommandResult(
             success=False,
@@ -87,7 +89,7 @@ def require_world_plan(
         and event.attributes["_temporal_v2"].get("expression")
         for event in events
     )
-    if not is_applying_plan() and semantic:
+    if not is_applying_plan() and (semantic or db.feature_geometry_repo.has_links()):
         return CommandResult(
             success=False,
             message="This world uses calculated Event dates. Prepare its timing changes first.",

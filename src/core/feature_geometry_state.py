@@ -8,7 +8,6 @@ import time
 import uuid
 from bisect import bisect_right
 from dataclasses import dataclass, field
-from fractions import Fraction
 from typing import Any, Literal, Sequence
 
 from src.core.event_binding import EventBinding
@@ -24,15 +23,6 @@ from src.core.region_geometry import (
 from src.core.region_multipart import RegionGeometry
 
 GeometrySource = Literal["base", "dated"]
-
-
-def lore_second(date: float) -> int:
-    """Return the whole second a date rounds to, counted from day zero.
-
-    Dates calculated separately can differ by a tiny fraction, so two states of
-    one feature count as simultaneous when this matches.
-    """
-    return round(Fraction(date) * 86400)
 
 
 def validate_feature_geometry(feature_type: str, geometry: Geometry) -> None:

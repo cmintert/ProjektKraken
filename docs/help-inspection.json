@@ -1458,7 +1458,7 @@
       "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
       "symbol": "FeatureGeometryStatesDialog.__init__",
       "binding": "date_button",
-      "label": "Change Date",
+      "label": "Change timing…",
       "kind": "QPushButton"
     },
     {
@@ -1480,16 +1480,6 @@
       "binding": "close_button",
       "label": "Close",
       "kind": "QPushButton"
-    },
-    {
-      "id": "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons",
-      "topic_id": "map.historical-geometry",
-      "target": "help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons",
-      "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
-      "symbol": "FeatureGeometryStatesDialog._change_date",
-      "binding": "buttons",
-      "label": "buttons",
-      "kind": "QDialogButtonBox"
     },
     {
       "id": "src-gui-dialogs-filter-dialog-filterdialog-init-self-buttons",
@@ -10250,6 +10240,106 @@
       "binding": "cancel",
       "label": "Cancel",
       "kind": "WrappingPushButton"
+    },
+    {
+      "id": "geometry-timing-on-date",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-mode",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "binding": "self.on_date",
+      "label": "On a date",
+      "kind": "QRadioButton"
+    },
+    {
+      "id": "geometry-timing-with-event",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-mode",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "binding": "self.with_event",
+      "label": "With an Event",
+      "kind": "QRadioButton"
+    },
+    {
+      "id": "geometry-timing-actions",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-actions",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "binding": "self.buttons",
+      "label": "Save and Cancel",
+      "kind": "QDialogButtonBox"
+    },
+    {
+      "id": "geometry-timing-event",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-event",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "self.event_picker",
+      "label": "Event",
+      "kind": "QComboBox"
+    },
+    {
+      "id": "geometry-timing-endpoint",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-event",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "self.endpoint",
+      "label": "Follow",
+      "kind": "QComboBox"
+    },
+    {
+      "id": "geometry-timing-direction",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "self.direction",
+      "label": "Offset direction",
+      "kind": "QComboBox"
+    },
+    {
+      "id": "geometry-timing-days",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Days",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "geometry-timing-hours",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Hours",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "geometry-timing-minutes",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Minutes",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "geometry-timing-seconds",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Seconds",
+      "kind": "ScrollSafeSpinBox"
     }
   ],
   "factory_exemptions": [
@@ -10576,14 +10666,14 @@
     {
       "source": "src/commands/event_commands.py",
       "symbol": "DeleteEventCommand.execute",
-      "sha256": "b8d81048b164e6e0ba9cfc2cffea8d91f1b3d677771833c251cc70dde75c06a6",
-      "review_note": "KRT-113: New deletion blocks every timing reference. Historical confirmed deletions remain replayable only with matching restored Event, relations and dependency list; this is not a new confirm-and-break route."
+      "sha256": "bcc910a29ff746414d8130b965908ef08456f65ed4dee7d1c2607042e43fdd55",
+      "review_note": "KRT-113: New deletion blocks every timing reference. Historical confirmed deletions remain replayable only with matching restored Event, relations and dependency list; this is not a new confirm-and-break route. KRT-288/289: borders that follow the Event keep their dates and lose the link in the same undo step; the screen lists them first and never refuses. Maps explains this."
     },
     {
       "source": "src/commands/event_commands.py",
       "symbol": "DeleteEventCommand.undo",
-      "sha256": "10dbe40b6a3eac02d6ff7a00b85bb0cc1d4f7acc696e90774a945d7122d121e6",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "f28866f1419a95339f06064d160f797038106f0504b85e053cae0c2e2ce511ae",
+      "review_note": "World command effect/undo contract used by interface task explanations. KRT-288: undo also restores the removed border links."
     },
     {
       "source": "src/commands/event_commands.py",
@@ -11861,14 +11951,8 @@
     {
       "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
       "symbol": "FeatureGeometryStatesDialog.__init__",
-      "sha256": "8aaffbe7e44e4804966a229bda94582e44f68247d7e90a078a92cf5e3ebba39d",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
-    },
-    {
-      "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
-      "symbol": "FeatureGeometryStatesDialog._change_date",
-      "sha256": "e264dc215b348f4da05f6042b36c4705453dfbd1e59b91c9827f3544c8d3e474",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "c389f6393682e45ef04b0320ee48d8b6094dd84a11fab5a55cddebc81929205f",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-289: rows wrap and say what a followed state follows and why it is paused; Change Date is now Change timing. Maps explanation updated."
     },
     {
       "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
@@ -18112,8 +18196,8 @@
     {
       "source": "src/gui/dialogs/event_timing_review_dialog.py",
       "symbol": "EventTimingReviewDialog._card",
-      "sha256": "b8b315bb300726c48a5c431da17f3356d4f1a0822e0fddb17091667983144a2a",
-      "review_note": "KRT-129: Timing details is a visible keyboard-accessible disclosure, initially collapsed. Expansion reveals full source comparisons, exact references and complete payload values without applying any change. Existing review actions retain ownership of acceptance and cancellation. The shared DisclosureButton uses the quiet semantic action role; existing disclosure defaults remain secondary."
+      "sha256": "6fc2a5c9bed24731314e266188572f6a5039e7eabefa2cd1550710704c5f6940",
+      "review_note": "KRT-129: Timing details is a visible keyboard-accessible disclosure, initially collapsed. Expansion reveals full source comparisons, exact references and complete payload values without applying any change. Existing review actions retain ownership of acceptance and cancellation. The shared DisclosureButton uses the quiet semantic action role; existing disclosure defaults remain secondary. KRT-289: card construction moved to a shared helper; event, relationship and map cards read as before. Borders have their own cards, explained under Review date changes."
     },
     {
       "source": "src/gui/widgets/recurrence_widget.py",
@@ -18444,6 +18528,24 @@
       "symbol": "HistoryPanel.present",
       "sha256": "945cbbbe636d9780aeae5145c225d1a67483fd8766081a4d9aca29554fcc8951",
       "review_note": "Same-time wording follows the exact instant even if calendar captions round to the same minute. Both actions still target the destinations described in Help."
+    },
+    {
+      "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
+      "symbol": "FeatureGeometryStatesDialog._change_timing",
+      "sha256": "20b7fbcd7c47636ad0eb1c05df32dab7cd5299431eee1ba14a0681ef556f7b88",
+      "review_note": "KRT-289: opens the timing dialog; only an accepted choice leaves the manager, cancelling keeps it open. Covered by the Change timing explanation."
+    },
+    {
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "sha256": "81011e50bac0e909c47c774cefcb4e8d95aa5a4092c74c18af4e59a195f6ec0c",
+      "review_note": "KRT-289: fixed date first, With an Event second; Save is unavailable until the date can be used. Explained in Maps."
+    },
+    {
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "sha256": "99360209d34a7bae01ba2268cac5c21808280775d42c0d5abb7ebaca377bb90c",
+      "review_note": "KRT-289: Event, start or end, direction and fixed-length offsets only. Explained in Maps."
     }
   ],
   "review_status": {

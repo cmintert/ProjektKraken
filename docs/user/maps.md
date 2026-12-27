@@ -206,8 +206,8 @@ The latest applicable state remains in effect until the next state. Shapes switc
 their dates; they do not gradually morph.
 
 Use **Manage historical borders…** or **Manage historical paths…** to edit Base
-Geometry, change a state’s date or delete a dated state. Deleting a state reveals the
-preceding shape.
+Geometry, change when a state applies or delete a dated state. Deleting a state reveals
+the preceding shape.
 
 **Example:** To record a border change in 962, go to the intended date in 962 and edit
 the border there. Earlier dates keep their earlier shape.
@@ -224,6 +224,30 @@ layer assignment remain global.
 
 Base Geometry cannot be deleted, and two geometry states cannot fall in the same second. Point
 markers use ordinary positions or trajectories rather than dated border states.
+
+### Let a border follow an Event
+
+A dated state can take its date from an Event, so it moves when the Event does.
+
+1. Choose **Manage historical borders…** or **Manage historical paths…**.
+2. Select the dated state, then **Change timing…**.
+3. Choose **With an Event**, then the Event, its start or end, **After** or **Before**,
+   and the days, hours, minutes and seconds.
+4. Check **Applies from**, then choose **Save**. Each save is one undoable change.
+
+The row then says what the state follows, for example “2 days after the end of Treaty
+of Northwatch”. To stop following, choose **Change timing… → On a date** and **Save**.
+The state keeps its date; you can change it afterwards.
+
+The Event needs a date that names at least the day, without “about” or other
+uncertainty. **Change timing…** says why when an Event cannot be used. For a repeating
+Event, the border follows the Event’s own date, not its repeats.
+
+Following never restricts the Event. When you change an Event, **Review date changes**
+lists the borders that move and any that stay, with the reason. A state stays where it
+is, and its link pauses, if the Event no longer gives an exact date, loses the followed
+end, or would put two states of one feature in the same second. Deleting the Event
+keeps the border dates and removes the links.
 
 ### Cut an area out of a region
 
@@ -824,8 +848,8 @@ or cancel its working copy separately.
 
 (help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-date-button)=
 
-**Change geometry date** — Change when the selected dated geometry state takes effect.
-Base Geometry remains the undated fallback.
+**Change timing** — Choose when the selected dated state takes effect: on a date you
+enter, or with an Event. Base Geometry remains the undated fallback.
 
 (help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-delete-button)=
 
@@ -837,10 +861,28 @@ This differs from deleting the feature itself.
 **Close geometry history** — Close the geometry-state manager without starting another
 geometry edit.
 
-(help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons)=
+(help-inspect-geometry-timing-mode)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**On a date or With an Event** — On a date keeps a date you choose. With an Event takes
+the date from an Event and moves with it. A state that already follows an Event shows
+its link; choosing On a date stops following and keeps the current date.
+
+(help-inspect-geometry-timing-event)=
+
+**Event and followed end** — Choose the saved Event and whether to follow its start or
+end. An Event without an end cannot be followed by its end.
+
+(help-inspect-geometry-timing-offset)=
+
+**Offset from the Event** — Choose After or Before, then whole days, hours, minutes and
+seconds. Calendar months and years are not offered, because their length varies.
+
+(help-inspect-geometry-timing-actions)=
+
+**Save or Cancel** — Save applies the date shown as one undoable change. It is
+unavailable until the date can be used and something differs. Enter saves only when
+Save has the keyboard focus. Cancel or Escape returns to the list of states without
+saving.
 
 (help-inspect-src-gui-dialogs-icon-metadata-dialog-iconmetadatadialog-init-self-name-edit)=
 
