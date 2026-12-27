@@ -118,6 +118,10 @@ arrived complete and continues after an interruption. The picture itself does
 not pass through the assistant's conversation. Unfinished uploads are removed
 after an hour, or as soon as access or sharing ends.
 
+The assistant needs a saved file. A picture that you paste or attach to the chat
+may reach it only as something to look at. Save the picture and give the
+assistant its full path.
+
 The assistant can also upload a map background. It must be a static PNG, JPEG
 or WebP image without a camera rotation tag. Kraken keeps it unchanged, but an
 assistant cannot create a map from it yet.

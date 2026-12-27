@@ -2,15 +2,35 @@
 
 import asyncio
 import concurrent.futures
+import logging
 import secrets
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
-from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, TOOLS, failure
+from src.core.mcp_access import (
+    DEADLINE_SECONDS,
+    MAX_PENDING,
+    MEDIA_TOOLS,
+    TOOLS,
+    failure,
+)
 from src.services.mcp_authority import Authority, principal
 from src.services.mcp_connections import Connections, relay
+
+logger = logging.getLogger(__name__)
+
+
+def _concerns_media(tool: str, arguments: dict[str, Any]) -> bool:
+    if tool in MEDIA_TOOLS:
+        return True
+    changeset = arguments.get("changeset")
+    operations = changeset.get("operations") if isinstance(changeset, dict) else None
+    return isinstance(operations, list) and any(
+        isinstance(item, dict) and item.get("operation") == "attach_image"
+        for item in operations
+    )
 
 
 class McpSession:
@@ -52,6 +72,19 @@ class McpSession:
 
     async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Await a queued read without blocking either the GUI or network loop."""
+        result = await self._call(tool, arguments)
+        if _concerns_media(tool, arguments):
+            # Fixed codes only: arguments and results may hold paths or tokens.
+            logger.info(
+                "MCP media call tool=%s status=%s code=%s reason=%s",
+                tool,
+                result.get("status"),
+                result.get("code", "-"),
+                result.get("reason_code", "-"),
+            )
+        return result
+
+    async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             if not self._active:
                 return dict(self._revoked_result)

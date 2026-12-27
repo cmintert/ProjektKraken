@@ -1,8 +1,10 @@
 """Resumable loopback uploads, bounded separately from MCP requests."""
 
 import asyncio
+import logging
 import re
 import time
+from http import HTTPStatus
 
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -11,6 +13,8 @@ from src.core.mcp_access import McpFailure
 from src.services.mcp_session import McpSession
 from src.services.mcp_upload_command import UPLOAD_PREFIX
 from src.services.mcp_uploads import Upload
+
+logger = logging.getLogger(__name__)
 
 MAX_ACTIVE = 2
 IDLE_SECONDS = 10.0
@@ -77,6 +81,14 @@ class UploadRoute:
             # Sharing stopped while the request was running.
             status, line = 403, "ERROR SESSION_ENDED: sharing has stopped"
             headers.pop("upload-offset", None)
+        if scope["method"] != "HEAD" or status >= HTTPStatus.BAD_REQUEST:
+            # The outcome without its identifiers.
+            logger.info(
+                "MCP upload method=%s status=%d outcome=%s",
+                scope["method"] if scope["method"] in ("HEAD", "PATCH") else "other",
+                status,
+                line.split(":", 1)[0].split(",", 1)[0],
+            )
         await PlainTextResponse(line + "\n", status, headers)(scope, receive, send)
 
     async def _serve(

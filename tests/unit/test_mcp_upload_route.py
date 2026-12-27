@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import logging
 import os
 import shutil
 import socket
@@ -529,3 +530,24 @@ def test_unknown_purpose_is_refused(host):
         host.reserve(purpose="geometry")
     assert error.value.reason_code == "UPLOAD_PURPOSE"
     assert not host.auth.media.jobs
+
+
+def test_outcomes_are_logged_without_identifiers(host, caplog):
+    key, upload = host.reserve()
+    with caplog.at_level(logging.INFO, logger=upload_route.__name__):
+        reply = host.send(key, upload.token, DATA)
+        host.send("0" * 32, "wrong", b"")
+    assert "status=200 outcome=OK checksum matched" in caplog.text
+    assert "status=404 outcome=ERROR UPLOAD_ENDED" in caplog.text
+    staged = reply.text.strip().rpartition("=")[2]
+    for secret in (key, upload.token, staged):
+        assert secret not in caplog.text
+
+
+def test_staging_failure_logs_its_reason(host, caplog):
+    data = b"not an image"
+    key, upload = host.reserve(data)
+    with caplog.at_level(logging.INFO, logger=mcp_media.__name__):
+        host.send(key, upload.token, data)
+        until(lambda: "staging failed" in caplog.text)
+    assert "reason=IMAGE_REJECTED" in caplog.text

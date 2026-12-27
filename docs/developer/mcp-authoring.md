@@ -89,6 +89,12 @@ be static PNG, JPEG or WebP images of up to 64 million pixels without a camera
 rotation tag, and `attach_image` refuses them. No tool creates a map from one
 yet.
 
+Kraken's log records each media tool call, and each submitted or validated image
+attachment, with its status, code and reason. It also records upload outcomes and
+why staging failed. It never records arguments, paths, tokens or identifiers.
+Search for `MCP media call`, `MCP upload` and `MCP image staging failed`. A
+client that fails before calling Kraken leaves no such line.
+
 Keep transfers cheap for the client's model: never return file bytes, never
 add progress output, and tell clients to trust the checksum instead of opening
 the image. The limit is 2,000 tokens per transfer. Measurements are in

@@ -444,6 +444,8 @@ def _media_tools(
         with <FILE> replaced. It prints one line. If interrupted, run it again.
         OK means Kraken verified the checksum, so do not open the image to check.
         Use the staged_image_id in attach_image. A map_background is staged only.
+        If you have no file path, for example for a picture only attached to the
+        chat, do not recreate it. Ask the user for the path of a saved copy.
         """
         return await call(
             "prepare_upload",

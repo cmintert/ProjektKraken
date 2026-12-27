@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import stat
 import subprocess
@@ -34,6 +35,7 @@ def import_root() -> Path:
 
 QUOTA = 256 * 1024 * 1024
 MAX_BATCH = 10
+logger = logging.getLogger(__name__)
 UPLOAD_PURPOSES = ("gallery_image", "map_background")
 TTL = 3600
 MAX_JOBS = 64
@@ -489,6 +491,7 @@ class MediaQueue:
                 if isinstance(error, McpFailure) and error.reason_code:
                     job.reason = error.reason_code
                 job.state = "failed"
+                logger.info("MCP image staging failed reason=%s", job.reason)
         finally:
             if job.upload:
                 job.upload.discard()
