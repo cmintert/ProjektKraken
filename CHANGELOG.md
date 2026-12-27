@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-27
-**Commit:** 1a73d3a8
+**Commit:** c9cbf89f
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-27)* **Event-bound border package check**. The packaged application now proves that borders on two maps follow a moved Event and survive Event deletion, undo, redo, reopening and backup restore. Added a comparison that upgrades a schema 12 world copy and fails on any missing or changed dated state, and a fictional world with an acceptance script. [KRT-290](https://linear.app/projektkraken/issue/KRT-290)
 
 - *(2026-12-27)* **Let a border follow an Event**. In **Manage historical borders…** or **Manage historical paths…**, **Change Date** is now **Change timing…**: a dated state can apply on a date or with an Event's start or end, before or after by days, hours, minutes and seconds. Each row says what it follows or why the link is paused. The review of an Event change lists the borders that move and stay, and deleting a followed Event lists them by map first. Editing a border within the same second as a state now edits that state. [KRT-289](https://linear.app/projektkraken/issue/KRT-289)
 
