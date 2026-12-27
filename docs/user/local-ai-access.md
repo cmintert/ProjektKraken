@@ -112,8 +112,18 @@ the owner in the same batch. With **Review changes**, open
 an image, then save revisions before applying. **Discard unsaved edits** restores
 the saved proposal. Undo reverses the batch. Redo uses Kraken's copy.
 
-For generated art, you can give Codex a local inbox inside its writable
-workspace. Under **Settings → Integrations → Local AI access**, find the
+Ask the assistant to upload the picture. It sends the file straight to Kraken
+on this computer, without a shared folder. Kraken checks that the picture
+arrived complete and continues after an interruption. The picture itself does
+not pass through the assistant's conversation. Unfinished uploads are removed
+after an hour, or as soon as access or sharing ends.
+
+The assistant can also upload a map background. It must be a static PNG, JPEG
+or WebP image without a camera rotation tag. Kraken keeps it unchanged, but an
+assistant cannot create a map from it yet.
+
+If the assistant cannot upload, you can give Codex a local inbox inside its
+writable workspace. Under **Settings → Integrations → Local AI access**, find the
 assistant session and expand **Image transfer settings**.
 
 1. Select **Choose parent folder**. Pick the smallest local folder containing

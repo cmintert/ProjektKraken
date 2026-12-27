@@ -167,6 +167,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         selections_requested = []
         host.select_images.connect(selections_requested.append)
         _media_roundtrip(call, qtbot, key, tmp_path)
+        _upload_roundtrip(call, qtbot, key, tmp_path)
         assert not selections_requested
         assert host.snapshot()["authors"][sid]["decision"] == 1
         assert not host.snapshot()["authors"][sid]["pending"]
@@ -414,3 +415,62 @@ def _media_roundtrip(call, qtbot, owner, tmp_path):
         call("submit_changeset", mode="commit", changeset=data)["data"]
         == result["data"]
     )
+
+
+def _upload_roundtrip(call, qtbot, owner, tmp_path):
+    """Run the returned command in a real shell, then attach without polling."""
+    import hashlib
+    import subprocess
+
+    from PIL import Image
+
+    source = tmp_path / "upload source.png"
+    Image.effect_noise((400, 300), 80).save(source)
+    data = source.read_bytes()
+    prepared = call(
+        "prepare_upload",
+        purpose="gallery_image",
+        byte_count=len(data),
+        sha256=hashlib.sha256(data).hexdigest().upper(),
+    )
+    assert prepared["status"] == "OK", prepared
+    shell = (
+        ["powershell", "-NoProfile", "-Command"]
+        if prepared["data"]["shell"] == "powershell"
+        else ["sh", "-c"]
+    )
+    command = prepared["data"]["command"].replace("<FILE>", str(source))
+    done = {}
+    caller = threading.Thread(
+        target=lambda: done.update(
+            line=subprocess.run(
+                [*shell, command], capture_output=True, text=True, timeout=60
+            ).stdout.strip()
+        )
+    )
+    caller.start()
+    qtbot.waitUntil(lambda: not caller.is_alive(), timeout=60000)
+    assert done["line"].startswith("OK checksum matched"), done
+    saved = call("get_authoring_baseline", kind="entity", id=owner)["data"]
+    qtbot.wait(220)
+    result = call(
+        "submit_changeset",
+        mode="commit",
+        changeset=dict(
+            world_id="test",
+            title="Upload",
+            version=1,
+            idempotency_key="upload",
+            operations=[
+                dict(
+                    operation="attach_image",
+                    owner=dict(kind="entity", id=owner),
+                    expected_revision=saved["gallery_revision"],
+                    staged_image_id=done["line"].rpartition("=")[2],
+                )
+            ],
+        ),
+    )
+    assert result["status"] == "OK", result
+    assert result["data"]["attachments"][0]["dimensions"] == [400, 300]
+    assert not list((tmp_path / "local" / "mcp-uploads").glob("*"))

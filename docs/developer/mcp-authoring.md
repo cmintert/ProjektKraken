@@ -50,9 +50,53 @@ An error field such as `operations[1].lore_date` uses the original zero-based
 array position. Recover an uncertain submission with `get_changeset_status`
 using the same profile, world and idempotency key before any retry.
 
-### Transfer a local image
+### Upload a local file
 
-After confirming the effective `media` grant, check
+`prepare_upload(purpose, byte_count, sha256)` is the preferred route. It
+needs the `media` grant and no shared folder. The client must reach the
+Kraken computer's loopback address. WSL2 in its default network mode and
+other machines cannot.
+
+1. Compute the size and SHA-256 in one shell call.
+2. Call `prepare_upload` with purpose `gallery_image` or `map_background`.
+   Preparing the same file again in the same session returns the same upload.
+3. Replace `<FILE>` in the returned command and run it. It needs `curl`, asks
+   for the stored offset, sends the rest, retries a lost connection up to four times and
+   prints one line.
+
+| Line starts with | Meaning |
+| --- | --- |
+| `OK` | The checksum matched. The line contains the `staged_image_id`. |
+| `PENDING` | Staging took longer than 25 seconds. Poll `get_image_import_status`. |
+| `INTERRUPTED` | Run the same command again. |
+| `ERROR` | A reason and the next step. |
+
+The route (`src/integrations/mcp/upload_route.py`) answers `HEAD` and `PATCH`
+at `/upload/<import_id>` on the MCP port. It keeps the `Host` and `Origin`
+checks but refuses the session bearer. Each upload has its own token, fixed to
+one session, purpose, length and digest. Two uploads run at once. A transfer
+ends after 10 idle seconds or 120 seconds in total and can then resume.
+
+`src/services/mcp_uploads.py` holds partial files as delete-on-close temporary
+files in local application data. Revocation, expiry after one hour, discard,
+disconnection, a world switch and stopping sharing remove them. So does a
+crash. The next app start removes what a power cut left behind. Declared sizes
+count toward the 256 MiB quota and the limit of 20 jobs per client. Kraken
+checks the digest first and the session and permission again before staging.
+
+Gallery images become WebP. Map backgrounds keep their exact bytes. They must
+be static PNG, JPEG or WebP images of up to 64 million pixels without a camera
+rotation tag, and `attach_image` refuses them. No tool creates a map from one
+yet.
+
+Keep transfers cheap for the client's model: never return file bytes, never
+add progress output, and tell clients to trust the checksum instead of opening
+the image. The limit is 2,000 tokens per transfer. Measurements are in
+`docs/ux/evidence/krt296/README.md`.
+
+### Transfer a local image through a shared folder
+
+Use this when the client cannot run the upload command. After confirming the effective `media` grant, check
 `get_capabilities.data.media_import.transfer_state`. For `unconfigured`,
 ask the user to select a parent in Kraken. Only the native settings panel
 can change this profile preference. A client cannot supply a source filename.

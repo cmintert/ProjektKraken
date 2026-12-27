@@ -76,6 +76,11 @@ async def _exercise(
             } == {facts["relation_id"], facts["event_relation_id"]}
         tested.append(name)
     denied = {
+        "prepare_upload": {
+            "purpose": "gallery_image",
+            "byte_count": 1,
+            "sha256": "0" * 64,
+        },
         "prepare_image_transfer": {"workspace": "untrusted"},
         "verify_image_transfer": {"transfer_id": "invalid"},
         "prepare_image_import": {},

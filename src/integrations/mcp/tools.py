@@ -118,7 +118,7 @@ def create_catalogue(
     ) -> dict[str, Any]:
         """Request session access. New authoring presets include image imports by default.
         Check get_capabilities.authoring.groups after confirmation. If media is
-        already granted, use prepare_image_transfer without requesting it again.
+        already granted, use prepare_upload without requesting it again.
         """
         return await call("request_capabilities", dict(mode=mode, groups=groups))
 
@@ -434,8 +434,26 @@ def _media_tools(
 
     @server.tool(annotations=media)
     @tool_adapter
+    async def prepare_upload(
+        purpose: Literal["gallery_image", "map_background"],
+        byte_count: int,
+        sha256: str,
+    ) -> dict[str, Any]:
+        """Preferred way to send a local PNG, JPEG or WebP file. Needs media permission.
+        Get its size and SHA-256 in one shell call. Then run the returned command
+        with <FILE> replaced. It prints one line. If interrupted, run it again.
+        OK means Kraken verified the checksum, so do not open the image to check.
+        Use the staged_image_id in attach_image. A map_background is staged only.
+        """
+        return await call(
+            "prepare_upload",
+            dict(purpose=purpose, byte_count=byte_count, sha256=sha256),
+        )
+
+    @server.tool(annotations=media)
+    @tool_adapter
     async def prepare_image_transfer(workspace: str) -> dict[str, Any]:
-        """Start image handoff with media permission. Supply your absolute writable workspace directory.
+        """Shared-folder fallback for prepare_upload. Needs media permission. Supply your absolute writable workspace directory.
         Write the returned challenge exactly as ASCII without newline to destination
         in place from the assistant sandbox, then call verify_image_transfer.
         Reuse the verified transfer_id until the workspace or session changes.
@@ -453,7 +471,7 @@ def _media_tools(
     async def prepare_image_import(
         transfer_id: str | None = None, byte_count: int | None = None
     ) -> dict[str, Any]:
-        """For generated art prefer prepare_image_transfer and verify_image_transfer.
+        """Fallback for clients that cannot run the prepare_upload command.
         Supply transfer_id and exact source byte_count. Write PNG, JPEG or WebP
         bytes in place to the reserved destination without replacing the file.
         Then stage_image, poll status and submit attach_image. Never paste image
@@ -479,7 +497,7 @@ def _media_tools(
     @tool_adapter
     async def request_image_selection() -> dict[str, Any]:
         """Open Kraken's picker only for images the user wants to select manually.
-        For generated art use prepare_image_transfer. Poll the returned import_id.
+        For generated art use prepare_upload. Poll the returned import_id.
         """
         return await call("request_image_selection", {})
 

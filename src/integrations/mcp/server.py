@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, MAX_REQUEST_BYTES
 from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.tools import create_catalogue
+from src.integrations.mcp.upload_route import UploadRoute, collect_headers, foreign
 from src.services.mcp_authority import authenticate, principal
 from src.services.mcp_connections import describe_relay, relay
 from src.services.mcp_session import McpSession
@@ -34,10 +35,7 @@ class LocalAccessGuard:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        headers = scope.get("headers", [])
-        values: dict[bytes, list[bytes]] = {}
-        for key, val in headers:
-            values.setdefault(key.lower(), []).append(val)
+        values = collect_headers(scope)
         status = self._reject(scope, values)
         if status:
             await PlainTextResponse("Local MCP access denied", status)(
@@ -137,9 +135,7 @@ class LocalAccessGuard:
             return 404
         if scope.get("method") not in {"GET", "POST", "DELETE"}:
             return 405
-        if b"origin" in headers:
-            return 403
-        if headers.get(b"host") != [f"127.0.0.1:{self.port}".encode()]:
+        if foreign(headers, self.port):
             return 403
         supplied = headers.get(b"authorization", [])
         expected = f"Bearer {self.session.token}".encode()
@@ -190,8 +186,9 @@ class LocalMcpServer(threading.Thread):
                 self.session,
                 port,
             )
+            self.session.authority.media.port = port
             config = uvicorn.Config(
-                app,
+                UploadRoute(app, self.session, port),
                 log_config=None,
                 access_log=False,
                 lifespan="on",

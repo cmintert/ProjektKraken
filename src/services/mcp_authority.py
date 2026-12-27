@@ -10,6 +10,7 @@ from typing import Any
 
 from src.core.mcp_access import McpFailure, permitted_operations
 from src.services.mcp_media import MediaQueue
+from src.services.mcp_uploads import Upload
 
 _MAX_SESSIONS = 32
 _PROMPT_INTERVAL = 30
@@ -174,6 +175,32 @@ class Authority:
                 operations=permitted_operations(g.groups),
                 restriction=restriction(client, g),
             )
+
+    def open_upload(self, key: str, token: str) -> Upload:
+        """Require a current media grant as well as the upload's own token."""
+        with self.lock:
+            job, upload = self.media.find_upload(key, token)
+            self.check(job.owner[1], job.owner[2], "propose", {"media"})
+            return upload
+
+    def finish_upload(self, key: str, token: str) -> None:
+        """Verify the content first, then recheck access before staging it."""
+        self.open_upload(key, token)
+        job, upload = self.media.find_upload(key, token)
+        if job.state == "uploading":
+            upload.read()
+        with self.lock:
+            self.open_upload(key, token)
+            self.media.stage_upload(key)
+
+    def upload_result(self, key: str, token: str) -> str:
+        """Return the staged image, an empty string while waiting, or fail."""
+        with self.lock:
+            self.open_upload(key, token)
+            job, _ = self.media.find_upload(key, token)
+            if job.state == "failed":
+                raise McpFailure("INVALID_ARGUMENT", job.reason)
+            return next(iter(job.images), "")
 
     def rows(self) -> dict[str, dict[str, Any]]:
         """Snapshot active requests for native controls."""

@@ -25,6 +25,7 @@ from src.services.mcp_contracts import check_preconditions
 from src.services.mcp_facts import saved_tags
 from src.services.mcp_read_service import McpReadService
 from src.services.mcp_read_task import DatabaseProvider
+from src.services.mcp_upload_command import upload_command
 from src.services.repositories.mcp_changes import Changes
 
 _PREVIEW_LIMIT = 20
@@ -150,7 +151,11 @@ class AuthoringTask(QObject):
         who = (r["client"], r["sid"], r["epoch"])
         auth.check(r["sid"], r["epoch"], "propose", {"media"})
         pending_bytes = 0
-        if r["tool"] in ("request_image_selection", "prepare_image_import"):
+        if r["tool"] in (
+            "request_image_selection",
+            "prepare_image_import",
+            "prepare_upload",
+        ):
             pending_bytes = mcp_gallery.pending_bytes(
                 db.require_connection(), r["client"]
             )
@@ -181,6 +186,18 @@ class AuthoringTask(QObject):
                 raise
         with auth.lock:
             auth.check(r["sid"], r["epoch"], "propose", {"media"})
+            if r["tool"] == "prepare_upload":
+                key, upload = auth.media.reserve_upload(
+                    who,
+                    args["byte_count"],
+                    args["sha256"],
+                    pending_bytes,
+                    args["purpose"],
+                )
+                return dict(
+                    import_id=key,
+                    **upload_command(auth.media.port, key, upload.token, upload.size),
+                )
             result = auth.media.request(who, r["tool"], args, pending_bytes)
         if r["tool"] == "request_image_selection":
             self.selection.emit(dict(request=r, import_id=result["import_id"]))

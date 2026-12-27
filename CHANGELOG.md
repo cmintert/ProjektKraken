@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-27
-**Commit:** 3852e134
+**Commit:** 54710fdc
 ---
 
 # Changelog
@@ -12,6 +12,14 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-27)* **Managed upload package check**. The packaged application now proves that an interrupted upload resumes, a map background keeps its exact bytes, and expiry or revoked access removes a partial file. Added a script that measures uploads from real Codex sessions, and an acceptance script. [KRT-296](https://linear.app/projektkraken/issue/KRT-296)
+
+- *(2026-12-27)* **Uploads for galleries and maps**. An uploaded picture is converted for the gallery, or kept unchanged as a map background. Map backgrounds must be static PNG, JPEG or WebP images of up to 64 million pixels without a camera rotation tag. No tool creates a map from one yet. [KRT-295](https://linear.app/projektkraken/issue/KRT-295)
+
+- *(2026-12-27)* **Direct uploads from AI assistants**. An assistant can send a picture of up to 32 MiB straight to Kraken on the same computer with the new `prepare_upload` tool, without a shared folder. The upload resumes after an interruption, and the picture does not pass through the conversation. It needs media access. [KRT-294](https://linear.app/projektkraken/issue/KRT-294)
+
+- *(2026-12-27)* **Private storage for uploads**. Unfinished uploads stay outside worlds and are removed when they expire, when access or sharing ends, or at the next start. [KRT-293](https://linear.app/projektkraken/issue/KRT-293)
 
 - *(2026-12-27)* **Event-bound border package check**. The packaged application now proves that borders on two maps follow a moved Event and survive Event deletion, undo, redo, reopening and backup restore. Added a comparison that upgrades a schema 12 world copy and fails on any missing or changed dated state, and a fictional world with an acceptance script. [KRT-290](https://linear.app/projektkraken/issue/KRT-290)
 

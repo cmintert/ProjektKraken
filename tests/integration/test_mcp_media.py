@@ -528,3 +528,48 @@ def test_v9_proposals_survive_upgrade(tmp_path, monkeypatch):
         )
     finally:
         db.close()
+
+
+def test_uploaded_image_attaches_undoes_and_redoes(tmp_path, qtbot, monkeypatch):
+    import hashlib
+
+    from src.services import mcp_media
+
+    monkeypatch.setattr(mcp_media, "import_root", lambda: tmp_path / "local")
+    db, history = _open(tmp_path)
+    try:
+        auth = Authority()
+        auth.request("client", "sid", "direct", ["create", "media"])
+        auth.decide("sid", "allow", 0)
+        source = tmp_path / "source.png"
+        Image.effect_noise((90, 70), 50).save(source)
+        data = source.read_bytes()
+        key, upload = auth.media.reserve_upload(
+            ("client", "sid", 1), len(data), hashlib.sha256(data).hexdigest()
+        )
+        upload.append(0, data)
+        auth.finish_upload(key, upload.token)
+        qtbot.waitUntil(
+            lambda: bool(auth.upload_result(key, upload.token)), timeout=30000
+        )
+        request = _request(db, [auth.upload_result(key, upload.token)])
+        request["arguments"]["mode"] = "commit"
+        ready = []
+        task = AuthoringTask(lambda: db, lambda _: auth)
+        task.ready.connect(ready.append)
+        task.dispatch(request)
+        result = execute_with_history(db, history, _take(ready), "execute")
+        assert result.success, result.message
+        assert not auth.media.jobs
+        (attached,) = result.data["receipt"]["attachments"]
+        files = {p: p.read_bytes() for p in tmp_path.rglob("*.webp")}
+        assert len(files) == 2
+        undone = execute_with_history(db, history, _restored(history, "undo"), "undo")
+        assert undone.success and not list(tmp_path.rglob("*.webp"))
+        redone = execute_with_history(db, history, _restored(history, "redo"), "redo")
+        assert redone.success
+        assert files == {p: p.read_bytes() for p in tmp_path.rglob("*.webp")}
+        items = db.get_attachment_repo().list_by_owner("event", attached["owner_id"])
+        assert [item.id for item in items] == [attached["id"]]
+    finally:
+        db.close()

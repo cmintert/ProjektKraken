@@ -197,6 +197,11 @@ def main() -> None:
 
         media_main()
         return
+    if sys.argv[1:] == ["--map-helper"]:
+        from src.services.mcp_image_helper import map_main
+
+        map_main()
+        return
     if sys.argv[1:] == ["--image-helper"]:
         from src.services.mcp_image_helper import main as image_main
 
