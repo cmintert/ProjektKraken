@@ -30,6 +30,7 @@ from src.core.temporal_expression import (
 from src.core.temporal_shift import calendar_shift
 
 _SECONDS_PER_DAY = 86400
+_CALENDAR_ERRORS = (ValueError, OverflowError, IndexError)
 _NAMED_DAY_OR_FINER = frozenset(
     {
         TemporalPrecision.DAY,
@@ -105,7 +106,11 @@ def _moment(
     authored = resolution.endpoints[source].authored
     if solved.ranges[0] != _unnarrowed(resolution, authored, offsets):
         return None, "Chronology rules narrow this Event's date to part of a period."
-    return _authored_moment(resolution, root, offsets), ""
+    try:
+        return _authored_moment(resolution, root, offsets), ""
+    except _CALENDAR_ERRORS:
+        # Far from day zero the solver can work from a neighbouring day.
+        return None, "The calendar offset cannot be applied to this Event's date."
 
 
 def _chain(
@@ -170,9 +175,15 @@ def _unnarrowed(
                 delta += rational(step["value"])
                 continue
             assert converter is not None
-            day = converter.from_float(float(math.floor(period.lower + delta)))
-            month = converter.start_of_day(day.year, day.month, 1)
-            shifted = calendar_shift(month, int(step["value"]), step["unit"], converter)
+            try:
+                day = converter.from_float(float(math.floor(period.lower + delta)))
+                month = converter.start_of_day(day.year, day.month, 1)
+                shifted = calendar_shift(
+                    month, int(step["value"]), step["unit"], converter
+                )
+            except _CALENDAR_ERRORS:
+                # Chronology excluded the part the calendar cannot shift.
+                return None
             delta += Fraction(shifted) - Fraction(month)
     return Interval(
         period.lower + delta,

@@ -4,7 +4,7 @@ from fractions import Fraction
 
 import pytest
 
-from src.core.calendar import CalendarConfig, CalendarConverter
+from src.core.calendar import CalendarConfig, CalendarConverter, YearVariant
 from src.core.event_timing.exact import exact_event_date
 from src.core.event_timing.solver import resolve_world
 from src.core.events import Event
@@ -302,3 +302,73 @@ def test_even_a_tiny_chronology_gap_narrows_the_date(year, gap_days, subject):
 
     assert result.date is None
     assert "Chronology" in result.reason
+
+
+def test_a_chronology_rule_that_hides_an_impossible_offset_is_refused():
+    calendar = CalendarConfig.create_default()
+    calendar.year_variants = [YearVariant(year=1219, months=calendar.months[:11])]
+    converter = CalendarConverter(calendar)
+    new_year = converter.start_of_day(1219, 1, 1)
+    eve = TemporalExpression(
+        calendar_id=calendar.id, year=1218, month=12, day=31
+    ).to_dict()
+    war = _event("war", _manual(eve))
+    truce = _event("truce", _follows("war", 0.5))
+    truce.attributes["_temporal_v2"]["constraints"] = [
+        {
+            "anchor_a": "event:truce",
+            "relation": "after",
+            "anchor_b": "event:bell",
+        }
+    ]
+    bell = _event("bell", {"kind": "manual", "instant": new_year})
+    a_year_on = {
+        "unit": "years",
+        "value": 1,
+        "calendar_id": calendar.id,
+    }
+    treaty = _event("treaty", {**_follows("truce"), "offset": a_year_on})
+    resolution = resolve_world([war, truce, bell, treaty], converter)
+    assert resolution.endpoints["event:treaty"].error is None
+
+    result = exact_event_date(resolution, "treaty")
+
+    assert result.date is None
+    assert "Chronology" in result.reason
+
+
+def test_rounding_onto_a_day_with_a_valid_offset_does_not_raise():
+    year = 3_000_000
+    calendar = CalendarConfig.create_default()
+    calendar.year_variants = [YearVariant(year=year + 1, months=calendar.months[:11])]
+    converter = CalendarConverter(calendar)
+    eve = int(converter.start_of_day(year, 12, 31))
+    # A time whose stored number is a little later than the authored time.
+    second = next(
+        s
+        for s in range(43201, 43300)
+        if Fraction(eve + s / 86400) > eve + Fraction(s, 86400)
+    )
+    expression = TemporalExpression(
+        calendar_id=calendar.id,
+        year=year,
+        month=12,
+        day=31,
+        hour=second // 3600,
+        minute=second // 60 % 60,
+        second=second % 60,
+        precision=TemporalPrecision.SECOND,
+    ).to_dict()
+    # The stored start plus this lands on midnight; the authored time falls short.
+    to_midnight = eve + 1 - (eve + second / 86400)
+    a_year_on = {"unit": "years", "value": 1, "calendar_id": calendar.id}
+    war = _event("war", _manual(expression))
+    truce = _event("truce", _follows("war", to_midnight))
+    treaty = _event("treaty", {**_follows("truce"), "offset": a_year_on})
+    resolution = resolve_world([war, truce, treaty], converter)
+    assert resolution.endpoints["event:treaty"].error is None
+
+    result = exact_event_date(resolution, "treaty")
+
+    assert result.date is None
+    assert "offset cannot be applied" in result.reason
