@@ -7,6 +7,10 @@ from typing import Any
 from src.core.mcp_access import McpFailure
 from src.services.mcp_browse import _strings
 from src.services.mcp_sections import page_limit
+from src.services.repositories.readable_attributes import (
+    READABLE_ATTRIBUTES,
+    readable_attributes,
+)
 
 MAX_QUERY_CHARS = 256
 
@@ -73,7 +77,8 @@ def lexical_page(
             clauses.append(
                 f"(EXISTS(SELECT 1 FROM {kind}_tags j JOIN tags t ON t.id=j.tag_id "
                 f"WHERE j.{kind}_id={table}.id AND mcp_normalize(t.name)=?) OR "
-                "EXISTS(SELECT 1 FROM json_each(json_extract(attributes,'$._tags')) "
+                "EXISTS(SELECT 1 FROM json_each("
+                f"json_extract({READABLE_ATTRIBUTES},'$._tags')) "
                 "WHERE mcp_normalize(value)=?))"
             )
             values.extend([normalize(tag.strip()), normalize(tag.strip())])
@@ -99,10 +104,11 @@ def lexical_page(
     sql = "SELECT * FROM (" + sql + ") WHERE (rank,normalized_name,kind,id)>(?,?,?,?) "
     cursor = after or [-1, "", "", ""]
     try:
-        rows = connection.execute(
-            sql + "ORDER BY rank,normalized_name,kind,id LIMIT ?",
-            [*prefix, *params, *cursor, limit + 1],
-        ).fetchall()
+        with readable_attributes(connection):
+            rows = connection.execute(
+                sql + "ORDER BY rank,normalized_name,kind,id LIMIT ?",
+                [*prefix, *params, *cursor, limit + 1],
+            ).fetchall()
     finally:
         connection.create_function("mcp_normalize", 1, None)
     more, rows = len(rows) > limit, rows[:limit]

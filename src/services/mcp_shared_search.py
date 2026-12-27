@@ -8,6 +8,10 @@ from src.services.longform_builder import validate_doc_id
 from src.services.mcp_contracts import require_scope
 from src.services.mcp_search import MAX_QUERY_CHARS, excerpt, normalize
 from src.services.mcp_sections import Continuation, page_limit
+from src.services.repositories.readable_attributes import (
+    READABLE_ATTRIBUTES,
+    readable_attributes,
+)
 
 
 def shared_search(
@@ -71,21 +75,22 @@ def shared_search(
             parts.append(
                 f"SELECT 'longform' kind,id,name,description text,"
                 f"'longform:{kind}:'||id ordering,id owner_id,'{kind}' object_kind "
-                f"FROM {table} WHERE json_type(attributes,?)='object' "
-                "AND coalesce(json_extract(attributes,?),0)!=1"
+                f"FROM {table} WHERE json_type({READABLE_ATTRIBUTES},?)='object' "
+                f"AND coalesce(json_extract({READABLE_ATTRIBUTES},?),0)!=1"
             )
             values.extend(
                 [f'$._longform."{doc_id}"', f'$._longform."{doc_id}".excluded']
             )
     after = resume(args, request, revision) or ""
     try:
-        rows = connection.execute(
-            "SELECT * FROM ("
-            + " UNION ALL ".join(parts)
-            + ") WHERE ordering>? AND (instr(mcp_normalize(name),?)>0 "
-            "OR instr(mcp_normalize(text),?)>0) ORDER BY ordering LIMIT ?",
-            [*values, after, normalize(query), normalize(query), limit + 1],
-        ).fetchall()
+        with readable_attributes(connection):
+            rows = connection.execute(
+                "SELECT * FROM ("
+                + " UNION ALL ".join(parts)
+                + ") WHERE ordering>? AND (instr(mcp_normalize(name),?)>0 "
+                "OR instr(mcp_normalize(text),?)>0) ORDER BY ordering LIMIT ?",
+                [*values, after, normalize(query), normalize(query), limit + 1],
+            ).fetchall()
     finally:
         connection.create_function("mcp_normalize", 1, None)
     more, rows = len(rows) > limit, rows[:limit]

@@ -58,6 +58,8 @@ class Entity:
 
         """
         d = data.copy()
+        if "attributes" in d and not d["attributes"]:
+            d["attributes"] = {}  # Older worlds may store no attributes at all.
         return cls(**d)
 
     @property

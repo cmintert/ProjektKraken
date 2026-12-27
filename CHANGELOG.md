@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-27
-**Commit:** 5bddf771
+**Commit:** e0df9475
 ---
 
 # Changelog
@@ -34,6 +34,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-27)* **MCP reads with damaged records**. One Event or Entity with unreadable attributes no longer makes context, search or tag reads about other records fail. Records stored with empty attributes now load normally. [KRT-291](https://linear.app/projektkraken/issue/KRT-291)
 
 - *(2026-12-27)* **Event links of borders**. An unrelated Event with unreadable data no longer blocks saving a link. Removing a link can no longer change the border's date in the same step. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
 
