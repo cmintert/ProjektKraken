@@ -13,6 +13,7 @@ from src.core.feature_geometry_state import (
     validate_marker_geometry,
 )
 from src.services.db_service import DatabaseService
+from src.services.geometry_binding_service import check_new_bindings
 
 
 class ReplaceFeatureGeometryStatesCommand(BaseCommand):
@@ -46,6 +47,9 @@ class ReplaceFeatureGeometryStatesCommand(BaseCommand):
             return CommandResult(False, "Geometry-state update is already applied.")
         replacement = self.after_snapshot or self.after_states
         try:
+            if self.after_snapshot is None:
+                # A redo restores recorded dates; it never resolves them again.
+                check_new_bindings(db_service, self.marker_id, self.after_states)
             self.after_snapshot = (
                 db_service.feature_geometry_repo.replace_marker_states(
                     self.marker_id,

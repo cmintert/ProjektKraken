@@ -14,6 +14,7 @@ from src.core.marker import Marker
 from src.core.region_geometry import RegionPolygon
 from src.services.db_service import DatabaseService
 from src.services.migrations import CURRENT_VERSION, runner
+from tests.helpers.older_worlds import remove_event_links
 
 pytestmark = pytest.mark.ci_fast
 
@@ -55,6 +56,7 @@ def world(tmp_path):
             )
         )
     with closing(sqlite3.connect(database)) as conn:
+        remove_event_links(conn)
         conn.execute("DELETE FROM migration_history")
         runner._stamp(conn, CURRENT_VERSION - 1, "created_current", "created")
         conn.commit()

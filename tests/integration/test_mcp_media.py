@@ -501,6 +501,7 @@ def test_rejection_releases_private_blobs(tmp_path, qtbot):
 def test_v9_proposals_survive_upgrade(tmp_path, monkeypatch):
     from src.services.migrations import recovery, runner
     from src.services.repositories.mcp_changes import Changes
+    from tests.helpers.older_worlds import remove_event_links
 
     monkeypatch.setattr(recovery, "get_backup_directory", lambda: tmp_path / "backups")
     db, _ = _open(tmp_path)
@@ -514,6 +515,7 @@ def test_v9_proposals_survive_upgrade(tmp_path, monkeypatch):
     with db.transaction() as conn:
         Changes(conn, "w").append(row)
         conn.execute("DROP TABLE mcp_media")
+        remove_event_links(conn)
         conn.execute("DELETE FROM migration_history")
         runner._stamp(conn, 9, "created_current", "created")
     db.close()

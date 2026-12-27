@@ -190,6 +190,8 @@ def _apply(conn: sqlite3.Connection, version: int) -> bool:
         conn.execute(steps.MEDIA_SQL)
     elif version == steps.STRICT_MENTIONS_VERSION:
         relations.install_mention_guards(conn, strict=True)
+    elif version == steps.EVENT_BOUND_GEOMETRY_VERSION:
+        steps.add_geometry_links(conn)
     return False
 
 

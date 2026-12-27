@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-27
-**Commit:** 37d27940
+**Commit:** db2416bf
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-27)* **Storage for Event-bound borders**. World schema 13 can store a link from a dated path or region outline to an Event's start or end. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. A feature can no longer get two states in the same second. No control creates a link yet. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
 
 - *(2026-12-26)* **Seconds in dates**. The date control now has a seconds field. Added the rule that resolves an Event's start or end to one exact date, or says why it cannot; nothing uses it yet. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 

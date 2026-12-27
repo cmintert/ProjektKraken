@@ -21,6 +21,7 @@ from src.services.migrations.schema import (
     HISTORY_COMMAND_ID_INDEX_SQL,
     LEGACY_HISTORY_PAYLOAD_FILTER,
 )
+from tests.helpers.older_worlds import remove_event_links
 from tests.integration.test_ordered_history import close_session, open_session
 
 pytestmark = [pytest.mark.integration, pytest.mark.ci_fast]
@@ -54,6 +55,7 @@ def legacy_world(tmp_path, monkeypatch, version=6):
         conn.execute("UPDATE command_history SET command_data=?", (serialized,))
     close_session(db, worker)
     with closing(sqlite3.connect(path)) as conn:
+        remove_event_links(conn)
         conn.execute("DROP INDEX idx_ch_world_identity")
         conn.execute("DROP INDEX idx_ch_world_legacy_payload")
         if version == 6:

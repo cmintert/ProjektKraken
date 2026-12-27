@@ -8,8 +8,10 @@ import time
 import uuid
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Any, Literal, Sequence
 
+from src.core.event_binding import EventBinding
 from src.core.marker import FEATURE_TYPE_PATH, FEATURE_TYPE_REGION, MapFeature
 from src.core.region_geometry import (
     Geometry,
@@ -22,6 +24,15 @@ from src.core.region_geometry import (
 from src.core.region_multipart import RegionGeometry
 
 GeometrySource = Literal["base", "dated"]
+
+
+def lore_second(date: float) -> int:
+    """Return the whole second a date rounds to, counted from day zero.
+
+    Dates calculated separately can differ by a tiny fraction, so two states of
+    one feature count as simultaneous when this matches.
+    """
+    return round(Fraction(date) * 86400)
 
 
 def validate_feature_geometry(feature_type: str, geometry: Geometry) -> None:
@@ -120,10 +131,15 @@ class FeatureGeometryState:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     created_at: float = field(default_factory=time.time)
     modified_at: float = field(default_factory=time.time)
+    event_binding: EventBinding | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe independent snapshot."""
-        return {
+        """Return a JSON-safe independent snapshot.
+
+        The Event link appears only when there is one. Undo history compares
+        whole snapshots, and older history has no such key.
+        """
+        result = {
             "id": self.id,
             "marker_id": self.marker_id,
             "effective_date": self.effective_date,
@@ -133,6 +149,9 @@ class FeatureGeometryState:
             "created_at": self.created_at,
             "modified_at": self.modified_at,
         }
+        if self.event_binding is not None:
+            result["event_binding"] = self.event_binding.to_dict()
+        return result
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "FeatureGeometryState":
@@ -141,6 +160,7 @@ class FeatureGeometryState:
             data["geometry"],
             lambda ring: [{"x": x, "y": y} for x, y in ring_points(ring)],
         )
+        binding = data.get("event_binding")
         return cls(
             id=str(data.get("id") or uuid.uuid4()),
             marker_id=str(data["marker_id"]),
@@ -150,6 +170,7 @@ class FeatureGeometryState:
             anchor_y=float(data["anchor_y"]),
             created_at=float(data.get("created_at", time.time())),
             modified_at=float(data.get("modified_at", time.time())),
+            event_binding=EventBinding.from_dict(binding) if binding else None,
         )
 
 

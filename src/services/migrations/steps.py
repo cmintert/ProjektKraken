@@ -10,6 +10,9 @@ from typing import Any
 from src.services.migrations.errors import MigrationError
 from src.services.migrations.relations import install_relation_integrity
 from src.services.migrations.schema import (
+    GEOMETRY_LINK_COLUMNS,
+    GEOMETRY_LINK_EXCERPTS,
+    GEOMETRY_LINK_INDEX_SQL,
     HISTORY_COMMAND_ID_INDEX_SQL,
     LEGACY_HISTORY_PAYLOAD_INDEX_SQL,
     MCP_SQL,
@@ -30,6 +33,7 @@ MIGRATION_IDS = (
     "010_mcp_media",
     "011_strict_mention_guards",
     "012_region_multipart",
+    "013_event_bound_geometry",
 )
 CURRENT_VERSION = len(MIGRATION_IDS)
 STRUCTURAL_VERSION = 1
@@ -43,6 +47,7 @@ MCP_VERSION = 9
 MEDIA_VERSION = 10
 STRICT_MENTIONS_VERSION = 11
 REGION_MULTIPART_VERSION = 12
+EVENT_BOUND_GEOMETRY_VERSION = 13
 LEGACY_POINT_FIELDS = 3
 COORDINATE_FIELDS = 2
 LEGACY_FOREIGN_KEY_TABLES = ("markers", "event_tags", "entity_tags")
@@ -65,6 +70,9 @@ def schema_statements(version: int = CURRENT_VERSION) -> Iterator[str]:
         if version >= EVENT_TIMING_VERSION
         else SCHEMA_SQL.replace("lore_date REAL,", "lore_date REAL NOT NULL,")
     )
+    if version < EVENT_BOUND_GEOMETRY_VERSION:
+        for excerpt in GEOMETRY_LINK_EXCERPTS:
+            sql = sql.replace(excerpt, "")
     if version < MEDIA_VERSION:
         sql = sql.replace(MEDIA_SQL, "")
     if version < MCP_VERSION:
@@ -177,6 +185,8 @@ def validate_structure(
             if legacy:
                 continue
             raise MigrationError(f"Required table is missing: {table}")
+        if table == "feature_geometry_states":
+            names = reference_schema(version)[0][table]
         missing = names - columns(conn, table)
         if legacy:
             missing -= LEGACY_ADDITIONS.get(table, {}).keys()
@@ -283,6 +293,15 @@ def structural_compatibility(
         if "CREATE TABLE" not in statement:
             conn.execute(statement)
     validate_structure(conn, legacy=False, version=version)
+
+
+def add_geometry_links(conn: sqlite3.Connection) -> None:
+    """Let dated geometry follow an Event; every existing state stays unlinked."""
+    for name, definition in GEOMETRY_LINK_COLUMNS.items():
+        conn.execute(
+            f"ALTER TABLE feature_geometry_states ADD COLUMN {name} {definition}"
+        )
+    conn.execute(GEOMETRY_LINK_INDEX_SQL)
 
 
 def _finite(value: Any) -> bool:

@@ -10600,8 +10600,8 @@
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "ReplaceFeatureGeometryStatesCommand.execute",
-      "sha256": "af37518215cda13be20463d152a28ff547dba7ab26a4a9edc4f3722165ffddfc",
-      "review_note": "KRT-280 validates only dated shapes that a new edit changes; redo replays the recorded shape. Border edits already refuse an invalid shape before saving and keep the edit open, so the task explanations remain accurate; the Map guide now states the outline rule."
+      "sha256": "9276a6c662191e471be96f8dade9845dc040f4a3f983502147788b8f32583837",
+      "review_note": "KRT-280 validates only dated shapes that a new edit changes; redo replays the recorded shape. Border edits already refuse an invalid shape before saving and keep the edit open, so the task explanations remain accurate; the Map guide now states the outline rule. KRT-287 checks a new Event link against the Event before saving. No control creates such a link yet, so fixed dates behave as explained; the Map guide now says two states cannot fall in the same second."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",

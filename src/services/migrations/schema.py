@@ -97,10 +97,16 @@ SCHEMA_SQL = """
             anchor_y REAL NOT NULL,
             created_at REAL NOT NULL,
             modified_at REAL NOT NULL,
-            FOREIGN KEY(marker_id) REFERENCES markers(id) ON DELETE CASCADE
+            anchor_event_id TEXT,
+            anchor_endpoint TEXT,
+            anchor_offset_seconds INTEGER,
+            FOREIGN KEY(marker_id) REFERENCES markers(id) ON DELETE CASCADE,
+            FOREIGN KEY(anchor_event_id) REFERENCES events(id)
         );
         CREATE UNIQUE INDEX IF NOT EXISTS uq_feature_geometry_state_date
             ON feature_geometry_states(marker_id, effective_date);
+        CREATE INDEX IF NOT EXISTS idx_feature_geometry_state_event
+            ON feature_geometry_states(anchor_event_id);
 
         -- Moving Features Table (Temporal Trajectories)
         CREATE TABLE IF NOT EXISTS moving_features (
@@ -241,6 +247,25 @@ SCHEMA_SQL = """
         );
         """
 
+
+# Exact excerpts of SCHEMA_SQL that worlds before step 013 do not have.
+GEOMETRY_LINK_INDEX_SQL = """        CREATE INDEX IF NOT EXISTS idx_feature_geometry_state_event
+            ON feature_geometry_states(anchor_event_id);
+"""
+GEOMETRY_LINK_EXCERPTS = (
+    """            anchor_event_id TEXT,
+            anchor_endpoint TEXT,
+            anchor_offset_seconds INTEGER,
+""",
+    """,
+            FOREIGN KEY(anchor_event_id) REFERENCES events(id)""",
+    GEOMETRY_LINK_INDEX_SQL,
+)
+GEOMETRY_LINK_COLUMNS = {
+    "anchor_event_id": "TEXT REFERENCES events(id)",
+    "anchor_endpoint": "TEXT",
+    "anchor_offset_seconds": "INTEGER",
+}
 
 HISTORY_COMMAND_ID_EXPRESSION = (
     "CASE WHEN json_valid(command_data) "

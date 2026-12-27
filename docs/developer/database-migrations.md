@@ -75,6 +75,11 @@ New commands use per-world version-2 stack metadata; reopening a current world
 does not reset it again. Migrations `005_region_holes` and `012_region_multipart`
 are format gates. They change no rows, but stop older builds from opening a world
 whose regions they would misread: with holes, and with several parts.
+Migration `013_event_bound_geometry` lets a dated path or region outline follow an
+Event. It adds three empty columns to `feature_geometry_states`, so every existing
+state keeps its fixed date and existing edit history still applies. The link is a
+foreign key without a delete action: an Event cannot be deleted while an outline
+still follows it. Older builds refuse the upgraded world.
 External command artifacts are never deleted by migrations. When existing history
 is reset, startup tells the user where it was archived.
 

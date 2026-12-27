@@ -222,7 +222,7 @@ layer assignment remain global.
 
 > Base Geometry is the undated shape used before a dated geometry state takes effect. A dated state replaces the border or path from its effective date until a later state takes over. Edit the border at the current date to work on the playhead's historical shape; manage historical states to choose Base Geometry or a dated state deliberately. Changing a shape does not set Exists from or Exists until. Those controls govern whether the feature exists, independently of its vertices. Inspecting a state leaves the current selection and unfinished working copy intact.
 
-Base Geometry cannot be deleted, and two geometry states cannot share a date. Point
+Base Geometry cannot be deleted, and two geometry states cannot fall in the same second. Point
 markers use ordinary positions or trajectories rather than dated border states.
 
 ### Cut an area out of a region
