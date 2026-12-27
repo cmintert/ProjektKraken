@@ -52,18 +52,37 @@ def timing_component_ids(
 def timing_graph(
     db: DatabaseService, expired: Callable[[], bool]
 ) -> dict[str, set[str]]:
-    """Discover thin timing references once, without loading unrelated prose."""
+    """Discover thin timing references once, without loading unrelated prose.
+
+    SQLite fails the whole query on one malformed text, so only strict JSON is
+    read there. Python reads the rest exactly as the Event repository does.
+    """
     graph: dict[str, set[str]] = {}
     for row in db.require_connection().execute(
-        "SELECT id, CASE WHEN json_type(attributes, '$._temporal_v2')='object' "
-        "THEN json_extract(attributes, '$._temporal_v2') END timing FROM events"
+        "SELECT id, CASE WHEN json_valid(attributes) "
+        "AND json_type(attributes, '$._temporal_v2')='object' "
+        "THEN json_extract(attributes, '$._temporal_v2') END timing, "
+        "CASE WHEN NOT json_valid(attributes) THEN attributes END irregular "
+        "FROM events"
     ):
         checkpoint(expired)
-        refs = timing_references(json.loads(row["timing"]) if row["timing"] else {})
+        timing = json.loads(row["timing"]) if row["timing"] else {}
+        if row["irregular"]:
+            timing = _irregular_timing(row["irregular"])
+        refs = timing_references(timing)
         for reference in refs:
             graph.setdefault(row["id"], set()).add(reference)
             graph.setdefault(reference, set()).add(row["id"])
     return graph
+
+
+def _irregular_timing(text: str) -> Any:
+    """Read timing from text outside strict JSON; unreadable text has none."""
+    try:
+        attributes = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return attributes.get("_temporal_v2") if isinstance(attributes, dict) else {}
 
 
 def timing_references(value: Any) -> set[str]:

@@ -235,6 +235,53 @@ def test_detaching_keeps_the_date_and_can_be_undone(bound):
     assert _snapshot(bound) == saved
 
 
+def test_detaching_cannot_move_the_date_in_the_same_step(bound):
+    saved = _snapshot(bound)
+    detached = dataclasses.replace(_states(bound)[0], event_binding=None)
+    moved = dataclasses.replace(detached, effective_date=999.0)
+    result = _replace(bound, moved).execute(bound)
+    assert not result.success
+    assert "keeps its current date" in result.message
+    assert _snapshot(bound) == saved
+    assert _replace(bound, detached).execute(bound).success
+    assert _replace(bound, moved).execute(bound).success
+    assert _states(bound)[0].effective_date == 999.0
+
+
+@pytest.mark.parametrize("attributes", ["{broken", "", "[1]", "null", None])
+def test_unreadable_attributes_of_another_event_do_not_block_a_binding(
+    world, attributes
+):
+    world.insert_event(_event("legacy", _instant(1.0)))
+    with world.transaction() as conn:
+        conn.execute("UPDATE events SET attributes=? WHERE id='legacy'", (attributes,))
+    result = _replace(world, _state(BOUND_DATE, binding=BINDING)).execute(world)
+    assert result.success, result.message
+
+
+def test_unreadable_attributes_of_the_followed_event_use_its_stored_date(world):
+    """The repository reads such an Event as one with only its plain date."""
+    with world.transaction() as conn:
+        conn.execute(
+            "UPDATE events SET attributes='{broken', lore_date=? WHERE id='treaty'",
+            (TREATY_DAY,),
+        )
+    result = _replace(world, _state(BOUND_DATE, binding=BINDING)).execute(world)
+    assert result.success, result.message
+
+
+def test_connections_survive_text_that_only_python_reads(world):
+    """Python writes Infinity, which strict JSON does not allow."""
+    follower = _event("follower", _follows("treaty", 1.0))
+    text = json.dumps({"zoom": float("inf"), **follower.attributes})
+    world.insert_event(follower)
+    with world.transaction() as conn:
+        conn.execute("UPDATE events SET attributes=? WHERE id='follower'", (text,))
+    link = EventBinding("follower", "start", 0)
+    result = _replace(world, _state(101.0, binding=link)).execute(world)
+    assert result.success, result.message
+
+
 def test_removing_a_bound_state_undoes_and_redoes_with_its_binding(bound):
     saved, events = _snapshot(bound), _events(bound)
     command = _replace(bound)

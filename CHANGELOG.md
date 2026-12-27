@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-27
-**Commit:** db2416bf
+**Commit:** 5bddf771
 ---
 
 # Changelog
@@ -34,6 +34,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-27)* **Event links of borders**. An unrelated Event with unreadable data no longer blocks saving a link. Removing a link can no longer change the border's date in the same step. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
 
 - *(2026-12-27)* **Event dates on irregular calendars**. A calendar offset that cannot be applied to an Event's date now gives a reason instead of failing. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
 

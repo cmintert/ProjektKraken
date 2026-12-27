@@ -47,10 +47,11 @@ def resolve_bindings(
 def check_new_bindings(
     db: DatabaseService, marker_id: str, states: Iterable[dict[str, Any]]
 ) -> None:
-    """Refuse a new or changed link whose Event no longer gives the stated date.
+    """Refuse links that do not give the stated date, and detaching that moves it.
 
     A link that keeps both its target and its date is left alone, so the other
-    states and the shape stay editable while an Event is not exact.
+    states and the shape stay editable while an Event is not exact. Removing a
+    link keeps the current date; changing that date is a separate step.
 
     Raises:
         ValueError: With a creator-facing reason.
@@ -61,11 +62,17 @@ def check_new_bindings(
     }
     changed: list[tuple[EventBinding, float]] = []
     for state in states:
+        date = float(state["effective_date"])
+        old_link, old_date = stored.get(str(state.get("id")), (None, date))
         if state.get("event_binding") is None:
+            if old_link is not None and date != old_date:
+                raise ValueError(
+                    "A border or path that stops following an Event keeps its "
+                    "current date. Stop following first, then change the date."
+                )
             continue
         link = EventBinding.from_dict(state["event_binding"])
-        date = float(state["effective_date"])
-        if stored.get(str(state.get("id"))) != (link, date):
+        if (old_link, old_date) != (link, date):
             changed.append((link, date))
     resolved = resolve_bindings(db, (link for link, _ in changed))
     for link, date in changed:
