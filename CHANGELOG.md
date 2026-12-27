@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-27
-**Commit:** 54710fdc
+**Last Updated:** 2026-12-28
+**Commit:** ee496158
 ---
 
 # Changelog
@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-28)* **Bug**: Fixed a crash when the Settings Center AI page received a changed persona, generation setting or checkbox, such as when world preferences loaded.
 
 - *(2026-12-27)* **Graph interaction with PySide6 6.12**. The graph page no longer requests Qt's bridge script by URL, which 6.12 refuses, so selecting nodes, drawing connections and updating the graph in place work again.
 
