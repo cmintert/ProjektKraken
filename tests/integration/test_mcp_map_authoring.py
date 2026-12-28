@@ -493,6 +493,78 @@ def test_loss_of_admission_before_saving(ai, reason):
     assert ai.dump() == before
 
 
+def test_open_map_work_stops_an_event_that_moves_a_border(ai):
+    feature = realm(ai)
+    event = Event("Treaty", 10.0)
+    ai.db.insert_event(event)
+    ai.dated(
+        FeatureGeometryState(
+            feature.id,
+            10.0,
+            box(0.3, 0.3),
+            0.4,
+            0.4,
+            event_binding=EventBinding(event.id, "start", 0),
+        )
+    )
+    before = ai.dump()
+    op = dict(operation="update_event", **ai.ref("event", event.id), lore_date=20.0)
+    check = ai.request([op])
+    check["tool"] = "validate_changeset"
+    fingerprint = ai.task.dispatch(check)["timing"]["fingerprint"]
+    ai.task.dispatch(ai.request([op], confirmation=fingerprint))
+    assert "map:m" in ai.ready[-1]["touched"]
+    ai.task.drafts.changed("map:m")
+    with pytest.raises(McpFailure):
+        ai.run()
+    assert ai.dump() == before
+
+
+@pytest.mark.parametrize("purpose", [MAP, GALLERY])
+def test_one_image_cannot_be_both_background_and_attachment(ai, purpose):
+    token = ai.stage(purpose=purpose)
+    failure = ai.refused(
+        new_map(token),
+        dict(operation="create_entity", temp_id="a", name="A", type="T"),
+        dict(
+            operation="attach_image",
+            owner=dict(kind="entity", temp_id="a"),
+            staged_image_id=token,
+        ),
+    )
+    assert failure.reason_code == "IMAGE_PURPOSE"
+    assert failure.as_result()["field"] == "operations[2].staged_image_id"
+
+
+@pytest.mark.parametrize(("map_id", "key"), [("m", "map:m"), ("", "map:*")])
+def test_started_map_work_reaches_the_final_check(map_id, key, ai):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QObject, Signal
+
+    from src.app.mcp_composition import _connect_map_drafts
+
+    class Edits(QObject):
+        draft_started = Signal(str)
+        raster_save_state_changed = Signal(str, str, str)
+
+    edits = Edits()
+    window = SimpleNamespace(
+        app_coordinator=SimpleNamespace(map_edits=edits), map_handler=edits
+    )
+    _connect_map_drafts(window, SimpleNamespace(author_task=ai.task))
+    version = ai.task.drafts.version()
+    edits.draft_started.emit(map_id)
+    assert ai.task.drafts.changes[key] > version
+    version = ai.task.drafts.version()
+    edits.raster_save_state_changed.emit("node", "saved", "")
+    assert ai.task.drafts.version() == version
+    edits.raster_save_state_changed.emit("node", "saving", "")
+    with pytest.raises(McpFailure):
+        ai.task.drafts.check(version, {"map:m"})
+    ai.task.drafts.check(version, {"some-entity"})
+
+
 def test_repeated_request_returns_the_same_receipt(ai):
     entity = Entity("Land", "place")
     ai.db.insert_entity(entity)

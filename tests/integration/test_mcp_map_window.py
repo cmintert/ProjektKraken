@@ -126,6 +126,13 @@ def scenario(window):
     assert blocked["reason_code"] == "RESOLVE_LOCAL_DRAFT_OR_PENDING_COMMAND", blocked
     window.app_coordinator.map_edits.drafts = real
 
+    # A real edit session on the map reaches the worker's final check.
+    drafts = mcp.author_task.drafts
+    version = drafts.version()
+    window.app_coordinator.feature_geometry.start_edit_at_playhead(ids["land"])
+    wait(lambda: drafts.changes.get("map:" + ids["map"], 0) > version, "edit start")
+    window.app_coordinator.feature_geometry.cancel_edit()
+
     settled(commands.undo)
     wait(lambda: not widget.maps_data, "no map after undo")
     print("SCENARIO PASSED")

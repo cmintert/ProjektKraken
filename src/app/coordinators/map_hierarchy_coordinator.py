@@ -43,6 +43,7 @@ class MapHierarchyCoordinator(QObject):
 
     command_requested = Signal(object)
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(self, ports: MapHierarchyPorts, parent: QObject | None = None) -> None:
         """Connect feature intent without database or window dependencies."""
@@ -155,6 +156,7 @@ class MapHierarchyCoordinator(QObject):
             "registration": registration,
             "image_path": self.ports.resolve_image(record.image_path or ""),
         }
+        self.draft_started.emit("")
         if not self.ports.view.start_provisional_footprint(data):
             self._draft = None
             self.ports.feedback(
@@ -206,6 +208,7 @@ class MapHierarchyCoordinator(QObject):
                     ),
                 ),
             }
+            self.draft_started.emit("")
 
     def edit_status(self) -> dict | None:
         """Expose the existing footprint session to the shared transition guard."""

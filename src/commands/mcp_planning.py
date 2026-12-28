@@ -239,6 +239,10 @@ def _attachments(
 ) -> list[AttachMediaCommand]:
     result = []
     tokens: set[str] = set()
+    # A background keeps its exact bytes; a gallery image is converted.
+    backgrounds = {
+        op.get("staged_image_id") for op in ops if op.get("operation") == "create_map"
+    }
     for index, op in enumerate(ops):
         with at(f"operations[{index}]"):
             if op.get("operation") != "attach_image":
@@ -261,6 +265,7 @@ def _attachments(
                 and len(tokens) < MAX_BATCH,
                 "IMAGE_LIMIT",
             )
+            require(token not in backgrounds, "IMAGE_PURPOSE")
             tokens.add(token)
             ref = op.get("owner", {})
             require(isinstance(ref, dict) and ref.get("kind") in ("entity", "event"))

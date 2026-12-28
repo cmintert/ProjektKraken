@@ -323,6 +323,8 @@ class AuthoringTask(QObject):
         touched.update(f"map:{key}" for key in plan.spatial.map_ids)
         if plan.timing:
             touched.update(plan.timing.updated)
+            # Borders follow their Events, also on maps the batch never names.
+            touched.update(f"map:{change['map_id']}" for change in plan.timing.borders)
         for op in row["changeset"]["operations"]:
             if op["operation"] == "create_relation":
                 touched.update(
@@ -453,6 +455,10 @@ def _previews(db: DatabaseService, row: dict[str, Any]) -> dict[str, bytes]:
     return previews
 
 
+# Unsaved map work that does not say which map it belongs to.
+ANY_MAP = "map:*"
+
+
 class DraftGuard:
     """Detect newly dirty editors between worker preparation and admission."""
 
@@ -475,6 +481,8 @@ class DraftGuard:
 
     def check(self, version: int, keys: set[str]) -> None:
         """Abort overlapping work even if an autosave is already queued."""
+        if any(k.startswith("map:") for k in keys):
+            keys = keys | {ANY_MAP}
         with self.lock:
             if any(self.changes.get(k, 0) > version for k in keys):
                 raise McpFailure("CONFLICT", "LOCAL_DRAFT")

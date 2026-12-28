@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 from src.app.coordinators.mcp_access_controller import AccessController
 from src.app.coordinators.mcp_client_setup import ClientSetupController
 from src.app.coordinators.mcp_coordinator import McpCoordinator
+from src.commands.mcp_authoring import ANY_MAP
 from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.gui.utils.settings_navigation import request_settings
 from src.gui.utils.style_helper import StyleHelper
@@ -36,6 +37,21 @@ def map_draft_blocks(window: Any, keys: list[str]) -> bool:
         return True
     drafts = window.app_coordinator.map_edits.drafts()
     return any(draft.get("map_id") in (None, "", *maps) for draft in drafts)
+
+
+def _connect_map_drafts(window: Any, coordinator: McpCoordinator) -> None:
+    """Tell the final admission check about map work that starts after dispatch."""
+    drafts = coordinator.author_task.drafts
+
+    def started(map_id: str) -> None:
+        drafts.changed(f"map:{map_id}" if map_id else ANY_MAP)
+
+    def painted(_node_id: str, state: str, _message: str) -> None:
+        if state == "saving":
+            drafts.changed(ANY_MAP)
+
+    window.app_coordinator.map_edits.draft_started.connect(started)
+    window.map_handler.raster_save_state_changed.connect(painted)
 
 
 def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordinator:
@@ -88,6 +104,7 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
     )
 
     _connect_media(window, coordinator)
+    _connect_map_drafts(window, coordinator)
 
     def submit(command: Any, keys: list[str]) -> bool:
         for kind in ("entity", "event"):

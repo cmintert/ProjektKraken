@@ -151,7 +151,11 @@ operation. The revision is `expected_revision` for a map, object or state,
   until the change is complete. If Kraken ends in between, the next start removes
   the file unless a saved map uses it.
 - An open edit or unsaved painting on the same map blocks the change. An edit that
-  does not name its map counts as overlapping.
+  does not name its map counts as overlapping. Maps reached only through borders
+  that follow a changed Event count as changed. Every editing session emits
+  `draft_started`, so work opened after dispatch also stops the transaction.
+- One staged image cannot be both a map background and a gallery attachment in the
+  same batch (`IMAGE_PURPOSE`).
 - After a batch, undo or redo, `changed_maps` in the command result reloads the maps.
 
 Run `python -m scripts.benchmark_mcp_authoring` for the local synthetic probe.

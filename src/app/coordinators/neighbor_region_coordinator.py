@@ -75,6 +75,7 @@ class NeighborRegionCoordinator(QObject):
     """Own a frozen source and keep the drawing until the worker accepts it."""
 
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(
         self, ports: NeighborRegionPorts, parent: QObject | None = None
@@ -186,6 +187,7 @@ class NeighborRegionCoordinator(QObject):
             copy.deepcopy(geometry),
         )
         p.view._drawing_tool.retain_draft = True
+        self.draft_started.emit(self._draft.map_id)
         self._present(
             "drawing", "Draw an outline overlapping the source, then preview."
         )

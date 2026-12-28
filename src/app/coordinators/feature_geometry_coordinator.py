@@ -62,6 +62,7 @@ class FeatureGeometryCoordinator(QObject):
     """Own map-scoped geometry caches and resolve them at the playhead."""
 
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(self, main_window: "MainWindow") -> None:
         """Initialize feature-geometry edit coordination."""
@@ -828,6 +829,7 @@ class FeatureGeometryCoordinator(QObject):
             "target": copy.deepcopy(target),
             "before_states": copy.deepcopy(before_states),
         }
+        self.draft_started.emit(map_id)
         self._window.map_widget.view.set_temporal_authoring_override(object_id, True)
         self._window.map_widget.set_feature_geometry_edit_available(True)
         tools = self._region_tools()

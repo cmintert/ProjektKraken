@@ -3,13 +3,14 @@
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
-from PySide6.QtCore import QObject, SignalInstance
+from PySide6.QtCore import QObject, Signal, SignalInstance
 
 
 class MapEditOwner(Protocol):
     """Main-thread session boundary consumed by the transition guard."""
 
     transition_finished: SignalInstance
+    draft_started: SignalInstance
 
     def edit_status(self) -> dict[str, Any] | None:
         """Return an independent description of the active draft."""
@@ -26,6 +27,9 @@ class MapEditOwner(Protocol):
 
 class MapEditTransitionCoordinator(QObject):
     """Resolve one draft and resume one approved action after acknowledgement."""
+
+    # The map of a session that just began, or "" if it does not say.
+    draft_started = Signal(str)
 
     def __init__(
         self,
@@ -48,6 +52,7 @@ class MapEditTransitionCoordinator(QObject):
         self._deciding = False
         for owner in owners:
             owner.transition_finished.connect(self._on_finished)
+            owner.draft_started.connect(self.draft_started.emit)
 
     @property
     def is_waiting(self) -> bool:

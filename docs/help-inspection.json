@@ -18328,8 +18328,8 @@
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.start",
-      "sha256": "c2b915272384a3d5c699457ef3a7e27f12aba402eaa2a3f5f1c2eaca35989910",
-      "review_note": "KRT-282 accepts a source region with several parts. The visible source and frozen date still match maps.md."
+      "sha256": "641f5e327ecf010bb94b503a4cef13fd03c5dfdf4175a66f0c779b7e5ebdb37f",
+      "review_note": "KRT-282 accepts a source region with several parts. The visible source and frozen date still match maps.md. The session now also announces its start so assistant writes wait; nothing visible to the creator changes."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",

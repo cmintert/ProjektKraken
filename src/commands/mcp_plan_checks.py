@@ -17,6 +17,7 @@ _FIELDS = {
     "TEMP_ID_LIMIT": "temp_id",
     "WIKILINK_CHANGE": "description",
     "IMAGE_LIMIT": "staged_image_id",
+    "IMAGE_PURPOSE": "staged_image_id",
     "DUPLICATE_TARGET": "id",
     "UNKNOWN_ICON": "icon_id",
     "ICON_NEEDS_MARKER": "icon_id",
