@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Literal
 
 from src.commands.attach_media import AttachMediaCommand
@@ -12,6 +13,10 @@ from src.commands.composite_command import CompositeCommand
 from src.commands.entity_commands import CreateEntityCommand, UpdateEntityCommand
 from src.commands.event_commands import CreateEventCommand, UpdateEventCommand
 from src.commands.event_timing_commands import ApplyEventTimingPlanCommand
+from src.commands.feature_geometry_commands import ReplaceFeatureGeometryStatesCommand
+from src.commands.layer_commands import UpdateLayerTreeCommand
+from src.commands.map_crud_commands import CreateMapCommand
+from src.commands.marker_commands import CreateMarkerCommand, UpdateMarkerCommand
 from src.commands.mcp_planning import prepare
 from src.core.command import LoreMutationEffect, parse_lore_mutation_effects
 from src.core.mcp_access import McpFailure
@@ -20,6 +25,7 @@ from src.services.command_transactions import after_command, before_commit
 from src.services.db_service import DatabaseService
 from src.services.event_timing.store import register
 from src.services.mcp_baselines import baseline, gallery_revision
+from src.services.mcp_map_images import record_publication
 from src.services.repositories.mcp_changes import Changes
 
 
@@ -28,12 +34,18 @@ class StrictChanges(CompositeCommand):
 
     def undo(self, db_service: DatabaseService) -> CommandResult:
         """Restore children in reverse dependency order."""
+        data: dict[str, Any] = {"refresh_editor_relations": True}
         for child in reversed(self.commands):
             result = child.undo(db_service)
-            if result is not None and not result.success:
+            if result is None:
+                continue
+            if not result.success:
                 raise ValueError("Child undo failed")
+            for name in ("effects", "lore_effects"):
+                if result.data.get(name):
+                    data.setdefault(name, []).extend(result.data[name])
         self._is_executed = False
-        return CommandResult(True, data={"refresh_editor_relations": True})
+        return CommandResult(True, data=data)
 
     @classmethod
     def from_dict(cls, data: dict) -> StrictChanges:
@@ -46,6 +58,27 @@ class StrictChanges(CompositeCommand):
         ):
             raise ValueError("Incomplete changeset history")
         return result
+
+
+def changed_maps(commands: list[BaseCommand]) -> list[str]:
+    """Name every map that recorded map commands change, in order."""
+    found: list[str] = []
+    for command in commands:
+        if isinstance(command, CreateMapCommand):
+            found.append(command.map.id)
+        elif isinstance(command, UpdateMarkerCommand):
+            if command.saved_map_id:
+                found.append(command.saved_map_id)
+        elif isinstance(
+            command,
+            (
+                CreateMarkerCommand,
+                UpdateLayerTreeCommand,
+                ReplaceFeatureGeometryStatesCommand,
+            ),
+        ):
+            found.append(command.map_id)
+    return list(dict.fromkeys(found))
 
 
 # Owned by the DB worker. Only the opaque command ID traverses the GUI.
@@ -87,16 +120,36 @@ class McpChangesCommand(BaseCommand):
         if not result.success:
             return
         root = self.effect
-        if isinstance(root, ApplyEventTimingPlanCommand):
-            root = root.command
-        if not isinstance(root, StrictChanges):
-            raise ValueError("Missing changeset root")
+        if root is None:
+            raise ValueError("Missing recorded changes")
+        commands: list[BaseCommand] = []
+        for part in root.commands if isinstance(root, StrictChanges) else [root]:
+            if not isinstance(part, ApplyEventTimingPlanCommand):
+                commands.append(part)
+                continue
+            if not isinstance(part.command, StrictChanges):
+                raise ValueError("Missing changeset root")
+            commands.extend(part.command.commands)
+            if part is not root and part.is_executed:
+                # A batch that also changes maps would lose what the timing did.
+                timing = part.applied_effects()
+                own, moved = result.data.get("effects"), timing.get("effects")
+                timing["effects"] = [
+                    effect
+                    for found in (own, moved)
+                    if isinstance(found, list)
+                    for effect in found
+                ]
+                result.data.update(timing)
+        maps = changed_maps(commands)
+        if maps:
+            result.data["changed_maps"] = maps
 
         # Keep projected and indirectly rescheduled Events from the timing wrapper.
         # Derive direct targets from persisted children so old history works too.
         effects = parse_lore_mutation_effects(result.data.get("lore_effects")) or []
         present = {(e["object_type"], e["object_id"]) for e in effects}
-        for child in root.commands:
+        for child in commands:
             kind: Literal["entity", "event"]
             if isinstance(child, (CreateEntityCommand, UpdateEntityCommand)):
                 kind, key = "entity", child.entity_id
@@ -140,7 +193,9 @@ class McpChangesCommand(BaseCommand):
         data = row["changeset"]
         world = data["world_id"]
         store = Changes(db_service.require_connection(), world)
-        plan = prepare(db_service, world, data, row["ids"], row.get("stamp"))
+        plan = prepare(
+            db_service, world, data, row["ids"], row.get("stamp"), row.get("media")
+        )
         images = row.pop("_images", {})
         consume = row.pop("_consume", None)
         if images:
@@ -153,6 +208,8 @@ class McpChangesCommand(BaseCommand):
         for cmd in attachments:
             cmd.client = row["client"]
             cmd.expected = row["media"][cmd.token]["digest"]
+        for token, creation in plan.spatial.backgrounds.items():
+            self._supply_background(db_service, row, token, creation)
         root = StrictChanges(plan.root.commands, self.title)
         self.effect = root
         if plan.timing:
@@ -166,9 +223,17 @@ class McpChangesCommand(BaseCommand):
                 root, plan.timing.identity, plan.timing.fingerprint
             )
             plan.touched.update(dict.fromkeys(plan.timing.updated, "event"))
+        if plan.spatial.commands:
+            # Events come first, so that borders can follow their final dates.
+            first = [self.effect] if plan.timing else root.commands
+            self.effect = StrictChanges(
+                [*first, *plan.spatial.commands],
+                self.title,
+            )
         result = self.effect.execute(db_service)
         if not result.success:
             return result
+        self._complete_refresh(db_service, result)
         receipt = dict(
             outcome="committed",
             transaction_id=self.command_id,
@@ -177,14 +242,23 @@ class McpChangesCommand(BaseCommand):
             revision=row["revision"] + 1,
             objects=[
                 baseline(db_service, world, kind, key)
-                for key, kind in plan.touched.items()
+                for kind, key in [
+                    *((kind, key) for key, kind in plan.touched.items()),
+                    *plan.spatial.changed,
+                ]
             ],
         )
+        notices = [note for change in plan.spatial.reviews for note in change["notes"]]
+        if notices:
+            receipt["shape_notices"] = notices
+        if result.data.get("border_notices"):
+            receipt["border_notices"] = result.data["border_notices"]
         if attachments:
             self.media_owners = list(
                 dict.fromkeys(c.item.owner_id for c in attachments)
             )
             self.media_ids = [c.item.id for c in attachments]
+            result.data["media_owners"] = self.media_owners
             receipt["attachments"] = [
                 dict(
                     id=c.item.id,
@@ -198,11 +272,38 @@ class McpChangesCommand(BaseCommand):
                 )
                 for c in attachments
             ]
+        mcp_gallery.release(
+            db_service.require_connection(),
+            set(plan.spatial.backgrounds),
+            row["client"],
+        )
         store.append({**row, **receipt, "receipt": receipt})
         result.data["receipt"] = receipt
-        self._complete_refresh(db_service, result)
         self._is_executed = True
         return result
+
+    def _supply_background(
+        self,
+        db: DatabaseService,
+        row: dict[str, Any],
+        token: str,
+        creation: CreateMapCommand,
+    ) -> None:
+        """Hand over the staged bytes unchanged, for this command to own."""
+        image = mcp_gallery.load(
+            db.require_connection(), token, row["client"], "pending"
+        )
+        if image.metadata()["digest"] != row["media"][token]["digest"]:
+            raise McpFailure("CONFLICT", "MEDIA_CHANGED")
+        creation.supply_image(image.image)
+        # Pruned history finds stored files by the ID of the whole change.
+        creation.command_id = self.command_id
+        record_publication(
+            Path(db.get_db_file_path()).parent,
+            creation.map.id,
+            creation.map.image_path,
+            image.image,
+        )
 
     def undo(self, db_service: DatabaseService) -> CommandResult | None:
         """Leave the original receipt intact on native undo."""

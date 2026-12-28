@@ -92,6 +92,11 @@ def create_catalogue(
         or update_relation. For attach_image supply staged_image_id, optional caption,
         owner {kind,id} and expected_revision from gallery_revision of get_authoring_baseline,
         or owner {kind,temp_id} for an earlier create without expected_revision.
+        Map operations run in the given order after the others and may name only
+        earlier temp_ids. Each replaces one complete shape in coordinates from 0 to 1.
+        update_map_feature corrects a shape from the start. create_map_state changes
+        it from a date on. One map holds each object once. If a shape was omitted
+        from read_map, get it from read_map_geometry before you change it.
         Creates need temp_id. Updates need id and expected_revision.
         Keep revisions from original reads. Only outcome committed means lore changed.
         On interruption check get_changeset_status with the original key and world.
@@ -113,9 +118,22 @@ def create_catalogue(
     @server.tool(annotations=annotations)
     @tool_adapter
     async def get_authoring_baseline(
-        kind: Literal["entity", "event", "relation"], id: str
+        kind: Literal[
+            "entity",
+            "event",
+            "relation",
+            "map",
+            "map_layers",
+            "map_feature",
+            "map_feature_states",
+            "map_state",
+        ],
+        id: str,
     ) -> dict[str, Any]:
-        """Get a saved object revision for an update, dependency or relation endpoint."""
+        """Get a saved object revision for an update, dependency or relation endpoint.
+
+        map_layers takes a map ID and map_feature_states a feature ID.
+        """
         return await call("get_authoring_baseline", dict(kind=kind, id=id))
 
     @server.tool(annotations=annotations)
@@ -368,8 +386,16 @@ def _register_rich_tools(
     async def read_map(
         map_id: str,
         section: Literal[
-            "metadata", "description", "images", "layers", "markers", "paths", "regions"
+            "metadata",
+            "description",
+            "images",
+            "layers",
+            "markers",
+            "paths",
+            "regions",
+            "states",
         ],
+        feature_id: str | None = None,
         lore_day: float | None = None,
         cursor: str | None = None,
         limit: int = 25,
@@ -378,10 +404,40 @@ def _register_rich_tools(
 
         A region's geometry is an outline (list of x/y points from 0 to 1), an
         object with outer and holes, or an object with polygons listing two or
-        more such parts of the same region.
+        more such parts of the same region. Section states needs feature_id and
+        lists the dated shapes of a path or region with the Events they follow.
+        If geometry_omitted replaces a shape, use read_map_geometry.
         """
         return await call(
             "read_map", {k: v for k, v in locals().items() if k != "call"}
+        )
+
+    @server.tool(annotations=annotations)
+    @tool_adapter
+    async def read_map_geometry(
+        feature_id: str,
+        state_id: str | None = None,
+        offset: int = 0,
+        shape_revision: str | None = None,
+    ) -> dict[str, Any]:
+        """Read a path or region of any size in parts, from its base or a dated state.
+
+        Continue with next_offset and the same shape_revision. Join segments of the
+        same part and ring in order. After SHAPE_CHANGED discard them all and
+        start again at offset 0.
+        """
+        return await call(
+            "read_map_geometry", {k: v for k, v in locals().items() if k != "call"}
+        )
+
+    @server.tool(annotations=annotations)
+    @tool_adapter
+    async def list_marker_icons(
+        category: str | None = None, cursor: str | None = None, limit: int = 25
+    ) -> dict[str, Any]:
+        """List the marker icons of Kraken and this world by stable ID and name."""
+        return await call(
+            "list_marker_icons", {k: v for k, v in locals().items() if k != "call"}
         )
 
     @server.tool(annotations=annotations)

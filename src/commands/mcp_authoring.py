@@ -9,8 +9,12 @@ from typing import Any
 from PySide6.QtCore import QObject, Signal, Slot
 
 from src.commands.mcp_changes import McpChangesCommand
-from src.commands.mcp_planning import Prepared, prepare, require
+from src.commands.mcp_map_review import map_review
+from src.commands.mcp_plan_checks import require
+from src.commands.mcp_planning import Prepared, prepare
 from src.core.mcp_access import (
+    CHANGE_MAPS,
+    MAP_OPERATIONS,
     MAX_RESULT_BYTES,
     MEDIA_TOOLS,
     OPERATION_GROUPS,
@@ -31,6 +35,12 @@ _PREVIEW_LIMIT = 20
 _PROPOSAL_LIMIT = 20
 
 
+def _tokens(ops: list[dict[str, Any]], *names: str) -> set[str]:
+    """List the staged images that the named operations use."""
+    names = names or ("attach_image", "create_map")
+    return {op["staged_image_id"] for op in ops if op["operation"] in names}
+
+
 def _permissions(r: dict[str, Any], auth: Authority) -> dict[str, Any]:
     """Describe only the caller's requested operations, even when disallowed."""
     args = r["arguments"]
@@ -38,13 +48,10 @@ def _permissions(r: dict[str, Any], auth: Authority) -> dict[str, Any]:
     ops = data.get("operations") if isinstance(data, dict) else None
     required = {"media"} if r["tool"] in MEDIA_TOOLS else set()
     if isinstance(ops, list):
-        required.update(
-            OPERATION_GROUPS[name]
-            for op in ops
-            if isinstance(op, dict)
-            and isinstance(name := op.get("operation"), str)
-            and name in OPERATION_GROUPS
-        )
+        for op in ops:
+            name = op.get("operation") if isinstance(op, dict) else None
+            if isinstance(name, str):
+                required.update(OPERATION_GROUPS.get(name, ()))
     access = auth.describe(r["client"], r["sid"])
     return dict(
         required_groups=sorted(required),
@@ -227,7 +234,8 @@ class AuthoringTask(QObject):
         )
         ids, stamp = self.previews.get(cache_key, (None, time.time()))
         if any(
-            isinstance(op, dict) and op.get("operation") == "attach_image"
+            isinstance(op, dict)
+            and op.get("operation") in ("attach_image", "create_map")
             for op in data.get("operations", [])
         ):
             auth.check(r["sid"], r["epoch"], mode, {"media"})
@@ -239,13 +247,10 @@ class AuthoringTask(QObject):
             auth.check(r["sid"], r["epoch"], mode, plan.groups)
 
         check()
-        tokens = {
-            op["staged_image_id"]
-            for op in data["operations"]
-            if op["operation"] == "attach_image"
-        }
+        tokens = _tokens(data["operations"])
+        backgrounds = _tokens(data["operations"], "create_map")
         who = (r["client"], r["sid"], r["epoch"])
-        images = auth.media.resolve(who, tokens) if tokens else {}
+        images = auth.media.resolve(who, tokens, backgrounds) if tokens else {}
         if validate:
             self.previews[cache_key] = (plan.ids, stamp)
             if len(self.previews) > _PREVIEW_LIMIT:
@@ -254,6 +259,7 @@ class AuthoringTask(QObject):
                 outcome="validated",
                 required_groups=sorted(plan.groups),
                 timing=plan.timing.review() if plan.timing else None,
+                **_map_changes(plan),
             )
         row = dict(
             client=client,
@@ -275,7 +281,7 @@ class AuthoringTask(QObject):
 
                 def media_check() -> None:
                     check()
-                    auth.media.resolve(who, tokens)
+                    auth.media.resolve(who, tokens, backgrounds)
 
                 return self._queue(db, r, row, plan, media_check)
             return self._queue(db, r, row, plan, check)
@@ -291,7 +297,7 @@ class AuthoringTask(QObject):
             store.append(row)
             check()
             if tokens:
-                auth.media.resolve(who, tokens)
+                auth.media.resolve(who, tokens, backgrounds)
         auth.media.consume(tokens)
         return _public(row)
 
@@ -314,6 +320,7 @@ class AuthoringTask(QObject):
         )
         checked_at = self.drafts.version()
         touched = set(plan.touched)
+        touched.update(f"map:{key}" for key in plan.spatial.map_ids)
         if plan.timing:
             touched.update(plan.timing.updated)
         for op in row["changeset"]["operations"]:
@@ -340,11 +347,30 @@ class AuthoringTask(QObject):
         )
         return {"_queued": True}
 
+    def _native_check(self, r: dict[str, Any], row: dict[str, Any] | None) -> None:
+        """Require this world, and current permissions for a proposal to apply."""
+        current = self.authority(r["generation"])
+        if not current:
+            raise McpFailure("WORLD_CHANGED")
+        if row is not None and CHANGE_MAPS in row["groups"]:
+            # The proposal is kept, but waits until this is allowed again.
+            current.require_groups(set(row["groups"]))
+
+    def _blocked(self, r: dict[str, Any], row: dict[str, Any]) -> str:
+        try:
+            self._native_check(r, row)
+        except McpFailure as exc:
+            return exc.reason_code or exc.code
+        return ""
+
     def _review(self, db: DatabaseService, r: dict[str, Any]) -> dict[str, Any]:
         store = Changes(db.require_connection(), r["world_id"])
         action = r["native"]
         if action == "list":
-            return _review_rows(db, store)
+            data = _review_rows(db, store)
+            for item in data["rows"]:
+                item["blocked"] = self._blocked(r, item)
+            return data
         row = store.latest(r["client"], r["key"])
         if (
             not row
@@ -354,20 +380,11 @@ class AuthoringTask(QObject):
             raise McpFailure("CONFLICT", "STALE_PROPOSAL")
 
         def check() -> None:
-            if not self.authority(r["generation"]):
-                raise McpFailure("WORLD_CHANGED")
+            self._native_check(r, row if action == "apply" else None)
 
         check()
         if action == "preview":
-            previews = {}
-            for key, meta in row.get("media", {}).items():
-                image = mcp_gallery.load(
-                    db.require_connection(), key, row["client"], "pending"
-                )
-                if image.metadata()["digest"] != meta["digest"]:
-                    raise McpFailure("CONFLICT", "MEDIA_CHANGED")
-                previews[key] = image.preview
-            return dict(previews=previews)
+            return dict(previews=_previews(db, row))
         old = set(row.get("media", {}))
         if action == "reject":
             row.update(outcome="rejected")
@@ -381,29 +398,26 @@ class AuthoringTask(QObject):
                     row["changeset"],
                     None if action == "revise" else row["ids"],
                     row["stamp"],
+                    row.get("media"),
                 )
             except McpFailure as exc:
                 if action != "apply" or str(exc) != "CONFLICT":
                     raise
-                row.update(outcome="conflicted")
+                row.update(outcome="conflicted", conflicts=exc.conflicts)
             else:
                 if action == "apply":
                     row["fingerprint"] = (row.get("timing") or {}).get("fingerprint")
                     return self._queue(db, r, row, plan, check)
+                row.pop("conflicts", None)
                 row.update(
                     outcome="proposed",
                     ids=plan.ids,
+                    groups=sorted(plan.groups),
                     timing=plan.timing.review() if plan.timing else None,
                 )
         with db.transaction():
             keep = (
-                {
-                    op["staged_image_id"]
-                    for op in row["changeset"]["operations"]
-                    if op["operation"] == "attach_image"
-                }
-                if action != "reject"
-                else set()
+                _tokens(row["changeset"]["operations"]) if action != "reject" else set()
             )
             require(keep <= old)
             if old:
@@ -413,6 +427,30 @@ class AuthoringTask(QObject):
             store.append(row)
             check()
         return _public(row)
+
+
+def _map_changes(plan: Prepared) -> dict[str, Any]:
+    """Tell an assistant what its map operations would do, without coordinates."""
+    if not plan.spatial.reviews:
+        return {}
+    return {
+        "map_changes": [
+            {key: change[key] for key in ("index", "change", "summary", "notes")}
+            for change in plan.spatial.reviews
+        ]
+    }
+
+
+def _previews(db: DatabaseService, row: dict[str, Any]) -> dict[str, bytes]:
+    """Load the pictures of a proposal, unchanged since it was made."""
+    previews = {}
+    for key, meta in row.get("media", {}).items():
+        image = mcp_gallery.load(db.require_connection(), key, row["client"], "pending")
+        if image.metadata()["digest"] != meta["digest"]:
+            raise McpFailure("CONFLICT", "MEDIA_CHANGED")
+        # A map background is staged only as its exact bytes.
+        previews[key] = image.preview or image.image
+    return previews
 
 
 class DraftGuard:
@@ -445,7 +483,7 @@ class DraftGuard:
 def _values(db: DatabaseService, data: dict[str, Any]) -> dict[str, Any]:
     values = {}
     for op in data["operations"]:
-        if "id" not in op:
+        if "id" not in op or op["operation"] in MAP_OPERATIONS:
             continue
         key = op["id"]
         if op["operation"] == "update_relation":
@@ -478,6 +516,7 @@ def _review_rows(db: DatabaseService, store: Changes) -> dict[str, Any]:
     rows = store.pending()
     for item in rows:
         item["current"] = _values(db, item["changeset"])
+        item["maps"] = map_review(db, store.world, item)
         for op in item["changeset"]["operations"]:
             if op["operation"] == "attach_image":
                 ref = op["owner"]

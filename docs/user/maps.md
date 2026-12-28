@@ -814,6 +814,11 @@ Cross-layer spatial queries compare compatible raster layers at a selected
 location. Review the layer purpose and value range before interpreting a
 result.
 
+## Map changes by AI assistants
+
+An AI assistant can create maps, layers, features and dated shapes if you allow it.
+See [Let an assistant change maps](local-ai-access.md#let-an-assistant-change-maps).
+
 ## Tips and gotchas
 
 - Map coordinates are normalized so content remains aligned when the view is

@@ -24,6 +24,20 @@ if TYPE_CHECKING:
     from src.gui.widgets.settings_center import SettingsCenter
 
 
+def map_draft_blocks(window: Any, keys: list[str]) -> bool:
+    """Report whether unsaved work on the map may overlap a change.
+
+    Work that does not name its map counts as overlapping.
+    """
+    maps = {key.removeprefix("map:") for key in keys if key.startswith("map:")}
+    if not maps:
+        return False
+    if window.map_handler.has_pending_raster_strokes():
+        return True
+    drafts = window.app_coordinator.map_edits.drafts()
+    return any(draft.get("map_id") in (None, "", *maps) for draft in drafts)
+
+
 def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordinator:
     """Supply only world snapshots, DB providers and existing Qt thread ownership."""
     worker = window.worker
@@ -84,6 +98,8 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
                 and editor.has_unsaved_changes()
             ):
                 return False
+        if map_draft_blocks(window, keys):
+            return False
         commands = window.command_coordinator
         return not commands.history_operation_pending and commands.try_execute_command(
             command
@@ -117,6 +133,7 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
     worker.command_finished.connect(
         coordinator.command_finished, Qt.ConnectionType.QueuedConnection
     )
+    _connect_map_refresh(window)
     window.timeline.playhead_time_changed.connect(coordinator.view_changed)
     window.timeline.current_time_changed.connect(coordinator.view_changed)
     window.data_coordinator.lore_mutation_applied.connect(coordinator.invalidate)
@@ -164,6 +181,7 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
         access.changed.connect(form.render_state)
         view.add_page("kraken", "Integrations", form)
         form.policy_changed.connect(access.update)
+        form.policy_changed.connect(lambda _policy: form.review.recheck())
         form.folder_chosen.connect(access.folder.choose)
         form.prepare_requested.connect(coordinator.prepare_semantic)
         form.review.requested.connect(coordinator.review)
@@ -174,6 +192,17 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
 
     settings.view_created.connect(attach)
     return coordinator
+
+
+def _connect_map_refresh(window: Any) -> None:
+    def show_map_changes(result: Any) -> None:
+        # One batch may change shapes, layers and maps, also through undo.
+        if result.success and result.data.get("changed_maps"):
+            window.data_handler.reload_maps.emit()
+
+    window.worker.command_finished.connect(
+        show_map_changes, Qt.ConnectionType.QueuedConnection
+    )
 
 
 def _connect_media(window: Any, coordinator: McpCoordinator) -> None:

@@ -52,6 +52,18 @@ class CreateMapCommand(BaseCommand):
         self.source_image_path = source_image_path
         self._artifact_manifest: dict[str, str] = {}
         self._owns_image = bool(source_image_path and self._map.image_path)
+        # Held only until the first execution writes them; never in history.
+        self._image_bytes: Optional[bytes] = None
+
+    @property
+    def map(self) -> Map:
+        """The map this command creates."""
+        return self._map
+
+    def supply_image(self, data: bytes) -> None:
+        """Create the map's own image file from these exact bytes."""
+        self._image_bytes = data
+        self._owns_image = True
 
     def execute(self, db_service: DatabaseService) -> CommandResult:
         """Executes the command to create the map.
@@ -73,12 +85,14 @@ class CreateMapCommand(BaseCommand):
                     artifacts.restore(self._artifact_manifest)
                     image_restored = True
                 else:
-                    source = Path(self.source_image_path).resolve()
+                    data = self._image_bytes
+                    if data is None:
+                        data = Path(self.source_image_path).resolve().read_bytes()
                     RasterAssetService(world_root).atomic_write_bytes(
-                        self._map.image_path,
-                        source.read_bytes(),
+                        self._map.image_path, data
                     )
                     image_created = True
+                    self._image_bytes = None
             try:
                 with db_service.transaction():
                     db_service.insert_map(self._map)

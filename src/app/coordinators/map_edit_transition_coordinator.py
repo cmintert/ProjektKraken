@@ -54,6 +54,14 @@ class MapEditTransitionCoordinator(QObject):
         """Whether an approved action is waiting for persistence."""
         return self._continuation is not None
 
+    def drafts(self) -> list[dict[str, Any]]:
+        """Describe every edit in progress on a map."""
+        return [
+            status
+            for status in (owner.edit_status() for owner in self._owners)
+            if status is not None
+        ]
+
     def protects_object(self, object_id: str) -> bool:
         """Whether deleting a world entry would remove an active edit target."""
         return any(

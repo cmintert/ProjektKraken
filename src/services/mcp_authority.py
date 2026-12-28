@@ -9,7 +9,12 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from src.core.mcp_access import AUTHORING_GROUPS, McpFailure, permitted_operations
+from src.core.mcp_access import (
+    AUTHORING_GROUPS,
+    CHANGE_MAPS,
+    McpFailure,
+    permitted_operations,
+)
 from src.services.mcp_media import MediaQueue
 
 _MAX_SESSIONS = 32
@@ -39,8 +44,14 @@ class Caller:
 class Authority:
     """Apply one access policy to every identified assistant in an activation."""
 
-    def __init__(self, mode: str = "read", groups: Iterable[str] = ()) -> None:
+    def __init__(
+        self,
+        mode: str = "read",
+        groups: Iterable[str] = (),
+        scopes: Iterable[str] = (),
+    ) -> None:
         """Start with the given policy and no connected assistants."""
+        self.scopes = tuple(scopes)
         self.lock = threading.RLock()
         self.sessions: dict[str, Caller] = {}
         self.active = True
@@ -77,6 +88,19 @@ class Authority:
             for sid, caller in self.sessions.items():
                 previous, caller.epoch = caller.epoch, self._next()
                 self.media.rebind((caller.client, sid, previous), caller.epoch)
+
+    def set_scopes(self, scopes: Iterable[str]) -> None:
+        """Record what may be read. Changing maps needs permission to read them."""
+        with self.lock:
+            self.scopes = tuple(scopes)
+
+    def require_groups(self, groups: set[str]) -> None:
+        """Refuse work that the current settings do not cover."""
+        with self.lock:
+            if groups.difference(self.groups):
+                raise McpFailure("PERMISSION_DENIED", "NOT_ALLOWED_IN_SETTINGS")
+            if CHANGE_MAPS in groups and "maps" not in self.scopes:
+                raise McpFailure("SCOPE_DISABLED")
 
     def admit(self, client: str, sid: str) -> int:
         """Bind an identified assistant to current access. Zero means read only."""
@@ -127,7 +151,7 @@ class Authority:
                 epoch=caller.epoch if caller else 0,
                 can_propose=mode != "read",
                 can_commit=mode == "direct",
-                operations=permitted_operations(groups),
+                operations=permitted_operations(groups, self.scopes),
                 restriction=restriction if client else "CONFIGURE_CONNECTOR_PROFILE",
             )
 
@@ -138,12 +162,9 @@ class Authority:
         if not sid:
             raise McpFailure("AUTH_REQUIRED", "CONFIGURE_CONNECTOR_PROFILE")
         with self.lock:
-            if (
-                self.mode == "read"
-                or (mode == "commit" and self.mode != "direct")
-                or groups.difference(self.groups)
-            ):
+            if self.mode == "read" or (mode == "commit" and self.mode != "direct"):
                 raise McpFailure("PERMISSION_DENIED", "NOT_ALLOWED_IN_SETTINGS")
+            self.require_groups(groups)
             g = self.sessions.get(sid)
             if not self.active or not g or g.epoch != epoch:
                 raise McpFailure("PERMISSION_DENIED", "ACCESS_CHANGED")

@@ -39,6 +39,7 @@ _GROUPS = {
     "create": "Create records",
     "modify": "Modify records",
     "media": "Import images",
+    "change_maps": "Change maps",
 }
 
 
@@ -132,6 +133,11 @@ class McpAccessWidget(QWidget):
         self._heading("What assistants can change")
         for key in AUTHORING_GROUPS:
             self._choice(key, _GROUPS[key], self.group_boxes)
+        self.map_hint = self._caption(
+            "To change maps, assistants also need to read Maps and to create or "
+            "modify records."
+        )
+        self.map_hint.hide()
         self.review_mode = declare_inspection(QComboBox(), _ENABLE)
         self.review_mode.setAccessibleName("How assistant changes are applied")
         self.review_mode.setSizeAdjustPolicy(
@@ -214,6 +220,13 @@ class McpAccessWidget(QWidget):
             box.setChecked(key in policy["scopes"])
         for key, box in self.group_boxes.items():
             box.setChecked(key in policy["groups"])
+        self.map_hint.setVisible(
+            "change_maps" in policy["groups"]
+            and not (
+                "maps" in policy["scopes"]
+                and {"create", "modify"}.intersection(policy["groups"])
+            )
+        )
         self.review_mode.setCurrentIndex(int(policy["review"]))
         self.status.setText(self._describe(state))
         semantic = state.get("semantic_state", "unprepared")

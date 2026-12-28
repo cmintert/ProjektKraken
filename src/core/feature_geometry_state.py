@@ -59,6 +59,16 @@ def validate_feature_geometry(feature_type: str, geometry: Geometry) -> None:
     region.validated()
 
 
+def validate_coordinates(geometry: Geometry) -> None:
+    """Require finite numbers from 0 to 1 in every ring of a complete payload.
+
+    Raises:
+        ValueError: If a vertex is not an x and y on the map.
+    """
+    for ring in geometry_rings(geometry):
+        _validate_vertices(ring)
+
+
 def _validate_vertices(ring: Ring) -> None:
     for point in ring:
         if not isinstance(point, dict) or set(point) != {"x", "y"}:

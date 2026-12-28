@@ -10918,8 +10918,8 @@
     {
       "source": "src/commands/map_crud_commands.py",
       "symbol": "CreateMapCommand.execute",
-      "sha256": "40eb01cc9dec84c0c14a6d34d412b6cd08f17740d369359aa1fd2bcb5fa89985",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "b1b6493ade5ca06241190d6c2a14c698ff71b82d11db34004f7fc302ff5d9434",
+      "review_note": "KRT-305. An assistant's staged image can supply the bytes; creating a map and undoing it still mean the same."
     },
     {
       "source": "src/commands/map_crud_commands.py",
@@ -11038,8 +11038,8 @@
     {
       "source": "src/commands/marker_commands.py",
       "symbol": "UpdateMarkerCommand.execute",
-      "sha256": "9042db7d980e101fae87401c4d22764554d8bcac0cafc40942775cc640d5acde",
-      "review_note": "KRT-104 applies the same normalized position guard before updating a marker. Existing map move Help describes valid GUI movement and needs no wording change. KRT-280 also rejects a changed region outline that is invalid; label, style and position changes are unaffected, so the explanations remain accurate."
+      "sha256": "4950caac2043591ad666f4a66c5d06bbdf18ca2f87b71f019d49d62e647f021d",
+      "review_note": "KRT-104 applies the same normalized position guard before updating a marker. Existing map move Help describes valid GUI movement and needs no wording change. KRT-280 also rejects a changed region outline that is invalid; label, style and position changes are unaffected, so the explanations remain accurate. KRT-302. Redo replays the saved feature; editing and undo still mean the same, now also after a restart."
     },
     {
       "source": "src/commands/marker_commands.py",

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.app.coordinators import mcp_access_controller as module
 from src.app.coordinators.mcp_access_controller import KEY, AccessController
-from src.core.mcp_access import AccessPolicy
+from src.core.mcp_access import MAP_OPERATIONS, AccessPolicy, permitted_operations
 from src.gui.widgets.mcp_access_widget import McpAccessWidget
 from src.gui.widgets.settings_center import SettingsCenter
 
@@ -142,7 +142,7 @@ def test_page_order_and_keyboard_choice(
         form.enabled,
         *(form.scope_boxes[k] for k in ("longform", "maps", "attachments")),
         *(form.scope_boxes[k] for k in ("images", "semantic")),
-        *(form.group_boxes[k] for k in ("create", "modify", "media")),
+        *(form.group_boxes[k] for k in ("create", "modify", "media", "change_maps")),
         form.review_mode,
         form.choose_folder,
         form.clients,
@@ -158,6 +158,13 @@ def test_page_order_and_keyboard_choice(
     qtbot.keyClick(form.group_boxes["media"], Qt.Key.Key_Space)
     form.enabled.click()
     assert host.access == ((), "direct", ("media",))
+    # Changing maps starts off, and the page says what else it needs.
+    assert not form.group_boxes["change_maps"].isChecked()
+    form.group_boxes["change_maps"].click()
+    assert form.map_hint.isVisibleTo(form)
+    form.scope_boxes["maps"].click()
+    form.group_boxes["modify"].click()
+    assert not form.map_hint.isVisibleTo(form)
     assert "On" in form.status.text() and "Northwatch" in form.status.text()
     form.review_mode.setCurrentIndex(1)
     form.review_mode.activated.emit(1)
@@ -166,3 +173,17 @@ def test_page_order_and_keyboard_choice(
     children = len(form.findChildren(QObject))
     host.changed.emit(host.snapshot())
     assert len(form.findChildren(QObject)) == children
+
+
+def test_settings_from_before_map_changes_do_not_allow_them():
+    saved = {
+        "enabled": True,
+        "scopes": ["maps"],
+        "groups": ["create", "modify", "media"],
+        "review": False,
+    }
+    policy = AccessPolicy.from_dict(saved)
+    assert policy.groups == ("create", "modify", "media")
+    assert not set(MAP_OPERATIONS) & set(
+        permitted_operations(policy.groups, policy.scopes)
+    )

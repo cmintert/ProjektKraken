@@ -11,6 +11,7 @@ from src.core.entities import Entity
 from src.core.events import Event
 from src.core.image_attachment import ImageAttachment
 from src.core.map import Map
+from src.core.marker import MapFeature
 from src.services.db_service import DatabaseService
 
 WORLD_NOW = 120.0
@@ -63,6 +64,20 @@ def seed(path: Path) -> dict[str, str]:
             "Northwatch map", "assets/fixture.png", description="Saved map notes"
         )
         db.insert_map(item)
+        border = MapFeature(
+            item.id,
+            entity.id,
+            "entity",
+            0.5,
+            0.5,
+            feature_type="region",
+            geometry=[
+                {"x": 0.2, "y": 0.2},
+                {"x": 0.8, "y": 0.2},
+                {"x": 0.8, "y": 0.8},
+            ],
+        )
+        db.insert_marker(border)
         attachment = ImageAttachment(
             str(uuid.uuid4()),
             "entity",
@@ -76,6 +91,7 @@ def seed(path: Path) -> dict[str, str]:
             "event_id": event.id,
             "relation_id": relation,
             "map_id": item.id,
+            "feature_id": border.id,
             "attachment_id": attachment.id,
             "description": entity.description,
             "calendar_id": calendar.id,
@@ -133,6 +149,8 @@ def cases(facts: dict[str, str]) -> dict[str, dict[str, Any]]:
         "read_longform": {},
         "browse_maps": {},
         "read_map": {"map_id": facts["map_id"], "section": "metadata"},
+        "read_map_geometry": {"feature_id": facts["feature_id"]},
+        "list_marker_icons": {},
         "list_attachments": {"kind": "entity", "id": facts["entity_id"]},
         "get_image_preview": {"source_kind": "map", "source_id": facts["map_id"]},
         "semantic_search": {"query": "Coronation"},

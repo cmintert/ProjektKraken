@@ -15,7 +15,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.client.streamable_http import streamable_http_client
 
-from src.core.mcp_access import TOOLS, McpFailure, failure
+from src.core.mcp_access import OPERATION_GROUPS, TOOLS, McpFailure, failure
 from src.integrations.mcp import tools
 from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.server import LocalMcpServer
@@ -139,7 +139,7 @@ def test_sdk_discovery_and_real_tool_calls(server, mode):
                     if tool.name in {"validate_changeset", "submit_changeset"}:
                         schema = tool.input_schema["properties"]["changeset"]
                         variants = schema["properties"]["operations"]["items"]["oneOf"]
-                        assert len(variants) == 7
+                        assert len(variants) == len(OPERATION_GROUPS)
                 result = await client.call_tool("get_active_world")
                 assert result.structured_content["data"]["id"] == "world-test"
                 for tool, arguments in (

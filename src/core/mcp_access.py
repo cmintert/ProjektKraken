@@ -45,6 +45,8 @@ TOOLS = (
         "read_longform",
         "browse_maps",
         "read_map",
+        "read_map_geometry",
+        "list_marker_icons",
         "list_attachments",
         "get_image_preview",
         "semantic_search",
@@ -67,23 +69,55 @@ DISCLOSURE = (
 )
 
 
-OPERATION_GROUPS = {
-    "create_entity": "create",
-    "create_event": "create",
-    "create_relation": "create",
-    "update_entity": "modify",
-    "update_event": "modify",
-    "update_relation": "modify",
-    "attach_image": "media",
+CHANGE_MAPS = "change_maps"
+
+# An operation needs every group listed for it.
+OPERATION_GROUPS: dict[str, tuple[str, ...]] = {
+    "create_entity": ("create",),
+    "create_event": ("create",),
+    "create_relation": ("create",),
+    "update_entity": ("modify",),
+    "update_event": ("modify",),
+    "update_relation": ("modify",),
+    "attach_image": ("media",),
+    "create_map": (CHANGE_MAPS, "create", "media"),
+    "create_map_layer": (CHANGE_MAPS, "create"),
+    "update_map_layer": (CHANGE_MAPS, "modify"),
+    "create_map_feature": (CHANGE_MAPS, "create"),
+    "update_map_feature": (CHANGE_MAPS, "modify"),
+    "create_map_state": (CHANGE_MAPS, "create"),
+    "update_map_state": (CHANGE_MAPS, "modify"),
+    "remove_map_state": (CHANGE_MAPS, "modify"),
 }
+MAP_OPERATIONS = tuple(
+    name for name, groups in OPERATION_GROUPS.items() if CHANGE_MAPS in groups
+)
 
 
-AUTHORING_GROUPS = ("create", "modify", "media")
+AUTHORING_GROUPS = ("create", "modify", "media", CHANGE_MAPS)
+# Saved map resources that have their own revision.
+SPATIAL_KINDS = (
+    "map",
+    "map_layers",
+    "map_feature",
+    "map_feature_states",
+    "map_state",
+)
 
 
-def permitted_operations(groups: tuple[str, ...]) -> list[str]:
-    """List the operation names covered by the allowed groups."""
-    return [op for op, group in OPERATION_GROUPS.items() if group in groups]
+def permitted_operations(
+    groups: tuple[str, ...], scopes: tuple[str, ...] = SHARING_SCOPES
+) -> list[str]:
+    """List the operation names covered by the allowed groups.
+
+    Changing maps also needs permission to read them.
+    """
+    return [
+        op
+        for op, needed in OPERATION_GROUPS.items()
+        if set(needed) <= set(groups)
+        and (CHANGE_MAPS not in needed or "maps" in scopes)
+    ]
 
 
 @dataclass(frozen=True)
@@ -141,12 +175,19 @@ class McpFailure(ValueError):
         self.code = code
         self.reason_code = reason_code
         self.field: str | None = None
+        self.conflicts: list[dict[str, Any]] = []
+        # Fixed creator-facing text about the request, never saved content.
+        self.explanation = ""
 
     def as_result(self) -> dict[str, Any]:
         """Preserve the machine-readable cause across queued boundaries."""
         result = failure(self.code, self.reason_code)
         if self.field:
             result["field"] = self.field
+        if self.conflicts:
+            result["conflicts"] = self.conflicts
+        if self.explanation:
+            result["explanation"] = self.explanation
         return result
 
 
@@ -194,6 +235,23 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "INVALID_OPERATION": "check_operation_fields_against_changeset_schema",
         "STALE_OBJECT": "compare_original_read_with_current_record_before_retry",
         "STALE_GALLERY": "review_gallery_changes_before_retry",
+        "SHAPE_CHANGED": "discard_received_parts_and_read_the_shape_from_offset_0",
+        "OBJECT_ALREADY_ON_MAP": "update_the_existing_feature_in_conflicts_instead",
+        "UNKNOWN_ICON": "choose_an_id_from_list_marker_icons",
+        "ICON_NEEDS_MARKER": "set_icons_on_point_features_only",
+        "FEATURE_LOCKED": "ask_user_to_unlock_this_layer_in_kraken",
+        "INVALID_GEOMETRY": "supply_a_complete_valid_shape_with_coordinates_from_0_to_1",
+        "GEOMETRY_TYPE": "match_position_or_geometry_to_the_feature_type",
+        "MISSING_MAP": "browse_maps_and_use_a_current_map_id",
+        "MISSING_FEATURE": "read_map_and_use_a_current_feature_id",
+        "MISSING_STATE": "read_the_states_section_and_use_a_current_state_id",
+        "MISSING_LAYER": "read_the_layers_section_and_use_a_current_layer_id",
+        "LAYER_NOT_GROUP": "choose_a_layer_with_accepts_features_true",
+        "LAYER_PROTECTED": "change_the_name_or_order_of_another_layer",
+        "STATE_TIME_TAKEN": "choose_another_time_or_update_the_state_in_conflicts",
+        "STATE_TIMING": "supply_either_lore_date_or_event_with_endpoint_and_offset",
+        "EVENT_DATE_UNAVAILABLE": "use_an_event_with_an_exact_date_or_supply_lore_date",
+        "STATES_REVISION_REQUIRED": "supply_expected_states_revision_from_the_states_read",
         "OPERATION_LIMIT": "reduce_batch_size_without_splitting_atomic_changes",
         "REQUEST_TOO_LARGE": "reduce_encoded_request_size",
         "NOT_ALLOWED_IN_SETTINGS": "ask_user_to_allow_this_in_kraken_settings_integrations",

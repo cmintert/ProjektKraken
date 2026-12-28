@@ -283,10 +283,14 @@ class McpCoordinator(QObject):
         removed = set(self._scopes).difference(selected)
         added = set(selected).difference(self._scopes)
         self._scopes, self._mode, self._groups = selected, mode, tuple(groups)
+        # Applying a map proposal in Kraken still needs these permissions.
+        self.native_authority.set_policy(mode, self._groups)
+        self.native_authority.set_scopes(selected)
         session = self._session
         if session is None:
             return
         session.authority.set_policy(mode, self._groups)
+        session.authority.set_scopes(selected)
         session.scopes = selected
         if removed:
             self._withdraw_reads(session)

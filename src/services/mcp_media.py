@@ -367,17 +367,27 @@ class MediaQueue:
                 job.inbox_file.discard()
 
     def resolve(
-        self, owner: tuple[str, str, int], keys: set[str]
+        self,
+        owner: tuple[str, str, int],
+        keys: set[str],
+        backgrounds: set[str] | None = None,
     ) -> dict[str, Picture]:
-        """Resolve gallery images only within the granting session."""
+        """Resolve images only within the granting session and for their purpose.
+
+        Args:
+            owner: The assistant process that staged them.
+            keys: Every image to resolve.
+            backgrounds: Those of them that become map backgrounds.
+        """
+        backgrounds = backgrounds or set()
         with self.lock:
             self.purge(expired_only=True)
             images = {
                 k: v
                 for j in self.jobs.values()
-                if j.owner == owner and j.purpose != MAP
+                if j.owner == owner
                 for k, v in j.images.items()
-                if k in keys
+                if k in keys and (j.purpose == MAP) == (k in backgrounds)
             }
             if images.keys() != keys:
                 raise McpFailure("NOT_FOUND", "STAGED_IMAGE")

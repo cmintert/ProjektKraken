@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** 8e2fa8d5
+**Commit:** ea2884ce
 ---
 
 # Changelog
@@ -19,7 +19,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- *(2026-12-28)* **Map backgrounds through the image folder**. An assistant can hand over a map background through the shared image folder. Kraken requires its checksum and keeps it unchanged. It must be a static PNG, JPEG or WebP image of up to 64 million pixels without a camera rotation tag. No tool creates a map from one yet. The checksum is optional for gallery images. The packaged application checks both. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+- *(2026-12-28)* **Map changes by AI assistants**. With the new **Change maps** permission, which is off by default, an assistant can create a map from an image, create and adjust layers, place Entities and Events as markers, paths or regions, choose marker icons, and correct shapes or let them change on a date or with an Event. Each request is one step for undo and redo. The review shows before and after on the map and says what changes and when. Assistants can also read complete large shapes, dated states and the list of marker icons. [KRT-299](https://linear.app/projektkraken/issue/KRT-299) to [KRT-305](https://linear.app/projektkraken/issue/KRT-305)
+
+- *(2026-12-28)* **Map backgrounds through the image folder**. An assistant can hand over a map background through the shared image folder. Kraken requires its checksum and keeps it unchanged. It must be a static PNG, JPEG or WebP image of up to 64 million pixels without a camera rotation tag. The checksum is optional for gallery images. The packaged application checks both. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
 - *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to show a generated picture, ask you to save it and then open Kraken's picker, instead of extracting the image data themselves or regenerating the picture. An assistant now waits up to 40 seconds for your choice in the picker instead of stopping at once, and a slow reply cannot extend that limit. The user guide now describes the same steps. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
@@ -50,6 +52,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-28)* **Undo of feature edits after a restart**. Undoing a moved feature or a changed shape on a map did nothing after Kraken was restarted. Kraken now keeps the earlier values with the history. Edits made before this update still cannot be restored this way.
 
 - *(2026-12-28)* **Bug**: Fixed a crash when the Settings Center AI page received a changed persona, generation setting or checkbox, such as when world preferences loaded.
 

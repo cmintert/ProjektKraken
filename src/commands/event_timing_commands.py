@@ -115,6 +115,10 @@ class ApplyEventTimingPlanCommand(BaseCommand):
         if changes:
             db.feature_geometry_repo.apply_link_changes(changes)
 
+    def applied_effects(self) -> dict[str, Any]:
+        """Describe the moved Events and borders for a change that contains this."""
+        return self._result().data
+
     def _result(self, result: CommandResult | None = None) -> CommandResult:
         from src.core.command import LoreMutationEffect, parse_lore_mutation_effects
 

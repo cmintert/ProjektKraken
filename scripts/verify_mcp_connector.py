@@ -15,6 +15,7 @@ import queue
 import secrets
 import sys
 import threading
+import traceback
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,7 +41,9 @@ def _describe(error: BaseException, token: str) -> list[str]:
     if isinstance(error, BaseExceptionGroup):
         return [item for child in error.exceptions for item in _describe(child, token)]
     message = str(error).replace(token, "[redacted]") if token else str(error)
-    return [f"{type(error).__name__}: {message}"]
+    frames = traceback.extract_tb(error.__traceback__)
+    line = f" (line {frames[-1].lineno})" if frames else ""
+    return [f"{type(error).__name__}{line}: {message}"]
 
 
 async def _exercise(
@@ -192,6 +195,9 @@ async def _write_probe(
 
             async def call(tool: str, **kwargs: Any) -> dict:
                 result = await client.call_tool(tool, kwargs)
+                while result.structured_content["status"] == "BUSY":
+                    await asyncio.sleep(0.25)
+                    result = await client.call_tool(tool, kwargs)
                 return result.structured_content
 
             capabilities = (await call("get_capabilities"))["data"]
@@ -231,9 +237,10 @@ async def _write_probe(
             )
             assert recovered["data"] == result["data"]
             access = (await call("get_capabilities"))["data"]["authoring"]
-            assert access["groups"] == ["create", "media"]
+            assert access["groups"] == ["create", "media", "modify"]
             assert access["mode"] == "direct" and access["can_commit"]
             await _media_probe(call, executable, result["data"]["ids"]["a"], workspace)
+            await _map_probe(call, allow, workspace)
             await allow("read")
             assert (await call("submit_changeset", mode="commit", changeset=data))[
                 "status"
@@ -310,6 +317,115 @@ async def _media_probe(
     assert attachment in str(await call("list_attachments", kind="entity", id=owner))
 
 
+async def _staged_map(call: Any, workspace: Path, raw: bytes) -> str:
+    """Send one map background through the shared folder."""
+    proof = (await call("prepare_image_transfer", workspace=str(workspace)))["data"]
+    if proof.get("state") != "ready":
+        Path(proof["destination"]).write_bytes(proof["challenge"].encode("ascii"))
+        await call("verify_image_transfer", transfer_id=proof["transfer_id"])
+    job = (
+        await call(
+            "prepare_image_import",
+            transfer_id=proof["transfer_id"],
+            byte_count=len(raw),
+            sha256=hashlib.sha256(raw).hexdigest(),
+            purpose="map_background",
+        )
+    )["data"]
+    Path(job["destination"]).write_bytes(raw)
+    await call("stage_image", import_id=job["import_id"])
+    state = (await call("get_image_import_status", import_id=job["import_id"]))["data"]
+    assert state["state"] == "ready", state
+    return str(state["images"][0]["staged_image_id"])
+
+
+def _square(x: float, size: float) -> list[dict[str, float]]:
+    return [
+        {"x": x, "y": x},
+        {"x": x + size, "y": x},
+        {"x": x + size, "y": x + size},
+        {"x": x, "y": x + size},
+    ]
+
+
+async def _map_probe(call: Any, allow: Any, workspace: Path) -> None:
+    """Create a map, place a region, move its border with an Event, read it back."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    buffer = BytesIO()
+    Image.new("RGB", (320, 200), "teal").save(buffer, "PNG")
+    raw = buffer.getvalue()
+    token = await _staged_map(call, workspace, raw)
+    later = {
+        "polygons": [
+            {"outer": _square(0.1, 0.4), "holes": [_square(0.2, 0.1)]},
+            {"outer": _square(0.7, 0.2), "holes": []},
+        ]
+    }
+    batch = dict(
+        world_id="connector-test",
+        version=1,
+        title="New coast",
+        idempotency_key="maps",
+        operations=[
+            dict(operation="create_entity", temp_id="land", name="Land", type="Realm"),
+            dict(
+                operation="create_event", temp_id="treaty", name="Treaty", lore_date=50
+            ),
+            dict(
+                operation="create_map",
+                temp_id="map",
+                name="Coast",
+                staged_image_id=token,
+            ),
+            dict(
+                operation="create_map_layer",
+                temp_id="layer",
+                map=dict(temp_id="map"),
+                name="Realms",
+            ),
+            dict(
+                operation="create_map_feature",
+                temp_id="border",
+                map=dict(temp_id="map"),
+                object=dict(kind="entity", temp_id="land"),
+                feature_type="region",
+                geometry=_square(0.1, 0.3),
+                layer=dict(temp_id="layer"),
+            ),
+            dict(
+                operation="create_map_state",
+                temp_id="state",
+                feature=dict(temp_id="border"),
+                geometry=later,
+                timing=dict(
+                    event=dict(temp_id="treaty"), endpoint="start", offset_seconds=30
+                ),
+            ),
+        ],
+    )
+    refused = await call("submit_changeset", mode="commit", changeset=batch)
+    assert refused["status"] == "PERMISSION_DENIED", refused
+    await allow("maps")
+    result = await call("submit_changeset", mode="commit", changeset=batch)
+    assert result["status"] == "OK", result
+    ids = result["data"]["ids"]
+    saved = list((workspace / "assets" / "maps").glob("coast_*.png"))
+    assert [path.read_bytes() for path in saved] == [raw]
+    shape = await call(
+        "read_map_geometry", feature_id=ids["border"], state_id=ids["state"]
+    )
+    segments = shape["data"]["segments"]
+    assert [part["part"] for part in segments] == [0, 0, 1], shape
+    assert segments[0]["points"] == [[p["x"], p["y"]] for p in _square(0.1, 0.4)]
+    states = await call(
+        "read_map", map_id=ids["map"], section="states", feature_id=ids["border"]
+    )
+    assert states["status"] == "OK" and ids["state"] in str(states), states
+
+
 _SCOPES = [s for s in SHARING_SCOPES if s != "generation"]
 
 
@@ -317,7 +433,10 @@ def _decide(coordinator: McpCoordinator, decisions: queue.Queue) -> None:
     if not decisions.empty() and coordinator._session:
         mode, done, parent = decisions.get_nowait()
         coordinator.set_image_folder(parent)
-        coordinator.set_access(_SCOPES, mode, ["create", "media"])
+        groups = ["create", "modify", "media"]
+        if mode == "maps":
+            mode, groups = "direct", [*groups, "change_maps"]
+        coordinator.set_access(_SCOPES, mode, groups)
         done.set()
 
 
@@ -393,6 +512,7 @@ def main() -> None:
             )
             results["workspace_image"] = "passed"
             results["authoring"] = "passed"
+            results["maps"] = "passed"
 
     def run_client() -> None:
         try:

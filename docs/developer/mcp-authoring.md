@@ -84,8 +84,8 @@ supply a source filename.
 `purpose` is `gallery_image` by default. Gallery images become WebP, and their
 `sha256` is optional. A `map_background` needs `sha256` and keeps its exact
 bytes. It must be a static PNG, JPEG or WebP image of up to 64 million pixels
-without a camera rotation tag, and `attach_image` refuses it. No tool creates a
-map from one yet. A failed job reports `reason_code` and `suggested_action`.
+without a camera rotation tag, and `attach_image` refuses it. Only `create_map`
+accepts one. A failed job reports `reason_code` and `suggested_action`.
 
 There is no upload over HTTP. The client's sandbox decides whether its commands
 can reach the Kraken computer's loopback address, and the Codex `mxc` sandbox
@@ -110,6 +110,49 @@ returns when the state is final or after 40 seconds. A slow reply cannot extend
 that limit: the connector drops the request and returns the last known state.
 A client that connects to Kraken's HTTP server directly gets the current state at
 once and must poll.
+
+### Change maps (KRT-300)
+
+Every map operation needs the `change_maps` group, the `maps` read scope and
+`create` or `modify`. `create_map` also needs `media`.
+
+| Operation | Fields besides `operation` |
+| --- | --- |
+| `create_map` | `temp_id`, `name`, `staged_image_id`, `description?` |
+| `create_map_layer` | `temp_id`, `map`, `name`, settings? |
+| `update_map_layer` | `id`, `map`, `name?`, settings? |
+| `create_map_feature` | `temp_id`, `map`, `object`, `feature_type`, `position` or `geometry`, `label?`, `icon_id?`, `layer?` |
+| `update_map_feature` | `id`, `expected_revision`, `label?`, `position?`, `geometry?`, `icon_id?` |
+| `create_map_state` | `temp_id`, `feature`, `geometry`, `timing` |
+| `update_map_state` | `id`, `expected_revision`, `geometry?`, `timing?`, `expected_states_revision` with `timing` |
+| `remove_map_state` | `id`, `expected_revision` |
+
+Layer settings are `parent`, `index`, `visible`, `opacity`, `mutually_exclusive`
+and `notes`. `timing` is `{lore_date}` or `{event, endpoint, offset_seconds?}`.
+References are a saved ID with its revision or the `temp_id` of an earlier
+operation. The revision is `expected_revision` for a map, object or state,
+`expected_layers_revision` for the map of a layer operation, and
+`expected_states_revision` for the feature of a new state.
+
+- `src/commands/mcp_spatial_planning.py` runs map operations in the given order,
+  after records, relations and the Event timing plan. It only builds existing
+  commands, so a build from before this feature can still load the history. Such a
+  build does not restore a corrected feature on undo after a restart, because its
+  `UpdateMarkerCommand` does not store the earlier values.
+- `prepare` runs at submission, in review and again inside the write transaction.
+  All stale references are reported together in `conflicts`. A conflict that first
+  appears inside the transaction returns `REVALIDATE_CHANGESET` without details.
+- A feature's layer node has the ID of its Entity or Event. Its name is the label,
+  so `update_map_layer` refuses to rename it. Locked nodes, the root and the base
+  map are protected.
+- A second shape at the same second fails with `STATE_TIME_TAKEN`. An Event change
+  is never refused because of a border.
+- The background is written from the staged bytes. `.mcp-recovery` holds a record
+  until the change is complete. If Kraken ends in between, the next start removes
+  the file unless a saved map uses it.
+- An open edit or unsaved painting on the same map blocks the change. An edit that
+  does not name its map counts as overlapping.
+- After a batch, undo or redo, `changed_maps` in the command result reloads the maps.
 
 Run `python -m scripts.benchmark_mcp_authoring` for the local synthetic probe.
 The Windows run used a fresh SQLite database per case, a worker thread,

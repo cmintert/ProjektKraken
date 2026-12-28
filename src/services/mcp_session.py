@@ -28,7 +28,8 @@ def _concerns_media(tool: str, arguments: dict[str, Any]) -> bool:
     changeset = arguments.get("changeset")
     operations = changeset.get("operations") if isinstance(changeset, dict) else None
     return isinstance(operations, list) and any(
-        isinstance(item, dict) and item.get("operation") == "attach_image"
+        isinstance(item, dict)
+        and item.get("operation") in ("attach_image", "create_map")
         for item in operations
     )
 
@@ -45,7 +46,7 @@ class McpSession:
         groups: tuple[str, ...] = (),
     ) -> None:
         """Capture immutable world context and the access policy in force."""
-        self.authority = Authority(mode, groups)
+        self.authority = Authority(mode, groups, scopes)
         self.connections = Connections()
         self.disconnected = threading.Event()
         self.world = dict(world)

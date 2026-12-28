@@ -121,8 +121,8 @@ assistant its full path. Do not ask the assistant to extract or save the data of
 picture shown in the chat. That can fill the conversation and end it.
 
 The assistant can also hand over a map background. It must be a static PNG, JPEG
-or WebP image without a camera rotation tag. Kraken keeps it unchanged, but an
-assistant cannot create a map from it yet.
+or WebP image without a camera rotation tag. Kraken keeps it unchanged. See
+[Let an assistant change maps](#let-an-assistant-change-maps).
 
 Kraken uses this folder for every assistant and world. If verification stalls, ask
 the assistant to try again. If you moved or replaced the folder, choose it again.
@@ -240,6 +240,49 @@ to its AI provider. This is not an offline AI processing guarantee. Configured
 clients under your operating-system account share the same authorization; this
 does not defend against malicious software already running as that user.
 
+## Let an assistant change maps
+
+**Change maps** under **What assistants can change** is off by default. To use it,
+also select **Maps** under **What assistants can read**, and **Create records**,
+**Modify records** or both. A new map also needs **Import images**.
+
+An assistant can then:
+
+- Create a map from an image, and create, rename, move and adjust layers.
+- Place an Entity or Event as a marker, path or region. Each has one place per map.
+- Correct a label, position, shape or marker icon.
+- Give a path or region a new shape from a date on, or from the start or end of an
+  Event. It can also correct or remove such a dated shape.
+
+It cannot delete maps, layers or features, replace a map's background, unlock a
+layer, change trajectories or see icon files.
+
+One request is one step in Kraken's history, so a single **Undo** reverses all of
+it. Finish or cancel your own map edit first: Kraken refuses a change to a map that
+you are editing or painting.
+
+### Review a proposed map change
+
+With **Hold changes for my review**, open **Review proposals**. Kraken shows each
+map change as a picture:
+
+- **Before** and **After** appear side by side, or one below the other in a narrow
+  window. The dashed line is the old shape.
+- The heading tells you if it is a **Correction from the start**, a **Dated change**
+  or another kind of change. The text names the map, the feature and the date.
+- **After** is the shape that Kraken will save. Kraken says if it combined
+  overlapping parts.
+- **Show whole map** shows the place on the map. **Enlarge comparison** opens a
+  larger view.
+
+Kraken checks everything again when you apply the proposal. If something it depends
+on has changed, nothing is applied, and you can ask for a new proposal. If you turn
+off a permission that it needs, the proposal stays but cannot be applied until you
+turn the permission on again.
+
+If moving an Event would give two shapes of a border the same second, the Event
+still moves. The border keeps its date, and the review says so.
+
 ## Client setup reference
 
 For Claude Desktop, add this entry to its local MCP server configuration using
@@ -332,6 +375,8 @@ snapshot.
 | `browse_facets` | Saved types and reconciled tags for filtering. |
 | `read_longform` | Saved reading order, hierarchy, title overrides and underlying object IDs. |
 | `browse_maps`, `read_map` | Map identities, descriptions, layers and features; optional date evaluation retains validity and geometry sources. A region is returned as an outline, an outline with holes, or a `polygons` list when it has several separate parts. |
+| `read_map_geometry` | The complete saved shape of one path or region, or of one dated state, in pages. If the shape changes between pages, the read ends with a conflict and must start again. |
+| `list_marker_icons` | Marker icons with their stable IDs, names and categories; no artwork or paths. |
 | `list_attachments` | Saved captions, IDs, order and dimensions; original filenames and paths are excluded. |
 | `search_shared_content` | Lexical search in enabled Longform text, map descriptions and attachment captions. |
 | `get_image_preview` | A bounded raster preview or map crop with its saved variant identity. |
