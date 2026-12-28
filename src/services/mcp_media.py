@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -16,11 +17,10 @@ from threading import RLock
 from typing import Any
 from uuid import uuid4
 
-from src.core.mcp_access import McpFailure
+from src.core.mcp_access import McpFailure, failure
 from src.core.paths import get_user_data_path
 from src.services.mcp_inbox import MAX_BYTES as MAX_BYTES
 from src.services.mcp_inbox import ApprovedParent, InboxFile, McpImageInbox, Transfer
-from src.services.mcp_uploads import Upload, sweep
 
 
 def import_root() -> Path:
@@ -36,7 +36,7 @@ def import_root() -> Path:
 QUOTA = 256 * 1024 * 1024
 MAX_BATCH = 10
 logger = logging.getLogger(__name__)
-UPLOAD_PURPOSES = ("gallery_image", "map_background")
+GALLERY, MAP = IMAGE_PURPOSES = ("gallery_image", "map_background")
 TTL = 3600
 MAX_JOBS = 64
 CLIENT_JOBS = 20
@@ -47,7 +47,7 @@ LIMITS = dict(
     max_images=MAX_BATCH,
     quota_bytes=QUOTA,
     expires_seconds=TTL,
-    sources=["upload", "reserved_file", "native_picker", "workspace_inbox"],
+    sources=["reserved_file", "native_picker", "workspace_inbox"],
 )
 _POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="KrakenMedia")
 
@@ -106,24 +106,20 @@ def _read(path: Path) -> bytes:
     return data
 
 
-def _upload_folder() -> Path:
-    """Refuse redirected storage before creating or removing any upload."""
-    folder = import_root() / "mcp-uploads"
-    if not all(_plain(p) for p in (folder, *folder.parents)):
-        raise McpFailure("UNAVAILABLE", "UPLOAD_STORAGE")
-    return folder
-
-
-def _sweep_uploads() -> None:
-    try:
-        sweep(_upload_folder())
-    except (OSError, McpFailure):
-        return
-
-
-def discard_abandoned_uploads() -> None:
-    """Clean up after an interrupted process without delaying startup."""
-    _POOL.submit(_sweep_uploads)
+def check_reservation(args: dict[str, Any]) -> str:
+    """Validate a declared image and return its purpose."""
+    size, digest = args.get("byte_count"), args.get("sha256")
+    purpose = args.get("purpose", GALLERY)
+    if type(size) is not int or not 0 < size <= MAX_BYTES:
+        raise McpFailure("INVALID_ARGUMENT", "IMAGE_LIMIT")
+    if purpose not in IMAGE_PURPOSES:
+        raise McpFailure("INVALID_ARGUMENT", "IMAGE_PURPOSE")
+    # A map keeps its bytes, so nothing later would reveal a damaged copy.
+    if (digest is not None or purpose == MAP) and not (
+        isinstance(digest, str) and re.fullmatch("[0-9a-fA-F]{64}", digest)
+    ):
+        raise McpFailure("INVALID_ARGUMENT", "IMAGE_DIGEST_FORMAT")
+    return str(purpose)
 
 
 def _helper(flag: str, data: bytes) -> bytes:
@@ -145,7 +141,7 @@ def _helper(flag: str, data: bytes) -> bytes:
 
 
 def map_background(data: bytes) -> Picture:
-    """Validate a map image and keep its bytes exactly as uploaded."""
+    """Validate a map image and keep its bytes exactly as received."""
     facts = json.loads(_helper("--map-helper", data))
     if "reason" in facts:
         raise McpFailure("INVALID_ARGUMENT", facts["reason"])
@@ -153,7 +149,7 @@ def map_background(data: bytes) -> Picture:
     return Picture(data, b"", b"", width, height, facts["format"])
 
 
-def normalize(path: Path | InboxFile | Upload) -> Picture:
+def normalize(path: Path | InboxFile) -> Picture:
     """Convert one raster file to gallery images without its metadata."""
     raw = _helper(
         "--media-helper", _read(path) if isinstance(path, Path) else path.read()
@@ -176,25 +172,8 @@ class Job:
     images: dict[str, Picture] = field(default_factory=dict)
     pending_bytes: int = 0
     inbox_file: InboxFile | None = None
-    upload: Upload | None = None
-    purpose: str = ""
+    purpose: str = GALLERY
     reason: str = "IMAGE_REJECTED"
-
-    def matches(self, purpose: str, size: int, sha256: str) -> bool:
-        """Recognise the same declared file while its result is still usable."""
-        return bool(
-            self.upload
-            and self.status != "failed"
-            and self.purpose == purpose
-            and (self.upload.size, self.upload.sha256) == (size, str(sha256).lower())
-        )
-
-    @property
-    def status(self) -> str:
-        """Report an upload as failed once its file was rejected."""
-        if self.state == "uploading" and self.upload and not self.upload.active:
-            return "failed"
-        return self.state
 
 
 class MediaQueue:
@@ -205,8 +184,6 @@ class MediaQueue:
         self.jobs: dict[str, Job] = {}
         self.lock = RLock()
         self.inbox = McpImageInbox()
-        # The transport announces its loopback port once it is listening.
-        self.port = 0
 
     def reset_transfer(self, sid: str) -> None:
         """Invalidate outstanding transfer files without discarding staged assets."""
@@ -234,6 +211,7 @@ class MediaQueue:
         item: Transfer,
         reserved: InboxFile | None,
         pending_bytes: int,
+        purpose: str = GALLERY,
     ) -> dict[str, Any]:
         """Publish only after a second authority check under its lock."""
         client, sid, _ = owner
@@ -258,7 +236,11 @@ class MediaQueue:
             self._capacity(client)
             key = uuid4().hex
             self.jobs[key] = Job(
-                owner, "reserved", pending_bytes=pending_bytes, inbox_file=reserved
+                owner,
+                "reserved",
+                pending_bytes=pending_bytes,
+                inbox_file=reserved,
+                purpose=purpose,
             )
             return dict(import_id=key, state="reserved", destination=str(reserved.path))
 
@@ -270,75 +252,18 @@ class MediaQueue:
             raise McpFailure("BUSY")
 
     def _used(self, client: str, skip: Job | None = None) -> int:
-        """Count staged images and declared uploads against one client."""
+        """Count staged images against one client."""
         return sum(
-            sum(image.size for image in job.images.values())
-            + (job.upload.size if job.upload and job.upload.active else 0)
+            image.size
             for job in self.jobs.values()
             if job.owner[0] == client and job is not skip
+            for image in job.images.values()
         )
-
-    def reserve_upload(
-        self,
-        owner: tuple[str, str, int],
-        size: int,
-        sha256: str,
-        pending_bytes: int = 0,
-        purpose: str = "gallery_image",
-    ) -> tuple[str, Upload]:
-        """Admit one declared file within the shared quota and job limits."""
-        if purpose not in UPLOAD_PURPOSES:
-            raise McpFailure("INVALID_ARGUMENT", "UPLOAD_PURPOSE")
-        with self.lock:
-            self.purge(expired_only=True)
-            for key, job in self.jobs.items():
-                if job.owner == owner and job.matches(purpose, size, sha256):
-                    # Preparing the same file again resumes it from its offset.
-                    assert job.upload
-                    return key, job.upload
-            self._capacity(owner[0])
-            folder = _upload_folder()
-            try:
-                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            except OSError as error:
-                raise McpFailure("UNAVAILABLE", "UPLOAD_STORAGE") from error
-            upload = Upload(folder, size, sha256)
-            if self._used(owner[0]) + pending_bytes + size > QUOTA:
-                upload.discard()
-                raise McpFailure("BUSY", "UPLOAD_QUOTA")
-            key = uuid4().hex
-            self.jobs[key] = Job(
-                owner,
-                "uploading",
-                pending_bytes=pending_bytes,
-                upload=upload,
-                purpose=purpose,
-            )
-            return key, upload
-
-    def find_upload(self, key: str, token: str) -> tuple[Job, Upload]:
-        """Resolve an upload by its own credential, without revealing others."""
-        with self.lock:
-            self.purge(expired_only=True)
-            job = self.jobs.get(key)
-            if not job or not job.upload or not job.upload.accepts(token):
-                raise McpFailure("NOT_FOUND", "UPLOAD_ENDED")
-            return job, job.upload
-
-    def stage_upload(self, key: str) -> None:
-        """Process a verified upload once, however often it is completed."""
-        with self.lock:
-            job = self.jobs[key]
-            if job.state == "uploading" and job.upload:
-                job.state = "processing"
-                _POOL.submit(self._process, key, job, [job.upload])
 
     def _drop(self, key: str, *, retire: bool = False) -> None:
         job = self.jobs.pop(key)
         if job.inbox_file:
             _POOL.submit(job.inbox_file.discard, retire=retire)
-        if job.upload:
-            job.upload.discard()
         if job.path and all(_plain(p) for p in job.path.parents):
             try:
                 job.path.unlink(missing_ok=True)
@@ -418,20 +343,23 @@ class MediaQueue:
                     self.start(key, [job.inbox_file.path])
                 elif job.path:
                     self.start(key, [job.path])
-            return dict(
+            result = dict(
                 import_id=key,
-                state=job.status,
+                state=job.state,
                 images=[
                     dict(staged_image_id=k, **v.metadata())
                     for k, v in job.images.items()
                 ],
             )
+            if job.state == "failed":
+                known = failure("INVALID_ARGUMENT", job.reason)
+                for name in ("reason_code", "suggested_action"):
+                    result[name] = known[name]
+            return result
 
     @staticmethod
     def _expire_files(folder: Path) -> None:
         """Remove abandoned reserved destinations after an interrupted session."""
-        import re
-
         for path in folder.glob("*.image"):
             try:
                 if (
@@ -451,14 +379,13 @@ class MediaQueue:
                 return
             if not paths or len(paths) > MAX_BATCH:
                 job.state = "failed" if paths else "cancelled"
+                job.reason = "IMAGE_LIMIT"
                 return
             job.state = "processing"
             sources = [job.inbox_file] if job.inbox_file else paths
             _POOL.submit(self._process, key, job, sources)
 
-    def _process(
-        self, key: str, job: Job, sources: Sequence[Path | InboxFile | Upload]
-    ) -> None:
+    def _process(self, key: str, job: Job, sources: Sequence[Path | InboxFile]) -> None:
         try:
             images = {}
             for source in sources:
@@ -466,7 +393,7 @@ class MediaQueue:
                     self._job(job.owner, key)
                 images[uuid4().hex] = (
                     map_background(source.read())
-                    if job.purpose == "map_background" and isinstance(source, Upload)
+                    if job.purpose == MAP and isinstance(source, InboxFile)
                     else normalize(source)
                 )
                 if sum(im.size for im in images.values()) > QUOTA:
@@ -478,7 +405,7 @@ class MediaQueue:
                     used + job.pending_bytes + sum(im.size for im in images.values())
                     > QUOTA
                 ):
-                    raise McpFailure("BUSY", "UPLOAD_QUOTA")
+                    raise McpFailure("BUSY", "IMAGE_QUOTA")
                 job.images = images
                 job.state = "ready"
         except Exception as error:
@@ -488,8 +415,6 @@ class MediaQueue:
                 job.state = "failed"
                 logger.info("MCP image staging failed reason=%s", job.reason)
         finally:
-            if job.upload:
-                job.upload.discard()
             if job.inbox_file:
                 job.inbox_file.discard()
             if job.path and all(_plain(p) for p in job.path.parents):
@@ -507,7 +432,7 @@ class MediaQueue:
             images = {
                 k: v
                 for j in self.jobs.values()
-                if j.owner == owner and j.purpose != "map_background"
+                if j.owner == owner and j.purpose != MAP
                 for k, v in j.images.items()
                 if k in keys
             }

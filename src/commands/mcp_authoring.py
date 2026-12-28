@@ -25,7 +25,6 @@ from src.services.mcp_contracts import check_preconditions
 from src.services.mcp_facts import saved_tags
 from src.services.mcp_read_service import McpReadService
 from src.services.mcp_read_task import DatabaseProvider
-from src.services.mcp_upload_command import upload_command
 from src.services.repositories.mcp_changes import Changes
 
 _PREVIEW_LIMIT = 20
@@ -151,24 +150,20 @@ class AuthoringTask(QObject):
         who = (r["client"], r["sid"], r["epoch"])
         auth.check(r["sid"], r["epoch"], "propose", {"media"})
         pending_bytes = 0
-        if r["tool"] in (
-            "request_image_selection",
-            "prepare_image_import",
-            "prepare_upload",
-        ):
+        if r["tool"] in ("request_image_selection", "prepare_image_import"):
             pending_bytes = mcp_gallery.pending_bytes(
                 db.require_connection(), r["client"]
             )
         if r["tool"] in ("prepare_image_transfer", "verify_image_transfer") or (
             r["tool"] == "prepare_image_import" and "transfer_id" in args
         ):
-            from src.services.mcp_media import MAX_BYTES
+            from src.services.mcp_media import GALLERY, check_reservation
 
-            size = args.get("byte_count")
+            purpose = GALLERY
             if r["tool"] == "prepare_image_import":
-                require(type(size) is int and 0 < size <= MAX_BYTES, "IMAGE_LIMIT")
+                purpose = check_reservation(args)
             item, reserved = auth.media.inbox.exchange(
-                who[0], who[1], r["tool"], args, size or 0
+                who[0], who[1], r["tool"], args, args.get("byte_count") or 0
             )
             try:
                 with auth.lock:
@@ -176,7 +171,7 @@ class AuthoringTask(QObject):
                         raise McpFailure("TIMEOUT")
                     auth.check(r["sid"], r["epoch"], "propose", {"media"})
                     return auth.media.admit_transfer(
-                        who, r["tool"], item, reserved, pending_bytes
+                        who, r["tool"], item, reserved, pending_bytes, purpose
                     )
             except McpFailure:
                 if reserved:
@@ -186,18 +181,6 @@ class AuthoringTask(QObject):
                 raise
         with auth.lock:
             auth.check(r["sid"], r["epoch"], "propose", {"media"})
-            if r["tool"] == "prepare_upload":
-                key, upload = auth.media.reserve_upload(
-                    who,
-                    args["byte_count"],
-                    args["sha256"],
-                    pending_bytes,
-                    args["purpose"],
-                )
-                return dict(
-                    import_id=key,
-                    **upload_command(auth.media.port, key, upload.token, upload.size),
-                )
             result = auth.media.request(who, r["tool"], args, pending_bytes)
         if r["tool"] == "request_image_selection":
             self.selection.emit(dict(request=r, import_id=result["import_id"]))

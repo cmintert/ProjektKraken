@@ -43,6 +43,10 @@ def create_catalogue(
             "connection.identity, authoring.mode and operation_permissions. "
             "For CONFIGURE_CONNECTOR_PROFILE use Kraken Settings > Integrations > "
             "Connect an assistant, then restart the client. "
+            "Kraken attaches pictures from files. When you generate a picture, keep "
+            "the generator's result, save its image data as a file in your workspace "
+            "and only then display it. Do not regenerate a picture or write download "
+            "scripts to get a file. "
             "Generation experiments require local opt-in. There are no run or "
             "experiment-count quotas. Poll job IDs; evaluate outputs in the conversation."
             " Optional compact results use data.content and data.references. "
@@ -420,34 +424,14 @@ def _media_tools(
 
     @server.tool(annotations=media)
     @tool_adapter
-    async def prepare_upload(
-        purpose: Literal["gallery_image", "map_background"],
-        byte_count: int,
-        sha256: str,
-    ) -> dict[str, Any]:
-        """Preferred way to send a local PNG, JPEG or WebP file. Needs media permission.
-        Get its size and SHA-256 in one shell call. Then run the returned command
-        with <FILE> replaced. It prints one line. If interrupted, run it again.
-        OK means Kraken verified the checksum, so do not open the image to check.
-        Use the staged_image_id in attach_image. A map_background is staged only.
-        Save a generated picture to a file as soon as you create it. If you cannot
-        get a picture as a file in one attempt, including one attached or shown in
-        the chat, stop. Do not write download scripts or regenerate it. Ask the
-        user to save it, then give you the path or pick it through
-        request_image_selection.
-        """
-        return await call(
-            "prepare_upload",
-            dict(purpose=purpose, byte_count=byte_count, sha256=sha256),
-        )
-
-    @server.tool(annotations=media)
-    @tool_adapter
     async def prepare_image_transfer(workspace: str) -> dict[str, Any]:
-        """Shared-folder fallback for prepare_upload. Needs media permission. Supply your absolute writable workspace directory.
+        """Start sending local PNG, JPEG or WebP files. Needs media permission. Supply your absolute writable workspace directory.
         Write the returned challenge exactly as ASCII without newline to destination
         in place from the assistant sandbox, then call verify_image_transfer.
         Reuse the verified transfer_id until the workspace or session changes.
+        Without a file, for example for a picture only shown in the chat, stop and
+        ask the user to save it, then give you the path or pick it through
+        request_image_selection.
         """
         return await call("prepare_image_transfer", dict(workspace=workspace))
 
@@ -460,23 +444,32 @@ def _media_tools(
     @server.tool(annotations=media)
     @tool_adapter
     async def prepare_image_import(
-        transfer_id: str | None = None, byte_count: int | None = None
+        transfer_id: str | None = None,
+        byte_count: int | None = None,
+        sha256: str | None = None,
+        purpose: Literal["gallery_image", "map_background"] = "gallery_image",
     ) -> dict[str, Any]:
-        """Fallback for clients that cannot run the prepare_upload command.
-        Supply transfer_id and exact source byte_count. Write PNG, JPEG or WebP
-        bytes in place to the reserved destination without replacing the file.
-        Then stage_image, poll status and submit attach_image. Never paste image
-        data into tool arguments. Omit both fields for the legacy private folder.
+        """Reserve one image file. Supply transfer_id and exact source byte_count.
+        With sha256 Kraken checks the copy, so do not open the image to check.
+        Copy the PNG, JPEG or WebP file in place to the reserved destination
+        without replacing it. Then stage_image, poll status and submit attach_image.
+        Never paste image data into tool arguments. A map_background needs sha256,
+        keeps its exact bytes and is staged only. Omit all fields for the legacy
+        private folder.
         """
-        if transfer_id is None and byte_count is None:
+        declared = sha256 is not None or purpose != "gallery_image"
+        if transfer_id is None and byte_count is None and not declared:
             return await call("prepare_image_import", {})
         if not transfer_id or byte_count is None:
             from src.core.mcp_access import McpFailure
 
             raise McpFailure("INVALID_ARGUMENT", "INBOX_VERIFY_REQUIRED")
-        return await call(
-            "prepare_image_import", dict(transfer_id=transfer_id, byte_count=byte_count)
+        arguments = dict(
+            transfer_id=transfer_id, byte_count=byte_count, purpose=purpose
         )
+        if sha256 is not None:
+            arguments["sha256"] = sha256
+        return await call("prepare_image_import", arguments)
 
     @server.tool(annotations=media)
     @tool_adapter
@@ -489,15 +482,17 @@ def _media_tools(
     async def request_image_selection() -> dict[str, Any]:
         """Open Kraken's picker so the user can select a saved image. Use it when the
         user wants to choose, or when you have no file path for a picture, including
-        generated art. If you have the file, use prepare_upload. Poll the returned
-        import_id.
+        generated art. If you have the file, use prepare_image_transfer. Poll the
+        returned import_id.
         """
         return await call("request_image_selection", {})
 
     @server.tool(annotations=annotations)
     @tool_adapter
     async def get_image_import_status(import_id: str) -> dict[str, Any]:
-        """Poll until ready, failed or cancelled. Ready images have staged_image_id."""
+        """Poll until ready, failed or cancelled. Ready images have staged_image_id.
+        A failure has reason_code and suggested_action.
+        """
         return await call("get_image_import_status", dict(import_id=import_id))
 
     @server.tool(annotations=media)

@@ -104,21 +104,7 @@ open **Review proposals**, check the target and preview, edit the caption or rem
 an image, then save revisions before applying. **Discard unsaved edits** restores
 the saved proposal. Undo reverses the batch. Redo uses Kraken's copy.
 
-Ask the assistant to upload the picture. It sends the file straight to Kraken
-on this computer, without a shared folder. Kraken checks that the picture
-arrived complete and continues after an interruption. The picture itself does
-not pass through the assistant's conversation. Unfinished uploads are removed
-after an hour, or as soon as image access ends.
-
-The assistant needs a saved file. A picture that you paste or attach to the chat
-may reach it only as something to look at. Save the picture and give the
-assistant its full path.
-
-The assistant can also upload a map background. It must be a static PNG, JPEG
-or WebP image without a camera rotation tag. Kraken keeps it unchanged, but an
-assistant cannot create a map from it yet.
-
-If the assistant cannot upload, it can use a shared folder instead:
+The assistant hands pictures to Kraken through a folder on this computer:
 
 1. Under **Image folder (optional)**, select **Choose folder**. Pick the smallest
    local folder containing your assistant workspaces, for example
@@ -127,6 +113,15 @@ If the assistant cannot upload, it can use a shared folder instead:
 2. Ask the assistant to verify its workspace and attach the artwork. It writes a
    short test file in `.kraken-inbox` before copying a PNG, JPEG or WebP into a
    reserved file. A new workspace under the same folder needs a fresh test file.
+
+The assistant needs a saved file. For a picture that it generates, ask it to save
+the image data as a file before showing it. A picture that you paste or attach to
+the chat may reach it only as something to look at. Save the picture and give the
+assistant its full path, or choose it yourself as described below.
+
+The assistant can also hand over a map background. It must be a static PNG, JPEG
+or WebP image without a camera rotation tag. Kraken keeps it unchanged, but an
+assistant cannot create a map from it yet.
 
 Kraken uses this folder for every assistant and world. If verification stalls, ask
 the assistant to try again. If you moved or replaced the folder, choose it again.

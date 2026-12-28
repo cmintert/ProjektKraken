@@ -17,7 +17,6 @@ from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.mcp_access_widget import McpAccessWidget
 from src.gui.widgets.standard_buttons import LabelSizedToolButton
-from src.services.mcp_media import discard_abandoned_uploads
 
 if TYPE_CHECKING:
     from src.app.coordinators.settings_coordinator import SettingsCoordinator
@@ -75,7 +74,6 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
     )
 
     _connect_media(window, coordinator)
-    discard_abandoned_uploads()
 
     def submit(command: Any, keys: list[str]) -> bool:
         for kind in ("entity", "event"):

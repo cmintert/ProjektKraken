@@ -1,5 +1,6 @@
 """Local image handoff beneath one user-approved folder. No caller-supplied source filenames."""
 
+import hashlib
 import os
 import secrets
 import stat
@@ -163,16 +164,19 @@ class InboxFile:
     folder_id: Identity
     file_id: Identity
     size: int
+    sha256: str = ""
 
     @classmethod
-    def create(cls, folder: Path, folder_id: Identity, size: int) -> "InboxFile":
+    def create(
+        cls, folder: Path, folder_id: Identity, size: int, sha256: str = ""
+    ) -> "InboxFile":
         """Reserve an empty file for in-place writes only."""
         if _directory(folder) != folder_id:
             raise _fail()
         path = folder / (uuid4().hex + ".transfer")
         with path.open("xb") as stream:
             info = os.fstat(stream.fileno())
-        return cls(path, folder_id, (info.st_dev, info.st_ino), size)
+        return cls(path, folder_id, (info.st_dev, info.st_ino), size, sha256.lower())
 
     def check(self) -> None:
         """Reject a substituted file, partial copy or changed directory."""
@@ -206,6 +210,8 @@ class InboxFile:
             ):
                 raise _fail("INBOX_INCOMPLETE")
         self.check()
+        if self.sha256 and hashlib.sha256(data).hexdigest() != self.sha256:
+            raise McpFailure("INVALID_ARGUMENT", "IMAGE_DIGEST")
         return data
 
     def discard(self, *, retire: bool = False) -> None:
@@ -324,7 +330,9 @@ class McpImageInbox:
                 if not secrets.compare_digest(proof.read(), item.nonce.encode("ascii")):
                     raise _fail("INBOX_PROOF_FAILED")
                 return item, None
-            return item, InboxFile.create(proof.path.parent, proof.folder_id, size)
+            return item, InboxFile.create(
+                proof.path.parent, proof.folder_id, size, args.get("sha256") or ""
+            )
         except McpFailure as failure:
             if item and failure.reason_code in {
                 "INBOX_PARENT_CHANGED",

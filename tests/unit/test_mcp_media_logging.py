@@ -25,9 +25,10 @@ def call(result, tool, arguments, caplog):
 
 
 def test_failed_media_call_logs_its_reason_only(caplog):
-    result = dict(status="ERROR", code="BUSY", reason_code="UPLOAD_QUOTA")
-    text = call(result, "prepare_upload", {"workspace": SECRET}, caplog)
-    assert "tool=prepare_upload status=ERROR code=BUSY reason=UPLOAD_QUOTA" in text
+    result = dict(status="ERROR", code="BUSY", reason_code="IMAGE_QUOTA")
+    text = call(result, "prepare_image_transfer", {"workspace": SECRET}, caplog)
+    assert "tool=prepare_image_transfer status=ERROR code=BUSY" in text
+    assert "reason=IMAGE_QUOTA" in text
     assert SECRET not in text
 
 

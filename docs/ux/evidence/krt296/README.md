@@ -1,5 +1,11 @@
 # KRT-296 managed upload evidence
 
+**Superseded on 2026-12-28.** The direct upload described here was removed in
+KRT-298, because the sandbox of the ChatGPT desktop app blocks connections to the
+same computer. These results used the older Codex sandbox and are kept as a record.
+The measurement script and package probe are in the Git history from `ee496158`. The
+founder acceptance steps below no longer apply.
+
 Recorded on 2026-12-27 for the changes on top of `54710fdc`. Founder acceptance and
 independent review are **not yet recorded**.
 

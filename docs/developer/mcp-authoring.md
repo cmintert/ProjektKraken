@@ -59,62 +59,13 @@ An error field such as `operations[1].lore_date` uses the original zero-based
 array position. Recover an uncertain submission with `get_changeset_status`
 using the same profile, world and idempotency key before any retry.
 
-### Upload a local file
-
-`prepare_upload(purpose, byte_count, sha256)` is the preferred route. It
-needs the `media` group and no shared folder. The client must reach the
-Kraken computer's loopback address. WSL2 in its default network mode and
-other machines cannot.
-
-1. Compute the size and SHA-256 in one shell call.
-2. Call `prepare_upload` with purpose `gallery_image` or `map_background`.
-   Preparing the same file again in the same session returns the same upload.
-3. Replace `<FILE>` in the returned command and run it. It needs `curl`, asks
-   for the stored offset, sends the rest, retries a lost connection up to four times and
-   prints one line.
-
-| Line starts with | Meaning |
-| --- | --- |
-| `OK` | The checksum matched. The line contains the `staged_image_id`. |
-| `PENDING` | Staging took longer than 25 seconds. Poll `get_image_import_status`. |
-| `INTERRUPTED` | Run the same command again. |
-| `ERROR` | A reason and the next step. |
-
-The route (`src/integrations/mcp/upload_route.py`) answers `HEAD` and `PATCH`
-at `/upload/<import_id>` on the MCP port. It keeps the `Host` and `Origin`
-checks but refuses the session bearer. Each upload has its own token, fixed to
-one connected process, purpose, length and digest. Two uploads run at once. A transfer
-ends after 10 idle seconds or 120 seconds in total and can then resume.
-
-`src/services/mcp_uploads.py` holds partial files as delete-on-close temporary
-files in local application data. Revocation, expiry after one hour, discard,
-disconnection, a world switch and stopping sharing remove them. So does a
-crash. The next app start removes what a power cut left behind. Declared sizes
-count toward the 256 MiB quota and the limit of 20 jobs per client. Kraken
-checks the digest first and the session and permission again before staging.
-
-Gallery images become WebP. Map backgrounds keep their exact bytes. They must
-be static PNG, JPEG or WebP images of up to 64 million pixels without a camera
-rotation tag, and `attach_image` refuses them. No tool creates a map from one
-yet.
-
-Kraken's log records each media tool call, and each submitted or validated image
-attachment, with its status, code and reason. It also records upload outcomes and
-why staging failed. It never records arguments, paths, tokens or identifiers.
-Search for `MCP media call`, `MCP upload` and `MCP image staging failed`. A
-client that fails before calling Kraken leaves no such line.
-
-Keep transfers cheap for the client's model: never return file bytes, never
-add progress output, and tell clients to trust the checksum instead of opening
-the image. The limit is 2,000 tokens per transfer. Measurements are in
-`docs/ux/evidence/krt296/README.md`.
-
 ### Transfer a local image through a shared folder
 
-Use this when the client cannot run the upload command. If `media` is allowed, check
-`get_capabilities.data.media_import.transfer_state`. For `unconfigured`,
-ask the user to choose an image folder in Kraken. Only the Integrations page
-can change it, and it serves every assistant. A client cannot supply a source filename.
+Every assistant hands over images through a folder on the Kraken computer. If
+`media` is allowed, check `get_capabilities.data.media_import.transfer_state`.
+For `unconfigured`, ask the user to choose an image folder in Kraken. Only the
+Integrations page can change it, and it serves every assistant. A client cannot
+supply a source filename.
 
 1. Call `prepare_image_transfer(workspace)` with an existing absolute local
    directory under that parent. Write the returned `challenge` as ASCII
@@ -122,13 +73,35 @@ can change it, and it serves every assistant. A client cannot supply a source fi
 2. Call `verify_image_transfer(transfer_id)` within 120 seconds. Reuse the
    verified ID only in this workspace and session. Preparing another workspace
    invalidates the previous ID and unfinished reservations.
-3. Call `prepare_image_import(transfer_id, byte_count)` for each raster file
-   up to 32 MiB. Write exactly that many bytes in place. Avoid atomic replacement
-   and hard links. Keep the image bytes out of MCP arguments.
+3. Call `prepare_image_import(transfer_id, byte_count, sha256, purpose)` for
+   each raster file up to 32 MiB. Write exactly that many bytes in place. Avoid
+   atomic replacement and hard links. Keep the image bytes out of MCP arguments.
 4. Call `stage_image(import_id)`, poll `get_image_import_status`, and submit
    `attach_image` with the staged image ID. Normal validation, quota, review
    and undo rules apply. If the sandbox cannot write the destination, use
    `request_image_selection` or the private reservation without arguments.
+
+`purpose` is `gallery_image` by default. Gallery images become WebP, and their
+`sha256` is optional. A `map_background` needs `sha256` and keeps its exact
+bytes. It must be a static PNG, JPEG or WebP image of up to 64 million pixels
+without a camera rotation tag, and `attach_image` refuses it. No tool creates a
+map from one yet. A failed job reports `reason_code` and `suggested_action`.
+
+There is no upload over HTTP. The client's sandbox decides whether its commands
+can reach the Kraken computer's loopback address, and the Codex `mxc` sandbox
+blocks it. An earlier upload route was removed for this reason before any
+release. It is in the Git history from `ee496158`.
+
+Kraken's log records each media tool call, and each submitted or validated image
+attachment, with its status, code and reason. It also records why staging
+failed. It never records arguments, paths, tokens or identifiers. Search for
+`MCP media call` and `MCP image staging failed`. A client that fails before
+calling Kraken leaves no such line.
+
+Keep transfers cheap for the client's model: never return file bytes, and tell
+clients to trust the checksum instead of opening the image. The server
+instructions tell clients to save a generated picture before displaying it,
+because some clients cannot turn a displayed picture back into a file.
 
 Run `python -m scripts.benchmark_mcp_authoring` for the local synthetic probe.
 The Windows run used a fresh SQLite database per case, a worker thread,

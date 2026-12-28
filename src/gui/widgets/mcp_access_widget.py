@@ -149,8 +149,9 @@ class McpAccessWidget(QWidget):
     def _build_folder(self) -> None:
         self._heading("Image folder (optional)")
         self._caption(
-            "Only for assistants that cannot send images directly. Choose the "
-            "folder that contains their workspaces."
+            "Assistants hand over images through this folder. Choose the folder that "
+            "contains their workspaces. Without it, you can still select images "
+            "yourself when an assistant asks."
         )
         self.folder = self._caption("No folder chosen.")
         self.choose_folder = declare_inspection(

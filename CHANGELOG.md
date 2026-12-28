@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** a645c0c9
+**Commit:** fe12deea
 ---
 
 # Changelog
@@ -11,17 +11,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Removed
+
+- *(2026-12-28)* **Direct uploads from AI assistants**. Removed the `prepare_upload` tool, its local upload route and its storage before any release. The ChatGPT desktop app's sandbox blocks such connections. Pictures go through the image folder or Kraken's picker. Replaces KRT-293 to KRT-295. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
 ### Added
 
-- *(2026-12-28)* **Media transfer diagnostics**. Kraken's log now shows each image transfer call, upload outcome and staging failure with its reason, without paths, tokens or identifiers. The upload tool now tells an assistant to save generated pictures as files and, without a file path, to ask for a saved copy instead of recreating the picture, which can then be chosen in Kraken's picker. A direct upload that gets no answer now points to the shared-folder route.
+- *(2026-12-28)* **Map backgrounds through the image folder**. An assistant can hand over a map background through the shared image folder. Kraken requires its checksum and keeps it unchanged. It must be a static PNG, JPEG or WebP image of up to 64 million pixels without a camera rotation tag. No tool creates a map from one yet. The checksum is optional for gallery images. The packaged application checks both. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
-- *(2026-12-27)* **Managed upload package check**. The packaged application now proves that an interrupted upload resumes, a map background keeps its exact bytes, and expiry or revoked access removes a partial file. Added a script that measures uploads from real Codex sessions, and an acceptance script. [KRT-296](https://linear.app/projektkraken/issue/KRT-296)
-
-- *(2026-12-27)* **Uploads for galleries and maps**. An uploaded picture is converted for the gallery, or kept unchanged as a map background. Map backgrounds must be static PNG, JPEG or WebP images of up to 64 million pixels without a camera rotation tag. No tool creates a map from one yet. [KRT-295](https://linear.app/projektkraken/issue/KRT-295)
-
-- *(2026-12-27)* **Direct uploads from AI assistants**. An assistant can send a picture of up to 32 MiB straight to Kraken on the same computer with the new `prepare_upload` tool, without a shared folder. The upload resumes after an interruption, and the picture does not pass through the conversation. It needs media access. [KRT-294](https://linear.app/projektkraken/issue/KRT-294)
-
-- *(2026-12-27)* **Private storage for uploads**. Unfinished uploads stay outside worlds and are removed when they expire, when access or sharing ends, or at the next start. [KRT-293](https://linear.app/projektkraken/issue/KRT-293)
+- *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to save a generated picture as a file before showing it, and to ask for a saved copy instead of regenerating a picture. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
 - *(2026-12-27)* **Event-bound border package check**. The packaged application now proves that borders on two maps follow a moved Event and survive Event deletion, undo, redo, reopening and backup restore. Added a comparison that upgrades a schema 12 world copy and fails on any missing or changed dated state, and a fictional world with an acceptance script. [KRT-290](https://linear.app/projektkraken/issue/KRT-290)
 

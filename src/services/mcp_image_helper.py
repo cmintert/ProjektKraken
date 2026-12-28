@@ -95,7 +95,7 @@ def media_main() -> None:
 def _inspect_map(data: bytes) -> dict[str, Any]:
     """Decode completely, but report facts only so the bytes stay unchanged."""
     if len(data) > 32 * 1024 * 1024:
-        return {"reason": "UPLOAD_LIMIT"}
+        return {"reason": "IMAGE_LIMIT"}
     try:
         with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
             if source.width * source.height > MAX_PIXELS:

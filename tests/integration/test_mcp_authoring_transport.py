@@ -165,7 +165,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         selections_requested = []
         host.select_images.connect(selections_requested.append)
         _media_roundtrip(call, qtbot, key, tmp_path)
-        _upload_roundtrip(call, qtbot, key, tmp_path)
+        _map_roundtrip(call, qtbot, key, tmp_path)
         assert not selections_requested
         # A new assistant process needs no further approval.
         monkeypatch.setattr(connector, "_instance", "c" * 64)
@@ -343,6 +343,7 @@ def _reviewed_case(call, host, commands, qtbot, explorer):
 
 
 def _media_roundtrip(call, qtbot, owner, tmp_path):
+    import hashlib
     import os
     import shutil
     from pathlib import Path
@@ -367,6 +368,7 @@ def _media_roundtrip(call, qtbot, owner, tmp_path):
         "prepare_image_import",
         transfer_id=token,
         byte_count=Path(source).stat().st_size,
+        sha256=hashlib.sha256(Path(source).read_bytes()).hexdigest(),
     )
     assert reserved["status"] == "OK", reserved
     dest = Path(reserved["data"]["destination"])
@@ -412,40 +414,37 @@ def _media_roundtrip(call, qtbot, owner, tmp_path):
     )
 
 
-def _upload_roundtrip(call, qtbot, owner, tmp_path):
-    """Run the returned command in a real shell, then attach without polling."""
+def _map_roundtrip(call, qtbot, owner, tmp_path):
+    """Stage a map background unchanged. It never becomes a gallery image."""
     import hashlib
-    import subprocess
+    from io import BytesIO
+    from pathlib import Path
 
     from PIL import Image
 
-    source = tmp_path / "upload source.png"
-    Image.effect_noise((400, 300), 80).save(source)
-    data = source.read_bytes()
-    prepared = call(
-        "prepare_upload",
-        purpose="gallery_image",
-        byte_count=len(data),
-        sha256=hashlib.sha256(data).hexdigest().upper(),
-    )
-    assert prepared["status"] == "OK", prepared
-    shell = (
-        ["powershell", "-NoProfile", "-Command"]
-        if prepared["data"]["shell"] == "powershell"
-        else ["sh", "-c"]
-    )
-    command = prepared["data"]["command"].replace("<FILE>", str(source))
-    done = {}
-    caller = threading.Thread(
-        target=lambda: done.update(
-            line=subprocess.run(
-                [*shell, command], capture_output=True, text=True, timeout=60
-            ).stdout.strip()
-        )
-    )
-    caller.start()
-    qtbot.waitUntil(lambda: not caller.is_alive(), timeout=60000)
-    assert done["line"].startswith("OK checksum matched"), done
+    workspace = tmp_path / "assistant"
+    proof = call("prepare_image_transfer", workspace=str(workspace))["data"]
+    Path(proof["destination"]).write_bytes(proof["challenge"].encode("ascii"))
+    token = proof["transfer_id"]
+    assert call("verify_image_transfer", transfer_id=token)["status"] == "OK"
+    buffer = BytesIO()
+    Image.effect_noise((400, 300), 80).save(buffer, "PNG")
+    data = buffer.getvalue()
+    declared = dict(transfer_id=token, byte_count=len(data), purpose="map_background")
+    refused = call("prepare_image_import", **declared)
+    assert refused["reason_code"] == "IMAGE_DIGEST_FORMAT", refused
+    digest = hashlib.sha256(data).hexdigest()
+    job = call("prepare_image_import", **declared, sha256=digest)["data"]
+    Path(job["destination"]).write_bytes(data)
+    assert call("stage_image", import_id=job["import_id"])["status"] == "OK"
+    for _ in range(100):
+        status = call("get_image_import_status", import_id=job["import_id"])["data"]
+        if status["state"] != "processing":
+            break
+        qtbot.wait(80)
+    assert status["state"] == "ready", status
+    (image,) = status["images"]
+    assert image["digest"] == digest and image["format"] == "PNG"
     saved = call("get_authoring_baseline", kind="entity", id=owner)["data"]
     qtbot.wait(220)
     result = call(
@@ -453,19 +452,17 @@ def _upload_roundtrip(call, qtbot, owner, tmp_path):
         mode="commit",
         changeset=dict(
             world_id="test",
-            title="Upload",
+            title="Map",
             version=1,
-            idempotency_key="upload",
+            idempotency_key="map",
             operations=[
                 dict(
                     operation="attach_image",
                     owner=dict(kind="entity", id=owner),
                     expected_revision=saved["gallery_revision"],
-                    staged_image_id=done["line"].rpartition("=")[2],
+                    staged_image_id=image["staged_image_id"],
                 )
             ],
         ),
     )
-    assert result["status"] == "OK", result
-    assert result["data"]["attachments"][0]["dimensions"] == [400, 300]
-    assert not list((tmp_path / "local" / "mcp-uploads").glob("*"))
+    assert result["reason_code"] == "STAGED_IMAGE", result

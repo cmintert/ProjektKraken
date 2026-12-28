@@ -530,12 +530,12 @@ def test_v9_proposals_survive_upgrade(tmp_path, monkeypatch):
         db.close()
 
 
-def test_uploaded_image_attaches_undoes_and_redoes(tmp_path, qtbot, monkeypatch):
+def test_transferred_image_attaches_undoes_and_redoes(tmp_path, qtbot):
     import hashlib
+    from pathlib import Path
 
-    from src.services import mcp_media
+    from src.services.mcp_inbox import ApprovedParent
 
-    monkeypatch.setattr(mcp_media, "import_root", lambda: tmp_path / "local")
     db, history = _open(tmp_path)
     try:
         auth = Authority()
@@ -544,15 +544,34 @@ def test_uploaded_image_attaches_undoes_and_redoes(tmp_path, qtbot, monkeypatch)
         source = tmp_path / "source.png"
         Image.effect_noise((90, 70), 50).save(source)
         data = source.read_bytes()
-        key, upload = auth.media.reserve_upload(
-            ("client", "sid", 1), len(data), hashlib.sha256(data).hexdigest()
+        workspace = tmp_path / "assistant"
+        workspace.mkdir()
+        auth.media.set_parent(ApprovedParent.select(str(workspace)))
+        task = AuthoringTask(lambda: db, lambda _: auth)
+
+        def call(tool, **arguments):
+            request = _request(db, [])
+            return task.dispatch({**request, "tool": tool, "arguments": arguments})
+
+        proof = call("prepare_image_transfer", workspace=str(workspace))
+        Path(proof["destination"]).write_bytes(proof["challenge"].encode("ascii"))
+        transfer = proof["transfer_id"]
+        call("verify_image_transfer", transfer_id=transfer)
+        key = call(
+            "prepare_image_import",
+            transfer_id=transfer,
+            byte_count=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
         )
-        upload.append(0, data)
-        auth.finish_upload(key, upload.token)
+        Path(key["destination"]).write_bytes(data)
+        job = dict(import_id=key["import_id"])
+        call("stage_image", **job)
         qtbot.waitUntil(
-            lambda: bool(auth.upload_result(key, upload.token)), timeout=30000
+            lambda: call("get_image_import_status", **job)["state"] == "ready",
+            timeout=30000,
         )
-        request = _request(db, [auth.upload_result(key, upload.token)])
+        (image,) = call("get_image_import_status", **job)["images"]
+        request = _request(db, [image["staged_image_id"]])
         request["arguments"]["mode"] = "commit"
         ready = []
         task = AuthoringTask(lambda: db, lambda _: auth)

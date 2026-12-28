@@ -1,4 +1,4 @@
-"""One user-approved local folder for assistants that cannot upload directly."""
+"""One user-approved local folder through which assistants hand over images."""
 
 import json
 from pathlib import Path
