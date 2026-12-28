@@ -8,7 +8,10 @@ import os
 
 UPLOAD_PREFIX = "/upload/"
 _INTERRUPTED = "INTERRUPTED: run the same command again"
-_SILENT = "ERROR: no answer from Kraken, check get_capabilities before retrying"
+_SILENT = (
+    "ERROR: no answer from Kraken to this command. If get_capabilities still works, "
+    "use prepare_image_transfer"
+)
 _CHANGED = "ERROR: file missing or size differs from byte_count"
 
 # -q ignores user curl settings and -g keeps brackets in file names literal.

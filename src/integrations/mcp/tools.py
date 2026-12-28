@@ -444,8 +444,11 @@ def _media_tools(
         with <FILE> replaced. It prints one line. If interrupted, run it again.
         OK means Kraken verified the checksum, so do not open the image to check.
         Use the staged_image_id in attach_image. A map_background is staged only.
-        If you have no file path, for example for a picture only attached to the
-        chat, do not recreate it. Ask the user for the path of a saved copy.
+        Save a generated picture to a file as soon as you create it. If you cannot
+        get a picture as a file in one attempt, including one attached or shown in
+        the chat, stop. Do not write download scripts or regenerate it. Ask the
+        user to save it, then give you the path or pick it through
+        request_image_selection.
         """
         return await call(
             "prepare_upload",
@@ -498,8 +501,10 @@ def _media_tools(
     @server.tool(annotations=media)
     @tool_adapter
     async def request_image_selection() -> dict[str, Any]:
-        """Open Kraken's picker only for images the user wants to select manually.
-        For generated art use prepare_upload. Poll the returned import_id.
+        """Open Kraken's picker so the user can select a saved image. Use it when the
+        user wants to choose, or when you have no file path for a picture, including
+        generated art. If you have the file, use prepare_upload. Poll the returned
+        import_id.
         """
         return await call("request_image_selection", {})
 

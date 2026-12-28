@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** b2f600bb
+**Commit:** 3a3a9218
 ---
 
 # Changelog
@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- *(2026-12-28)* **Media transfer diagnostics**. Kraken's log now shows each image transfer call, upload outcome and staging failure with its reason, without paths, tokens or identifiers. The upload tool now tells an assistant to ask for a saved file when a picture is only attached to the chat.
+- *(2026-12-28)* **Media transfer diagnostics**. Kraken's log now shows each image transfer call, upload outcome and staging failure with its reason, without paths, tokens or identifiers. The upload tool now tells an assistant to save generated pictures as files and, without a file path, to ask for a saved copy instead of recreating the picture, which can then be chosen in Kraken's picker. A direct upload that gets no answer now points to the shared-folder route.
 
 - *(2026-12-27)* **Managed upload package check**. The packaged application now proves that an interrupted upload resumes, a map background keeps its exact bytes, and expiry or revoked access removes a partial file. Added a script that measures uploads from real Codex sessions, and an acceptance script. [KRT-296](https://linear.app/projektkraken/issue/KRT-296)
 
