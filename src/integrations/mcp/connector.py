@@ -16,7 +16,7 @@ from mcp.client.streamable_http import streamable_http_client
 from src.core.mcp_access import DEADLINE_SECONDS, failure
 from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.errors import bridge_failure
-from src.integrations.mcp.tools import create_catalogue
+from src.integrations.mcp.tools import IMAGE_WAIT_SECONDS, create_catalogue
 
 _instance = secrets.token_hex(32)
 _identity = ""
@@ -215,7 +215,7 @@ def main() -> None:
     _arguments[:] = sys.argv[1:]
     logging.basicConfig(level=logging.CRITICAL)
     try:
-        create_catalogue(forward).run(transport="stdio")
+        create_catalogue(forward, IMAGE_WAIT_SECONDS).run(transport="stdio")
     finally:
         asyncio.run(_disconnect())
 

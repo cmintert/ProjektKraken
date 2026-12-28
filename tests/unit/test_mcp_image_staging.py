@@ -12,6 +12,7 @@ import pytest
 from PIL import Image
 
 from src.core.mcp_access import MEDIA_TOOLS, McpFailure
+from src.integrations.mcp import tools
 from src.integrations.mcp.tools import create_catalogue
 from src.services import mcp_media
 from src.services.mcp_authority import Authority
@@ -256,6 +257,35 @@ def test_tool_passes_declaration_and_never_drops_a_map():
     # Without a verified folder a map would silently become a gallery image.
     assert not use(purpose=MAP)
     assert not use(sha256="0" * 64)
+
+
+@pytest.mark.parametrize(
+    "wait,replies,expected",
+    [
+        (5.0, ["selecting", "processing", "ready"], 3),
+        (5.0, ["selecting", "cancelled"], 2),
+        (5.0, [None], 1),  # An error result has no state and returns at once.
+        (0.0, ["selecting"], 1),
+        (0.05, ["selecting"] * 50, None),
+    ],
+)
+def test_status_waits_for_the_users_choice(monkeypatch, wait, replies, expected):
+    monkeypatch.setattr(tools, "_IMAGE_POLL_SECONDS", 0.01)
+    seen = []
+
+    async def reply(tool, arguments):
+        state = replies[len(seen)]
+        seen.append(state)
+        if state is None:
+            return {"status": "UNAVAILABLE"}
+        return {"status": "OK", "data": {"state": state}}
+
+    server = create_catalogue(reply, wait)
+    asyncio.run(server.call_tool("get_image_import_status", {"import_id": "i"}))
+    if expected is None:
+        assert 1 < len(seen) < len(replies)
+    else:
+        assert len(seen) == expected
 
 
 def test_no_direct_upload_remains():

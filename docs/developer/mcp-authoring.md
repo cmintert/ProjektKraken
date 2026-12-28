@@ -100,8 +100,14 @@ calling Kraken leaves no such line.
 
 Keep transfers cheap for the client's model: never return file bytes, and tell
 clients to trust the checksum instead of opening the image. The server
-instructions tell clients to save a generated picture before displaying it,
-because some clients cannot turn a displayed picture back into a file.
+instructions tell clients to display a generated picture, ask the user to save
+it, and then call `request_image_selection`. Extracting the image data in the
+client is unreliable and can exhaust the conversation's context.
+
+Kraken cannot notify a client that the user has picked an image. In the
+connector, `get_image_import_status` therefore checks every two seconds and
+returns when the state is final or after 40 seconds. A client that connects to
+Kraken's HTTP server directly gets the current state at once and must poll.
 
 Run `python -m scripts.benchmark_mcp_authoring` for the local synthetic probe.
 The Windows run used a fresh SQLite database per case, a worker thread,

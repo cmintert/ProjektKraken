@@ -133,7 +133,8 @@ files. A client with access to Kraken’s private import folder can still use
 
 If the client cannot copy files, save the artwork locally and ask the client
 to call `request_image_selection`. Select the images in Kraken. The picker
-does not send your original paths to the assistant.
+does not send your original paths to the assistant. The assistant waits up to
+40 seconds for your choice. If it stops waiting, write to it after picking.
 
 Poll `get_image_import_status` until ready. For each image use `attach_image`
 in a changeset with its `staged_image_id`, optional caption, and an owner

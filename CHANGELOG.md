@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** fe12deea
+**Commit:** 3093c638
 ---
 
 # Changelog
@@ -19,7 +19,7 @@ All notable changes to this project will be documented in this file.
 
 - *(2026-12-28)* **Map backgrounds through the image folder**. An assistant can hand over a map background through the shared image folder. Kraken requires its checksum and keeps it unchanged. It must be a static PNG, JPEG or WebP image of up to 64 million pixels without a camera rotation tag. No tool creates a map from one yet. The checksum is optional for gallery images. The packaged application checks both. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
-- *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to save a generated picture as a file before showing it, and to ask for a saved copy instead of regenerating a picture. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+- *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to show a generated picture, ask you to save it and then open Kraken's picker, instead of extracting the image data themselves or regenerating the picture. An assistant now waits up to 40 seconds for your choice in the picker instead of stopping at once. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
 - *(2026-12-27)* **Event-bound border package check**. The packaged application now proves that borders on two maps follow a moved Event and survive Event deletion, undo, redo, reopening and backup restore. Added a comparison that upgrades a schema 12 world copy and fails on any missing or changed dated state, and a fictional world with an acceptance script. [KRT-290](https://linear.app/projektkraken/issue/KRT-290)
 

@@ -1,5 +1,7 @@
 """A single fixed MCP catalogue shared by the HTTP server and stdio connector."""
 
+import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal, TypedDict
 
@@ -11,6 +13,10 @@ from src.integrations.mcp.changeset_schema import Changeset
 from src.integrations.mcp.generation_tools import register_generation_tools
 from src.integrations.mcp.results import preconditions, tool_adapter
 
+# Below the usual 60 second tool limit of clients, including one last slow call.
+IMAGE_WAIT_SECONDS = 40.0
+_IMAGE_POLL_SECONDS = 2.0
+
 
 class ObjectRequest(TypedDict):
     """One stable Entity/Event identity in a bounded object batch."""
@@ -21,8 +27,12 @@ class ObjectRequest(TypedDict):
 
 def create_catalogue(
     call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
+    image_wait: float = 0.0,
 ) -> MCPServer:
-    """Expose a fixed catalogue. Kraken checks access on each authoring call."""
+    """Expose a fixed catalogue. Kraken checks access on each authoring call.
+
+    Only the connector sets image_wait: Kraken's own requests have a short deadline.
+    """
     original_call = call
 
     async def invoke(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -43,10 +53,12 @@ def create_catalogue(
             "connection.identity, authoring.mode and operation_permissions. "
             "For CONFIGURE_CONNECTOR_PROFILE use Kraken Settings > Integrations > "
             "Connect an assistant, then restart the client. "
-            "Kraken attaches pictures from files. When you generate a picture, keep "
-            "the generator's result, save its image data as a file in your workspace "
-            "and only then display it. Do not regenerate a picture or write download "
-            "scripts to get a file. "
+            "Kraken attaches pictures from files. When you generate a picture, only "
+            "display it and ask the user to save it. Once they have, call "
+            "request_image_selection so they can pick it. Never read, print, encode "
+            "or save the generated image data yourself: it is millions of characters "
+            "and can end the conversation. Do not regenerate a picture to get a file. "
+            "For a picture that is already a file, use prepare_image_transfer. "
             "Generation experiments require local opt-in. There are no run or "
             "experiment-count quotas. Poll job IDs; evaluate outputs in the conversation."
             " Optional compact results use data.content and data.references. "
@@ -61,7 +73,7 @@ def create_catalogue(
         open_world_hint=False,
     )
     register_generation_tools(server, call)
-    _media_tools(server, call, annotations)
+    _media_tools(server, call, annotations, image_wait)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -417,6 +429,7 @@ def _media_tools(
     server: MCPServer,
     call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
     annotations: ToolAnnotations,
+    image_wait: float,
 ) -> None:
     media = ToolAnnotations(
         read_only_hint=False, destructive_hint=False, open_world_hint=False
@@ -482,8 +495,8 @@ def _media_tools(
     async def request_image_selection() -> dict[str, Any]:
         """Open Kraken's picker so the user can select a saved image. Use it when the
         user wants to choose, or when you have no file path for a picture, including
-        generated art. If you have the file, use prepare_image_transfer. Poll the
-        returned import_id.
+        generated art. If you have the file, use prepare_image_transfer. Then call
+        get_image_import_status in the same turn: it waits for the user's choice.
         """
         return await call("request_image_selection", {})
 
@@ -491,9 +504,21 @@ def _media_tools(
     @tool_adapter
     async def get_image_import_status(import_id: str) -> dict[str, Any]:
         """Poll until ready, failed or cancelled. Ready images have staged_image_id.
-        A failure has reason_code and suggested_action.
+        A failure has reason_code and suggested_action. One call may wait 40 seconds.
+        If the state is still selecting, call again. If you must end your turn, ask
+        the user to write to you after picking: Kraken cannot notify you.
         """
-        return await call("get_image_import_status", dict(import_id=import_id))
+        deadline = time.monotonic() + image_wait
+        while True:
+            result = await call("get_image_import_status", dict(import_id=import_id))
+            data = result.get("data")
+            state = data.get("state") if isinstance(data, dict) else None
+            if (
+                state not in ("selecting", "processing")
+                or time.monotonic() + _IMAGE_POLL_SECONDS > deadline
+            ):
+                return result
+            await asyncio.sleep(_IMAGE_POLL_SECONDS)
 
     @server.tool(annotations=media)
     @tool_adapter
