@@ -69,8 +69,8 @@ def measure(payload: str) -> dict[str, Any]:
         db.connect()
         try:
             auth = Authority()
-            auth.request("client", "sid", "direct", ["create"])
-            auth.decide("sid", "allow", 0)
+            auth.set_policy("direct", ["create"])
+            auth.admit("client", "sid")
             task = AuthoringTask(lambda: db, lambda generation: auth)
             ready: list[dict[str, Any]] = []
             task.ready.connect(ready.append)

@@ -1,5 +1,6 @@
 """Transport-independent limits and failures for optional world sharing."""
 
+from dataclasses import dataclass
 from typing import Any
 
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
@@ -34,7 +35,6 @@ TOOLS = (
         "get_time_context",
         "browse_relationships",
         "get_capabilities",
-        "request_capabilities",
         "validate_changeset",
         "submit_changeset",
         "get_changeset_status",
@@ -61,10 +61,10 @@ TOOLS = (
     )
 )
 DISCLOSURE = (
-    "Sharing lets all local clients under your account read saved lore, "
-    "calendar, relationships and live time. They may send it to their "
-    "provider. Stopping cannot retract shared content. Editing requires "
-    "separate approval for each session. Controls take effect immediately."
+    "Every AI assistant set up on this computer gets the access below, in "
+    "every world. Assistants can always read saved records, relationships, "
+    "calendars and the current time, and may send them to their provider. "
+    "Changes on this page apply immediately."
 )
 
 
@@ -79,9 +79,58 @@ OPERATION_GROUPS = {
 }
 
 
+AUTHORING_GROUPS = ("create", "modify", "media")
+
+
 def permitted_operations(groups: tuple[str, ...]) -> list[str]:
-    """List the operation names covered by this session's native decision."""
+    """List the operation names covered by the allowed groups."""
     return [op for op, group in OPERATION_GROUPS.items() if group in groups]
+
+
+@dataclass(frozen=True)
+class AccessPolicy:
+    """The single set of permissions for all assistants and worlds."""
+
+    enabled: bool = False
+    scopes: tuple[str, ...] = ()
+    groups: tuple[str, ...] = ()
+    review: bool = False
+
+    @property
+    def mode(self) -> str:
+        """Name the effective authoring mode reported to assistants."""
+        if not self.groups:
+            return "read"
+        return "reviewed" if self.review else "direct"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Describe every choice for storage and presentation."""
+        return dict(
+            enabled=self.enabled,
+            scopes=list(self.scopes),
+            groups=list(self.groups),
+            review=self.review,
+        )
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "AccessPolicy":
+        """Allow only recognised choices. Anything malformed stays off."""
+        if not isinstance(data, dict):
+            return cls()
+
+        def known(name: str, names: tuple[str, ...]) -> tuple[str, ...]:
+            chosen = data.get(name)
+            if not isinstance(chosen, (list, tuple)):
+                return ()
+            return tuple(key for key in names if key in chosen)
+
+        return cls(
+            enabled=data.get("enabled") is True,
+            scopes=known("scopes", SHARING_SCOPES),
+            groups=known("groups", AUTHORING_GROUPS),
+            # Only an explicit false skips review.
+            review=data.get("review", False) is not False,
+        )
 
 
 class McpFailure(ValueError):
@@ -116,7 +165,7 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "INVALID_DATE": "supply_valid_lore_day",
         "PROTOCOL_ERROR": "check_connector_version",
         "INTERNAL_ERROR": "report_local_error",
-        "SCOPE_DISABLED": "enable_scope_locally",
+        "SCOPE_DISABLED": "ask_user_to_allow_this_in_kraken_settings_integrations",
     }
     reasons = {
         "UNAVAILABLE": "NO_ACTIVE_SESSION",
@@ -154,8 +203,8 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "STALE_GALLERY": "review_gallery_changes_before_retry",
         "OPERATION_LIMIT": "reduce_batch_size_without_splitting_atomic_changes",
         "REQUEST_TOO_LARGE": "reduce_encoded_request_size",
-        "REQUEST_CAPABILITIES": "request_missing_groups_then_check_get_capabilities",
-        "REQUEST_ALREADY_SENT": "check_get_capabilities_and_wait_for_native_decision",
+        "NOT_ALLOWED_IN_SETTINGS": "ask_user_to_allow_this_in_kraken_settings_integrations",
+        "ACCESS_CHANGED": "check_get_capabilities_then_retry",
         "REVALIDATE_CHANGESET": "compare_original_read_with_current_record_before_retry",
         "CONFIGURE_CONNECTOR_PROFILE": "open_kraken_integrations_client_connections_then_restart_client",
         "PROFILE_CONFLICT": "resolve_profile_in_kraken_client_connections",

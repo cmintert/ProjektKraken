@@ -218,19 +218,14 @@ class MediaQueue:
                 if job.owner[1] == sid and job.inbox_file and job.state != "ready":
                     self._drop(key, retire=True)
 
-    def set_parent(self, client: str, parent: ApprovedParent | None) -> None:
-        """Only native setup can change the profile's approved root."""
+    def set_parent(self, parent: ApprovedParent | None) -> None:
+        """Only native setup can change the approved root."""
         with self.lock, self.inbox.lock:
-            old = self.inbox.parents.get(client)
-            if old == parent:
+            if self.inbox.parent == parent:
                 return
-            for sid, item in list(self.inbox.sessions.items()):
-                if item.client == client:
-                    self.reset_transfer(sid)
-            if parent:
-                self.inbox.parents[client] = parent
-            else:
-                self.inbox.parents.pop(client, None)
+            for sid in list(self.inbox.sessions):
+                self.reset_transfer(sid)
+            self.inbox.parent = parent
 
     def admit_transfer(
         self,
@@ -240,10 +235,10 @@ class MediaQueue:
         reserved: InboxFile | None,
         pending_bytes: int,
     ) -> dict[str, Any]:
-        """Publish only after a second authority check under the grant lock."""
+        """Publish only after a second authority check under its lock."""
         client, sid, _ = owner
         with self.lock, self.inbox.lock:
-            if self.inbox.parents.get(client) != item.parent:
+            if self.inbox.parent != item.parent:
                 raise McpFailure("UNAVAILABLE", "INBOX_PARENT_CHANGED")
             if tool == "prepare_image_transfer":
                 self.reset_transfer(sid)

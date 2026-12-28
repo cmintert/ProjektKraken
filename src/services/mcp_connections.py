@@ -3,6 +3,7 @@
 import re
 import threading
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
@@ -81,13 +82,15 @@ class Connections:
         with self._lock:
             self._seen.clear()
 
-    def snapshot(self, grants: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-        """Join current decisions by full session ID and return only public codes."""
+    def snapshot(
+        self, describe: Callable[[str, str], dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Join effective access and return only public codes."""
         with self._lock:
             items = list(reversed(self._seen.values()))
         rows = []
         for seen, client, sid, info in items:
-            grant = grants.get(sid, {})
+            access = describe(client, sid)
             age = int(time.monotonic() - seen)
             rows.append(
                 dict(
@@ -96,9 +99,8 @@ class Connections:
                     session=sid[:12],
                     age=age,
                     stale=age >= _IDLE_SECONDS,
-                    mode=grant.get("mode", "read"),
-                    pending=bool(grant.get("pending")),
-                    groups=list(grant.get("groups", [])),
+                    mode=access["mode"],
+                    groups=access["groups"],
                 )
             )
         return rows

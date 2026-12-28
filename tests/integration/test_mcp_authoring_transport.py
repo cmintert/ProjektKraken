@@ -1,6 +1,7 @@
 """Exercise authenticated SDK calls through Qt, real history and SQLite."""
 
 import asyncio
+import json
 import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -83,7 +84,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         monkeypatch.setattr(
             "src.services.mcp_media.import_root", lambda: tmp_path / "local"
         )
-        host.set_scopes(["attachments", "images"])
+        host.set_access(["attachments", "images"])
         host.enable()
         qtbot.waitUntil(lambda: host.snapshot()["state"] == "Active", timeout=8000)
         if reviewed:
@@ -115,14 +116,11 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert explorer.list_widget.model().rowCount() == 0
         capabilities = call("get_capabilities")["data"]
         assert capabilities["connection"]["identity"] == "identified"
-        assert not host.snapshot()["authors"]
         observed = host.snapshot()["connections"][0]
         assert observed["session"] == capabilities["authoring"]["session"]
         assert observed["client"] and observed["mode"] == "read"
-        request = call("request_capabilities", mode="direct", groups=["create"])
-        assert request["status"] == "OK", request
-        sid = next(iter(host.snapshot()["authors"]))
-        _confirm_authoring(qtbot, host, sid, tmp_path)
+        assert denied["reason_code"] == "NOT_ALLOWED_IN_SETTINGS"
+        access = _allow_in_settings(qtbot, host, tmp_path)
         assert (
             call("get_capabilities")["data"]["media_import"]["transfer_state"]
             == "unverified"
@@ -169,10 +167,9 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         _media_roundtrip(call, qtbot, key, tmp_path)
         _upload_roundtrip(call, qtbot, key, tmp_path)
         assert not selections_requested
-        assert host.snapshot()["authors"][sid]["decision"] == 1
-        assert not host.snapshot()["authors"][sid]["pending"]
+        # A new assistant process needs no further approval.
         monkeypatch.setattr(connector, "_instance", "c" * 64)
-        assert not call("get_capabilities")["data"]["saved_world_writes"]
+        assert call("get_capabilities")["data"]["saved_world_writes"]
         monkeypatch.setattr(connector, "_instance", "b" * 64)
         qtbot.wait(220)
         proposal = dict(
@@ -189,7 +186,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         )
         draft = call("submit_changeset", mode="propose", changeset=proposal)
         assert draft["data"]["outcome"] == "proposed"
-        host.decide(sid, "revoke", 1)
+        access.update(dict(access.policy.to_dict(), groups=[]))
         assert (
             call("submit_changeset", mode="commit", changeset=data)["status"]
             == "PERMISSION_DENIED"
@@ -197,11 +194,11 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         with qtbot.waitSignal(
             host.changed,
             timeout=3000,
-            check_params_cb=lambda state: not state["authors"],
+            check_params_cb=lambda state: len(state["connections"]) == 1,
         ):
             asyncio.run(connector._disconnect())
         assert not call("get_capabilities")["data"]["saved_world_writes"]
-        host.stop()
+        access.turn_off()
         qtbot.waitUntil(lambda: host.snapshot()["state"] == "Off", timeout=5000)
 
         def review(action, **kwargs):
@@ -231,27 +228,30 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert thread.wait(5000)
 
 
-def _confirm_authoring(qtbot, host, sid, tmp_path):
-    """Use the ordinary settings confirmation without selecting extra groups."""
-    from src.gui.widgets.mcp_access_widget import McpAccessWidget
-
-    form = McpAccessWidget()
-    qtbot.addWidget(form)
+def _allow_in_settings(qtbot, host, tmp_path):
+    """Use the ordinary Integrations page once, as the user would."""
     from PySide6.QtCore import QSettings
 
-    host.inboxes.settings = QSettings(
-        str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat
-    )
-    form.inbox_requested.connect(host.inboxes.choose)
-    form.decision.connect(host.authorize)
-    host.changed.connect(form.render_state)
-    form.render_state(host.snapshot())
-    assert form.panels[sid].checks["media"].isChecked()
-    panel = form.panels[sid]
-    panel.inbox_requested.emit(dict(panel.identity, folder=str(tmp_path)))
-    qtbot.waitUntil(lambda: host.snapshot()["inboxes"][sid]["state"] == "unverified")
-    assert form.panels[sid] is panel
-    panel.apply.click()
+    from src.app.coordinators.mcp_access_controller import KEY, AccessController
+    from src.core.mcp_access import AccessPolicy
+    from src.gui.widgets.mcp_access_widget import McpAccessWidget
+
+    settings = QSettings(str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat)
+    policy = AccessPolicy(enabled=True, scopes=("attachments", "images"))
+    settings.setValue(KEY, json.dumps(policy.to_dict()))
+    form = McpAccessWidget()
+    qtbot.addWidget(form)
+    access = AccessController(host, form, settings)
+    access.changed.connect(form.render_state)
+    form.policy_changed.connect(access.update)
+    form.folder_chosen.connect(access.folder.choose)
+    form.render_state(access.snapshot())
+    with qtbot.waitSignal(access.folder.changed):
+        form.folder_chosen.emit(str(tmp_path))
+    form.group_boxes["create"].click()
+    form.group_boxes["media"].click()
+    assert host.snapshot()["state"] == "Active"
+    return access
 
 
 def _reviewed_case(call, host, commands, qtbot, explorer):
@@ -301,13 +301,8 @@ def _reviewed_case(call, host, commands, qtbot, explorer):
 
     caps = call("get_capabilities")["data"]
     assert caps["connection"]["identity"] == "identified"
-    assert "request_capabilities" in caps["tools"]
-    assert (
-        call("request_capabilities", mode="reviewed", groups=["create"])["status"]
-        == "OK"
-    )
-    sid = next(iter(host.snapshot()["authors"]))
-    host.decide(sid, "allow", 0)
+    assert "request_capabilities" not in caps["tools"]
+    host.set_access(["attachments", "images"], "reviewed", ["create"])
     for tool in ("get_capabilities", "get_active_world", "get_world_overview"):
         info = call(tool)["data"]
         assert info["authoring"]["mode"] == "reviewed"
@@ -340,7 +335,7 @@ def _reviewed_case(call, host, commands, qtbot, explorer):
     with qtbot.waitSignal(commands.history_changed, timeout=5000):
         commands.redo()
     assert model.rowCount() == 10
-    host.decide(sid, "revoke", 1)
+    host.set_access(["attachments", "images"])
     assert (
         call("submit_changeset", mode="propose", changeset=data)["status"]
         == "PERMISSION_DENIED"

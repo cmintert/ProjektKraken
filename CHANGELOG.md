@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** 3a3a9218
+**Commit:** a645c0c9
 ---
 
 # Changelog
@@ -109,6 +109,8 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-22)* **Project Explorer (KRT-260)**. Refresh Entities and Events after multi-record MCP changesets, undo and redo. Added regression tests for direct commits, reviewed changes and restored history.
 
 ### Changed
+
+- *(2026-12-28)* **One page for AI assistant permissions**. **Integrations** now has a fixed order: AI access, what assistants can read, what they can change, image folder, connect an assistant and activity. You set permissions once for all assistants and worlds, and changes apply immediately. AI access stays on across restarts and world changes until you turn it off. Assistants can no longer request access, so nothing appears for you to approve, except changes you choose to hold for review. Earlier remembered options and image folders are not carried over. [KRT-297](https://linear.app/projektkraken/issue/KRT-297)
 
 - *(2026-12-26)* **Agent guidance**. Told agents that do not auto-discover
   `.agents/skills/` to check skill descriptions before starting a task and follow

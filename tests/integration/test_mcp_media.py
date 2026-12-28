@@ -127,8 +127,8 @@ def _restored(history, stack):
 def test_reviewed_media_after_restart(tmp_path, qtbot, init_theme_manager):
     db, history = _open(tmp_path)
     auth = Authority()
-    auth.request("client", "sid", "reviewed", ["create", "media"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("reviewed", ["create", "media"])
+    auth.admit("client", "sid")
     tokens = _stage(qtbot, tmp_path, auth)
     r = _request(db, tokens)
     task = AuthoringTask(lambda: db, lambda _: auth)
@@ -247,8 +247,8 @@ def test_failed_batch_has_no_partial_files(tmp_path, qtbot, monkeypatch, reason)
     db, history = _open(tmp_path)
     try:
         auth = Authority()
-        auth.request("client", "sid", "direct", ["media", "create"])
-        auth.decide("sid", "allow", 0)
+        auth.set_policy("direct", ["media", "create"])
+        auth.admit("client", "sid")
         tokens = _stage(qtbot, tmp_path, auth)
         r = _request(db, tokens)
         r["arguments"]["mode"] = "commit"
@@ -263,7 +263,7 @@ def test_failed_batch_has_no_partial_files(tmp_path, qtbot, monkeypatch, reason)
             task.dispatch(r)
             cmd = _take(ready)
             if reason == "revoked":
-                auth.decide("sid", "revoke", 1)
+                auth.set_policy("read", [])
             else:
 
                 def fail(*args):
@@ -301,8 +301,8 @@ def _crash(root, when):
     root = Path(root)
     db, history = _open(root)
     auth = Authority()
-    auth.request("client", "sid", "direct", ["media", "create"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("direct", ["media", "create"])
+    auth.admit("client", "sid")
     image = root / "input.png"
     Image.new("RGB", (80, 48), "blue").save(image)
     auth.media.jobs["staged"] = Job(
@@ -360,8 +360,8 @@ def test_stale_gallery_and_session_isolation(tmp_path, qtbot):
 
     db, _ = _open(tmp_path)
     auth = Authority()
-    auth.request("client", "sid", "direct", ["media"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("direct", ["media"])
+    auth.admit("client", "sid")
     try:
         entity = Entity(name="Captain", type="Person")
         db.insert_entity(entity)
@@ -448,8 +448,8 @@ def test_expiry_discard_revoke_and_limits(tmp_path, monkeypatch):
 
     monkeypatch.setattr(mcp_media, "import_root", lambda: tmp_path)
     auth = Authority()
-    auth.request("client", "sid", "reviewed", ["media"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("reviewed", ["media"])
+    auth.admit("client", "sid")
     who = ("client", "sid", 1)
     for action in ("expire", "discard", "revoke"):
         job = auth.media.request(who, "prepare_image_import", {})
@@ -462,7 +462,7 @@ def test_expiry_discard_revoke_and_limits(tmp_path, monkeypatch):
         elif action == "discard":
             auth.media.request(who, "discard_staged_image", dict(import_id=key))
         else:
-            auth.decide("sid", "revoke", 1)
+            auth.set_policy("read", [])
         assert not path.exists()
         with pytest.raises(McpFailure):
             auth.media.request(who, "get_image_import_status", dict(import_id=key))
@@ -477,8 +477,8 @@ def test_rejection_releases_private_blobs(tmp_path, qtbot):
     db, _ = _open(tmp_path)
     try:
         auth = Authority()
-        auth.request("client", "sid", "reviewed", ["media", "create"])
-        auth.decide("sid", "allow", 0)
+        auth.set_policy("reviewed", ["media", "create"])
+        auth.admit("client", "sid")
         tokens = _stage(qtbot, tmp_path, auth)
         task = AuthoringTask(lambda: db, lambda _: auth)
         request = _request(db, tokens)
@@ -539,8 +539,8 @@ def test_uploaded_image_attaches_undoes_and_redoes(tmp_path, qtbot, monkeypatch)
     db, history = _open(tmp_path)
     try:
         auth = Authority()
-        auth.request("client", "sid", "direct", ["create", "media"])
-        auth.decide("sid", "allow", 0)
+        auth.set_policy("direct", ["create", "media"])
+        auth.admit("client", "sid")
         source = tmp_path / "source.png"
         Image.effect_noise((90, 70), 50).save(source)
         data = source.read_bytes()

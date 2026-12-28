@@ -10,7 +10,7 @@ from src.gui.widgets.mcp_clients import ClientControls
 from src.services.mcp_client_profiles import CLIENTS, prepare
 
 _GUIDANCE = {
-    "anonymous": "Unidentified connector · Read only. For editing, upgrade the configuration and reconnect.",
+    "anonymous": "Unidentified connector · Read only. To allow changes, upgrade the configuration and reconnect.",
     "conflict": "Conflicting profile names. Resolve the configuration and restart the client.",
     "invalid": "Invalid launch profile. Check the connector settings.",
     "keyring_unavailable": "Credential storage unavailable. Unlock the operating system keyring and try again.",
@@ -25,17 +25,13 @@ def _describe(row: dict[str, Any], details: bool = False) -> str:
     if row["identity"] == "identified":
         mode = {
             "read": "Read only",
-            "reviewed": "Review changes",
-            "direct": "Allow editing · Editing authorised",
+            "reviewed": "Changes wait for review",
+            "direct": "Changes apply directly",
         }[row["mode"]]
         connection = "Last seen" if row["stale"] else "Connected"
         text = f"{connection} · Identified client {row['client']} · Session {row['session']}\n{mode}"
         if row["groups"]:
             text += " (" + ", ".join(row["groups"]) + ")"
-        if row["pending"]:
-            text += " · Request pending below"
-        elif row["mode"] == "read" and not row["stale"]:
-            text += " · Ask the assistant to request authoring"
     else:
         text = _GUIDANCE[row["identity"]]
     if details:
@@ -46,7 +42,7 @@ def _describe(row: dict[str, Any], details: bool = False) -> str:
 
 
 class ClientSetupController(QObject):
-    """Save only on explicit consent and never grant session access here."""
+    """Save only on explicit consent and never change assistant access here."""
 
     def __init__(
         self, view: ClientControls, snapshot: Callable[[], dict[str, Any]] | None = None
@@ -75,9 +71,9 @@ class ClientSetupController(QObject):
         rows = state.get("connections", [])
         if state.get("state") != "Active":
             message = (
-                "Sharing is off. Enable sharing to check a connection."
+                "AI access is off. Turn it on to check a connection."
                 if state.get("state") == "Off"
-                else "Waiting for sharing to become active."
+                else "Waiting for AI access to start."
             )
         elif not rows:
             message = "Waiting for assistant. No connector observed. Ask the assistant to check Kraken capabilities. Restart the client if you just changed its configuration."
@@ -85,12 +81,11 @@ class ClientSetupController(QObject):
             message = "Latest client activity\n" + _describe(rows[0])
         self.view.live.setText(message)
         self.view.history.setText(
-            "\n\n".join(_describe(row, True) for row in rows)
-            or "No recent calls during this sharing session."
+            "\n\n".join(_describe(row, True) for row in rows) or "No recent calls."
         )
 
     def refresh(self) -> None:
-        """Read configuration without creating a keyring entry or enabling sharing."""
+        """Read configuration without creating a keyring entry or changing access."""
         view = self.view
         if self.snapshot:
             self.render(self.snapshot())
@@ -128,7 +123,7 @@ class ClientSetupController(QObject):
         elif setup.installed:
             state = "Anonymous read-only connector. Upgrade to identify this assistant."
         else:
-            state = "No connector configured. Each connection starts read only."
+            state = "No connector configured."
         if setup.disabled:
             state += f" Connector disabled in {client}."
         view.status.setText(state)
@@ -151,7 +146,7 @@ class ClientSetupController(QObject):
             if setup.profile:
                 action += f" with profile {setup.profile}"
             if not self.view.confirm(
-                f"{action} in {client}?\n\n{setup.path}\n\nThis saves immediately. Sharing and authoring permissions stay unchanged."
+                f"{action} in {client}?\n\n{setup.path}\n\nThis saves immediately. Assistant permissions stay unchanged."
             ):
                 return
             setup.save()

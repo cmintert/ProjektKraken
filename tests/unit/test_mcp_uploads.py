@@ -105,8 +105,8 @@ def test_terminal_rejection_removes_file(media, folder, monkeypatch, fault):
 @pytest.mark.parametrize("end", ["expire", "discard", "purge", "revoke", "close"])
 def test_every_ending_removes_partial_file(folder, end):
     auth = Authority()
-    auth.request("codex", "session", "reviewed", ["media"])
-    auth.decide("session", "allow", 0)
+    auth.set_policy("reviewed", ["media"])
+    auth.admit("codex", "session")
     key, upload = reserve(auth.media)
     upload.append(0, DATA[:100])
     if end == "expire":
@@ -117,7 +117,7 @@ def test_every_ending_removes_partial_file(folder, end):
     elif end == "purge":
         auth.disconnect("session")
     elif end == "revoke":
-        auth.decide("session", "revoke", 1)
+        auth.set_policy("read", [])
     else:
         auth.close()
     assert not auth.media.jobs
@@ -178,12 +178,13 @@ def test_uploads_share_client_job_limit(media):
 
 def test_upload_survives_unrelated_permission_change(folder):
     auth = Authority()
-    auth.request("codex", "session", "reviewed", ["media"])
-    auth.decide("session", "allow", 0)
+    auth.set_policy("reviewed", ["media"])
+    auth.admit("codex", "session")
     key, upload = reserve(auth.media)
     upload.append(0, DATA[:100])
-    auth.request("codex", "session", "reviewed", ["create"])
-    auth.decide("session", "allow", 1)
+    auth.set_policy("direct", ["create", "media"])
+    auth.set_policy("reviewed", ["media"])
+    auth.admit("codex", "session")
     upload.append(100, DATA[100:])
     assert upload.read() == DATA
     assert auth.media.jobs[key].owner[2] == auth.sessions["session"].epoch

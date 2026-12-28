@@ -53,8 +53,8 @@ class _Probe:
         self.path.write_bytes(self.data)
         self.session = McpSession({"world_id": "package-probe"}, lambda _r: None)
         self.auth = self.session.authority
-        self.auth.request(_OWNER[0], _OWNER[1], "reviewed", ["media"])
-        self.auth.decide(_OWNER[1], "allow", 0)
+        self.auth.set_policy("reviewed", ["media"])
+        self.auth.admit(_OWNER[0], _OWNER[1])
         ready = threading.Event()
         self.server = LocalMcpServer(
             self.session, SessionDiscovery(root / "mcp"), lambda _r: ready.set()
@@ -129,7 +129,7 @@ def probe_uploads() -> dict[str, object]:
             _require(probe.run_command(key, upload) == probe.data, "map bytes changed")
             probe.auth.media.purge()
             probe.end_early(probe.expire)
-            probe.end_early(lambda _key: probe.auth.decide(_OWNER[1], "revoke", 1))
+            probe.end_early(lambda _key: probe.auth.set_policy("read", []))
         finally:
             probe.close()
     return {

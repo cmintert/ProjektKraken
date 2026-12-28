@@ -3,8 +3,9 @@
 At e9254bbe the connector opens a new HTTP client for each call. The server
 uses stateless HTTP and one discovery bearer per sharing generation. Neither a
 connection nor the bearer identifies a logical author. Keep discovery read-only.
-Bind authoring to a separately authenticated connector instance. End grants
-on disconnect or loss of identity continuity. Do not recover grants from disk.
+Bind authoring work to a separately authenticated connector instance and discard
+it on disconnect. Permissions come from one saved access policy (KRT-297), not
+from the connection.
 
 The manifest ID survives a reopen but package import generates a new UUID.
 Bind worker work to the current activation as well as that ID. A path alone
@@ -34,16 +35,24 @@ counts and encoded size independently. Measure actual workload latency before
 release. This baseline does not establish client isolation, crash recovery,
 draft safety or packaged behaviour.
 
-## Session access and workload limits (KRT-261)
+## Access policy and workload limits (KRT-297, KRT-261)
 
-Use `get_capabilities` to match the session code before requesting access.
+`AccessPolicy` in `src/core/mcp_access.py` is the only set of permissions. It
+holds the main switch, read scopes, change groups and whether changes wait for
+review. `AccessController` saves it in local application settings, outside every
+world, and restarts sharing after a restart, world change or failed start. It
+applies to all identified assistants. There is no request tool and no per-session
+decision, by founder decision.
+
+`Authority.check` compares the policy at the time of each step, so widening access
+applies at once. Narrowing gives every connected process a new epoch, which
+invalidates work admitted earlier. Queued reads end with `SCOPE_DISABLED`. A
+refusal returns `NOT_ALLOWED_IN_SETTINGS`. `ACCESS_CHANGED` means the work is
+outdated and can be retried. Connectors without a profile stay read-only.
+
 The active world, overview and capabilities share an authoring snapshot.
-`read_only` means the session cannot submit even a proposal.
-`saved_world_writes` means direct commit is authorised within the listed groups.
-The first native authoring confirmation includes `media` by default. The
-request keeps the original groups. The native preview shows the proposed
-grant, including image access, before the user decides. An explicit opt-out
-survives unrelated extensions. Check the effective groups before importing.
+`read_only` means the assistant cannot submit even a proposal.
+`saved_world_writes` means direct commit is allowed within the listed groups.
 Local generation experiments and preview sharing are independent. Use `operation_permissions` to discover required
 groups. Keep the original `expected_revision` from identified object reads.
 An error field such as `operations[1].lore_date` uses the original zero-based
@@ -53,7 +62,7 @@ using the same profile, world and idempotency key before any retry.
 ### Upload a local file
 
 `prepare_upload(purpose, byte_count, sha256)` is the preferred route. It
-needs the `media` grant and no shared folder. The client must reach the
+needs the `media` group and no shared folder. The client must reach the
 Kraken computer's loopback address. WSL2 in its default network mode and
 other machines cannot.
 
@@ -74,7 +83,7 @@ other machines cannot.
 The route (`src/integrations/mcp/upload_route.py`) answers `HEAD` and `PATCH`
 at `/upload/<import_id>` on the MCP port. It keeps the `Host` and `Origin`
 checks but refuses the session bearer. Each upload has its own token, fixed to
-one session, purpose, length and digest. Two uploads run at once. A transfer
+one connected process, purpose, length and digest. Two uploads run at once. A transfer
 ends after 10 idle seconds or 120 seconds in total and can then resume.
 
 `src/services/mcp_uploads.py` holds partial files as delete-on-close temporary
@@ -102,10 +111,10 @@ the image. The limit is 2,000 tokens per transfer. Measurements are in
 
 ### Transfer a local image through a shared folder
 
-Use this when the client cannot run the upload command. After confirming the effective `media` grant, check
+Use this when the client cannot run the upload command. If `media` is allowed, check
 `get_capabilities.data.media_import.transfer_state`. For `unconfigured`,
-ask the user to select a parent in Kraken. Only the native settings panel
-can change this profile preference. A client cannot supply a source filename.
+ask the user to choose an image folder in Kraken. Only the Integrations page
+can change it, and it serves every assistant. A client cannot supply a source filename.
 
 1. Call `prepare_image_transfer(workspace)` with an existing absolute local
    directory under that parent. Write the returned `challenge` as ASCII
@@ -137,9 +146,7 @@ operation ceiling. It excludes transport and rendering.
 Each cell is one observation. Peak traced allocations ranged from 987 to
 2671 KiB and the longest timer gap was 16 ms. Validation took 8–37 ms, so the
 old 200 ms shared interval could block every immediate submission. Validation,
-submission and status now each retain a separate 200 ms interval. A denial or
-revocation throttles new prompts for 30 seconds. Approved extensions can be
-requested immediately. Repeated covered requests return the current decision.
+submission and status now each retain a separate 200 ms interval.
 
 The middle candidates leave headroom for larger worlds and native proposal
 review. Allow 128 KiB including JSON-RPC overhead and 50 operations. Keep

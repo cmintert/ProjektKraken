@@ -1,7 +1,7 @@
 """Measure managed uploads from real Codex sessions against a disposable world.
 
 Each case is one `codex exec` session in its own folder. Kraken issues every
-upload token. The host approves only the throwaway profiles created here and
+upload token. The host shares only a disposable world, uses throwaway profiles and
 deletes their credentials afterwards. Close Kraken first, because one user can
 publish only one sharing session. Codex keeps the sessions in its own history.
 
@@ -134,8 +134,7 @@ class Run:
     def _run(self) -> None:
         server = "mcp_servers.projektkraken."
         prompt = (
-            "Use the projektkraken MCP server. Request reviewed access with the "
-            "media group. It is approved automatically. Upload artwork.png from "
+            "Use the projektkraken MCP server. Image import is allowed. Upload artwork.png from "
             f"the current folder to Kraken with purpose {self.purpose}. "
             "Reply with only the staged image ID."
         )
@@ -219,15 +218,11 @@ def main() -> None:
     runs = [Run(name, root, executable) for name in options.case or CASES]
     transfers: list[dict[str, int]] = []
     cut_connection({len(r.data) for r in runs if CASES[r.name][2]}, transfers)
-    known = {run.identity for run in runs}
+    host.set_access([], "reviewed", ["media"])
     report: dict[str, Any] = dict(connector="packaged" if executable else "source")
 
     def poll() -> None:
         session = host._session
-        if session:
-            for sid, row in session.authority.rows().items():
-                if row["pending"] and session.authority.sessions[sid].client in known:
-                    host.decide(sid, "allow", row["decision"])
         if host.snapshot()["state"] == "Active" and not report.get("started"):
             report["started"] = True
             for run in runs:

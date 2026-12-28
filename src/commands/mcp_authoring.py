@@ -33,7 +33,7 @@ _PROPOSAL_LIMIT = 20
 
 
 def _permissions(r: dict[str, Any], auth: Authority) -> dict[str, Any]:
-    """Describe only the caller's requested operations, even before a grant."""
+    """Describe only the caller's requested operations, even when disallowed."""
     args = r["arguments"]
     data = args.get("changeset")
     ops = data.get("operations") if isinstance(data, dict) else None
@@ -46,10 +46,10 @@ def _permissions(r: dict[str, Any], auth: Authority) -> dict[str, Any]:
             and isinstance(name := op.get("operation"), str)
             and name in OPERATION_GROUPS
         )
-    grant = auth.describe(r["client"], r["sid"])
+    access = auth.describe(r["client"], r["sid"])
     return dict(
         required_groups=sorted(required),
-        missing_groups=sorted(required.difference(grant["groups"])),
+        missing_groups=sorted(required.difference(access["groups"])),
         required_mode="direct" if args.get("mode") == "commit" else "reviewed",
     )
 

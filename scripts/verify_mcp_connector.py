@@ -88,7 +88,6 @@ async def _exercise(
         "request_image_selection": {},
         "get_image_import_status": {"import_id": "missing"},
         "discard_staged_image": {"import_id": "missing"},
-        "request_capabilities": {"mode": "direct", "groups": ["create"]},
         "validate_changeset": {"changeset": {}},
         "submit_changeset": {"mode": "commit", "changeset": {}},
         "get_changeset_status": {
@@ -98,7 +97,7 @@ async def _exercise(
     }
     for name, args in denied.items():
         response = await client.call_tool(name, args)
-        if name == "request_capabilities":
+        if name == "validate_changeset":
             assert (
                 response.structured_content["reason_code"]
                 == "CONFIGURE_CONNECTOR_PROFILE"
@@ -204,7 +203,6 @@ async def _write_probe(
             assert capabilities["connection"]["identity"] == "identified"
             assert capabilities["authoring"]["client"] == identity[:12]
             assert capabilities["authoring"]["mode"] == "read"
-            assert "request_capabilities" in capabilities["tools"]
             data = dict(
                 world_id="connector-test",
                 version=1,
@@ -219,26 +217,13 @@ async def _write_probe(
             assert (await call("submit_changeset", mode="commit", changeset=data))[
                 "status"
             ] == "PERMISSION_DENIED"
-            response = await call(
-                "request_capabilities", mode="direct", groups=["create"]
-            )
-            assert response["status"] == "OK", response["status"]
-            session = response["data"]["session"]
 
-            async def decide(action: str) -> None:
+            async def allow(mode: str) -> None:
                 done = threading.Event()
-                decisions.put(
-                    (
-                        identity,
-                        session,
-                        action,
-                        done,
-                        ApprovedParent.select(str(workspace)),
-                    )
-                )
+                decisions.put((mode, done, ApprovedParent.select(str(workspace))))
                 assert await asyncio.to_thread(done.wait, 5)
 
-            await decide("allow")
+            await allow("direct")
             validated = await call("validate_changeset", changeset=data)
             assert validated["data"]["required_groups"] == ["create"]
             result = await call("submit_changeset", mode="commit", changeset=data)
@@ -252,9 +237,9 @@ async def _write_probe(
             assert recovered["data"] == result["data"]
             access = (await call("get_capabilities"))["data"]["authoring"]
             assert access["groups"] == ["create", "media"]
-            assert not access["pending"] and access["decision"] == 1
+            assert access["mode"] == "direct" and access["can_commit"]
             await _media_probe(call, executable, result["data"]["ids"]["a"], workspace)
-            await decide("revoke")
+            await allow("read")
             assert (await call("submit_changeset", mode="commit", changeset=data))[
                 "status"
             ] == "PERMISSION_DENIED"
@@ -330,17 +315,15 @@ async def _media_probe(
     assert attachment in str(await call("list_attachments", kind="entity", id=owner))
 
 
+_SCOPES = [s for s in SHARING_SCOPES if s != "generation"]
+
+
 def _decide(coordinator: McpCoordinator, decisions: queue.Queue) -> None:
     if not decisions.empty() and coordinator._session:
-        identity, session, action, done, parent = decisions.get_nowait()
-        for sid, grant in coordinator._session.authority.rows().items():
-            if (
-                sid.startswith(session)
-                and coordinator._session.authority.sessions[sid].client == identity
-            ):
-                coordinator._session.authority.media.set_parent(identity, parent)
-                coordinator.decide(sid, action, grant["decision"])
-                done.set()
+        mode, done, parent = decisions.get_nowait()
+        coordinator.set_image_folder(parent)
+        coordinator.set_access(_SCOPES, mode, ["create", "media"])
+        done.set()
 
 
 def main() -> None:
@@ -433,7 +416,7 @@ def main() -> None:
                 Qt.ConnectionType.QueuedConnection,
                 Q_ARG(str, "connector-test"),
             )
-            coordinator.set_scopes([s for s in SHARING_SCOPES if s != "generation"])
+            coordinator.set_access(_SCOPES)
             coordinator.enable()
         else:
             results["error"] = "Database initialization failed"

@@ -1,4 +1,4 @@
-"""Local, profile-approved image handoff. No caller-supplied source filenames."""
+"""Local image handoff beneath one user-approved folder. No caller-supplied source filenames."""
 
 import os
 import secrets
@@ -248,14 +248,14 @@ class McpImageInbox:
 
     def __init__(self) -> None:
         """Start with no verified workspaces."""
-        self.parents: dict[str, ApprovedParent] = {}
+        self.parent: ApprovedParent | None = None
         self.sessions: dict[str, Transfer] = {}
         self.lock = RLock()
 
     def status(self, client: str, sid: str) -> str:
         """Return a path-free public status."""
         with self.lock:
-            if client not in self.parents:
+            if self.parent is None:
                 return "unconfigured"
             item = self.sessions.get(sid)
             if item and item.client != client:
@@ -269,7 +269,7 @@ class McpImageInbox:
     def prepare(self, client: str, sid: str, workspace: str) -> Transfer:
         """Prepare a fresh proof target beneath the selected local parent."""
         with self.lock:
-            parent = self.parents.get(client)
+            parent = self.parent
         if not parent:
             raise _fail("INBOX_NOT_CONFIGURED")
         path = parent.workspace(workspace)
@@ -301,7 +301,7 @@ class McpImageInbox:
                 not item
                 or item.client != client
                 or item.token != token
-                or item.parent != self.parents.get(client)
+                or item.parent != self.parent
             ):
                 raise _fail("INBOX_VERIFY_REQUIRED")
             if item.ready != ready or (not ready and time.monotonic() >= item.expires):

@@ -1,243 +1,241 @@
-"""Presentation-only controls for explicitly sharing saved world facts."""
+"""One fixed page for everything AI assistants may do in Kraken."""
 
 import json
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QLabel,
+    QPlainTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
-from src.core.mcp_access import DISCLOSURE
+from src.core.mcp_access import AUTHORING_GROUPS, DISCLOSURE, SHARING_SCOPES
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
+from src.gui.utils.theme_connections import connect_theme
 from src.gui.widgets.editor_presentation import DisclosureButton
 from src.gui.widgets.mcp_clients import ClientControls
-from src.gui.widgets.mcp_permissions import SessionPermissions
+from src.gui.widgets.mcp_review import ProposalReview
 from src.gui.widgets.wrapping_buttons import WrappingPushButton
-from src.gui.widgets.wrapping_choices import WrappingCheckBox as QCheckBox
+from src.gui.widgets.wrapping_choices import WrappingCheckBox
+
+_ENABLE = "mcp.enable|integrations.mcp|help-mcp-enable"
+_STOP = "mcp.stop|integrations.mcp|help-mcp-stop"
+_SECTION_GAP = 12
+_ACTIVITY = "mcp.activity|integrations.mcp|help-mcp-activity"
+_SCOPES = {
+    "longform": "Longform structure",
+    "maps": "Maps",
+    "attachments": "Attachment captions and details",
+    "images": "Image previews of the maps and attachments allowed above",
+    "semantic": "Semantic search, using the local model",
+    "generation": "Run local generation experiments",
+}
+_GROUPS = {
+    "create": "Create records",
+    "modify": "Modify records",
+    "media": "Import images",
+}
 
 
 class McpAccessWidget(QWidget):
-    """Emit session intent separately from Settings Apply/Cancel drafts."""
+    """Show saved permissions and live status without holding any authority."""
 
-    decision = Signal(dict)
-    inbox_requested = Signal(dict)
-    remember_changed = Signal(bool)
-    enable_requested = Signal()
-    stop_requested = Signal()
-    scopes_requested = Signal(list)
+    policy_changed = Signal(dict)
+    folder_chosen = Signal(str)
     prepare_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        """Create a compact, keyboard-accessible integration form."""
+        """Create every control up front, so requests never add new ones."""
         super().__init__(parent)
-        layout = QVBoxLayout(self)
-        StyleHelper.apply_standard_list_spacing(layout)
-        heading = QLabel("Local AI access (MCP)")
-        layout.addWidget(heading)
-        self.status = QLabel("Off")
-        self.status.setTextFormat(Qt.TextFormat.PlainText)
-        self.status.setWordWrap(True)
-        layout.addWidget(self.status)
-        self.notice = QLabel(DISCLOSURE)
-        self.notice.setWordWrap(True)
-        self.summary = QLabel()
-        self.summary.setWordWrap(True)
-        self.enable_button = WrappingPushButton("Enable for this session")
-        self.stop_button = WrappingPushButton("Stop sharing")
-        declare_inspection(
-            self.enable_button,
-            "mcp.enable|integrations.mcp|help-mcp-enable",
+        self._layout = QVBoxLayout(self)
+        StyleHelper.apply_standard_list_spacing(self._layout)
+        self._headings: list[QLabel] = []
+        self._captions: list[QLabel] = []
+        self.scope_boxes: dict[str, WrappingCheckBox] = {}
+        self.group_boxes: dict[str, WrappingCheckBox] = {}
+        self._build_access()
+        self._build_reading()
+        self._build_changes()
+        self._build_folder()
+        self._layout.addSpacing(_SECTION_GAP)
+        self.clients = ClientControls(self)
+        self._layout.addWidget(self.clients)
+        self._build_activity()
+        self._heading("Developer experiments")
+        self._caption(
+            "Assistants can run your local model and receive the exact prompts "
+            "and responses."
         )
-        declare_inspection(
-            self.stop_button,
-            "mcp.stop|integrations.mcp|help-mcp-stop",
+        self._choice("generation", _SCOPES["generation"], self.scope_boxes)
+        self._layout.addStretch()
+        connect_theme(self, self._theme)
+        self._theme()
+
+    def _heading(self, text: str) -> None:
+        self._layout.addSpacing(_SECTION_GAP)
+        label = QLabel(text)
+        label.setWordWrap(True)
+        self._headings.append(label)
+        self._layout.addWidget(label)
+
+    def _caption(self, text: str = "") -> QLabel:
+        label = QLabel(text)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        self._captions.append(label)
+        self._layout.addWidget(label)
+        return label
+
+    def _choice(
+        self, key: str, text: str, group: dict[str, WrappingCheckBox]
+    ) -> WrappingCheckBox:
+        box = declare_inspection(WrappingCheckBox(text, self), _ENABLE)
+        box.setAccessibleName(text)
+        box.clicked.connect(self._send)
+        group[key] = box
+        self._layout.addWidget(box)
+        return box
+
+    def _build_access(self) -> None:
+        self._heading("AI access")
+        self.enabled = declare_inspection(
+            WrappingCheckBox("Let AI assistants use Kraken", self), _STOP
         )
-        self.scope_boxes: dict[str, QCheckBox] = {}
-        self._sharing_was_on = False
-        self.preference: dict[str, Any] = {}
-        self.activation = ""
-        self.panels: dict[str, SessionPermissions] = {}
-        self.remember = declare_inspection(
-            QCheckBox("Remember options for this world", self),
-            "mcp.enable|integrations.mcp|help-mcp-enable",
+        self.enabled.clicked.connect(self._send)
+        self._layout.addWidget(self.enabled)
+        self.status = self._caption("Off")
+        self._caption(DISCLOSURE)
+
+    def _build_reading(self) -> None:
+        self._heading("What assistants can read")
+        for key in SHARING_SCOPES:
+            if key != "generation":
+                self._choice(key, _SCOPES[key], self.scope_boxes)
+        self.scope_boxes["semantic"].setToolTip(
+            "Prepared automatically from an installed local model. No downloads."
         )
-        self.remember.clicked.connect(
-            lambda: self.remember_changed.emit(self.remember.isChecked())
-        )
-        self.scope_details = DisclosureButton("Advanced sharing options", self)
-        declare_inspection(
-            self.scope_details, "mcp.enable|integrations.mcp|help-mcp-enable"
-        )
-        self.scope_choices = QWidget(self)
-        choice_layout = QVBoxLayout(self.scope_choices)
-        StyleHelper.apply_standard_list_spacing(choice_layout)
-        self.scope_choices.hide()
-        self.scope_details.toggled.connect(self.scope_choices.setVisible)
-        choice_layout.addWidget(self.remember)
-        for key, text in (
-            ("longform", "Share saved Longform structure"),
-            ("maps", "Share saved map facts"),
-            ("attachments", "Share attachment captions and metadata"),
-            ("images", "Share map and attachment image previews"),
-            ("semantic", "Enable local semantic search"),
-            ("generation", "Allow local generation experiments"),
-        ):
-            if key == "generation":
-                experimental = QLabel(
-                    "Developer experiments · Local generation lets clients run "
-                    "inference and receive the exact prompts and responses. "
-                    "This option always resets."
-                )
-                experimental.setWordWrap(True)
-                choice_layout.addWidget(experimental)
-            checkbox = declare_inspection(
-                QCheckBox(text, self.scope_choices),
-                "mcp.enable|integrations.mcp|help-mcp-enable",
-            )
-            checkbox.setAccessibleName(text)
-            self.scope_boxes[key] = checkbox
-            choice_layout.addWidget(checkbox)
-            checkbox.toggled.connect(self._summary)
-        self.prepare_button = WrappingPushButton("Retry semantic preparation")
-        self.prepare_button.setToolTip(
-            "Use an already-installed local model for this session. No downloads."
-        )
-        declare_inspection(
-            self.prepare_button, "mcp.enable|integrations.mcp|help-mcp-enable"
+        self.semantic = self._caption()
+        self.semantic.hide()
+        self.prepare_button = declare_inspection(
+            WrappingPushButton("Retry semantic search"), _ENABLE
         )
         self.prepare_button.clicked.connect(self.prepare_requested.emit)
-        choice_layout.addWidget(self.prepare_button)
-        self.enable_button.clicked.connect(self._enable)
-        self.stop_button.clicked.connect(self.stop_requested.emit)
-        layout.addWidget(self.notice)
-        layout.addWidget(self.summary)
-        layout.addWidget(self.stop_button)
-        self.permission_heading = QLabel(
-            "Access by assistant session · Match the session code before confirming."
-        )
-        self.permission_heading.setWordWrap(True)
-        self.permission_heading.hide()
-        layout.addWidget(self.permission_heading)
-        self.authors = QVBoxLayout()
-        self.rows: dict[str, Any] = {}
-        layout.addLayout(self.authors)
-        from src.gui.widgets.mcp_review import ProposalReview
+        self.prepare_button.hide()
+        self._layout.addWidget(self.prepare_button)
 
+    def _build_changes(self) -> None:
+        self._heading("What assistants can change")
+        for key in AUTHORING_GROUPS:
+            self._choice(key, _GROUPS[key], self.group_boxes)
+        self.review_mode = declare_inspection(QComboBox(), _ENABLE)
+        self.review_mode.setAccessibleName("How assistant changes are applied")
+        self.review_mode.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.review_mode.addItem("Apply changes directly", False)
+        self.review_mode.addItem("Hold changes for my review", True)
+        self.review_mode.activated.connect(self._send)
+        self._layout.addWidget(self.review_mode)
+        self._caption("Undo reverses everything an assistant changed in one step.")
         self.review = ProposalReview(self)
-        layout.addWidget(self.review)
         self.review.hide()
-        self.clients = ClientControls(self)
-        layout.addWidget(self.clients)
-        layout.addWidget(self.enable_button)
-        layout.addWidget(self.scope_details)
-        layout.addWidget(self.scope_choices)
-        self._summary()
-        self.details = DisclosureButton("Activity details", self)
-        declare_inspection(
-            self.details, "mcp.activity|integrations.mcp|help-mcp-activity"
+        self._layout.addWidget(self.review)
+
+    def _build_folder(self) -> None:
+        self._heading("Image folder (optional)")
+        self._caption(
+            "Only for assistants that cannot send images directly. Choose the "
+            "folder that contains their workspaces."
         )
-        self.activity = declare_inspection(
-            QPlainTextEdit(), "mcp.activity|integrations.mcp|help-mcp-activity"
+        self.folder = self._caption("No folder chosen.")
+        self.choose_folder = declare_inspection(
+            WrappingPushButton("Choose folder"), _ENABLE
         )
+        self.forget_folder = declare_inspection(
+            WrappingPushButton("Forget folder"), _ENABLE
+        )
+        self.choose_folder.clicked.connect(self._pick_folder)
+        self.forget_folder.clicked.connect(lambda: self.folder_chosen.emit(""))
+        self.forget_folder.setEnabled(False)
+        self._layout.addWidget(self.choose_folder)
+        self._layout.addWidget(self.forget_folder)
+
+    def _build_activity(self) -> None:
+        self._heading("Activity")
+        self.details = declare_inspection(
+            DisclosureButton("Activity details", self), _ACTIVITY
+        )
+        self.activity = declare_inspection(QPlainTextEdit(), _ACTIVITY)
         self.activity.setReadOnly(True)
-        self.activity.setAccessibleName("Local MCP activity")
+        self.activity.setAccessibleName("AI assistant activity")
         self.activity.hide()
         self.details.toggled.connect(self.activity.setVisible)
-        layout.addWidget(self.details)
-        layout.addWidget(self.activity)
-        layout.addStretch()
+        self._layout.addWidget(self.details)
+        self._layout.addWidget(self.activity)
 
-    def _enable(self) -> None:
-        self.scopes_requested.emit(
-            [key for key, box in self.scope_boxes.items() if box.isChecked()]
+    def _theme(self) -> None:
+        for heading in self._headings:
+            heading.setStyleSheet(StyleHelper.get_section_header_style())
+        for caption in self._captions:
+            caption.setStyleSheet(StyleHelper.get_supporting_caption_style())
+        for button in (self.choose_folder, self.forget_folder, self.prepare_button):
+            button.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
+
+    def _send(self) -> None:
+        self.policy_changed.emit(
+            dict(
+                enabled=self.enabled.isChecked(),
+                scopes=[k for k, box in self.scope_boxes.items() if box.isChecked()],
+                groups=[k for k, box in self.group_boxes.items() if box.isChecked()],
+                review=self.review_mode.currentData(),
+            )
         )
-        self.enable_requested.emit()
 
-    def _summary(self) -> None:
-        scopes = [key for key, box in self.scope_boxes.items() if box.isChecked()]
-        self.summary.setText("Additional sharing · " + (", ".join(scopes) or "None"))
-
-    def render_authors(self, rows: dict[str, Any], activation: str = "") -> None:
-        """Keep drafts and focus on unaffected sessions across refreshes."""
-        self.permission_heading.setVisible(bool(rows))
-        for sid, panel in list(self.panels.items()):
-            # Qt converts nested tuples to lists during signal delivery.
-            if activation != self.activation or json.dumps(
-                rows.get(sid), sort_keys=True
-            ) != json.dumps(panel.row, sort_keys=True):
-                self.authors.removeWidget(panel)
-                panel.hide()
-                panel.deleteLater()
-                del self.panels[sid]
-        self.activation = activation
-        self.rows = rows
-        for sid, row in rows.items():
-            if sid not in self.panels:
-                panel = SessionPermissions(sid, row, activation, self.preference, self)
-                panel.selected.connect(self.decision.emit)
-                panel.inbox_requested.connect(self.inbox_requested.emit)
-                self.panels[sid] = panel
-                self.authors.addWidget(panel)
+    def _pick_folder(self) -> None:
+        dialog = QFileDialog(self, "Choose the folder for assistant images")
+        dialog.setFileMode(QFileDialog.FileMode.Directory)
+        dialog.setOption(QFileDialog.Option.ShowDirsOnly)
+        dialog.setOption(QFileDialog.Option.DontResolveSymlinks)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.fileSelected.connect(self.folder_chosen.emit)
+        dialog.open()
 
     def render_state(self, state: dict[str, Any]) -> None:
-        """Render detached state without persisting preferences or reading data."""
-        self.status.setText(
-            f"{state['state']} — {state['world_name']}\n{state['message']}".rstrip()
-        )
-        self.notice.setText(
-            DISCLOSURE
-            if state["state"] == "Off"
-            else "All local clients can read shared content. Editing is session-specific."
-        )
-        self.enable_button.setVisible(state["state"] == "Off")
-        self.stop_button.setVisible(state["state"] != "Off")
-        self.enable_button.setEnabled(state["state"] == "Off" and state["available"])
-        self.enable_button.setToolTip(
-            "Share saved facts for this session"
-            if state["available"]
-            else "Open a world before enabling local AI access"
-        )
-        self.render_authors(state.get("authors", {}), state.get("activation", ""))
-        for sid, panel in self.panels.items():
-            panel.render_inbox(state.get("inboxes", {}).get(sid, {}))
-        self.stop_button.setEnabled(state["state"] in {"Starting", "Active"})
-        if state["state"] == "Off" and self._sharing_was_on:
-            for key, box in self.scope_boxes.items():
-                if key == "generation" or not self.remember.isChecked():
-                    box.setChecked(False)
-        self._sharing_was_on = state["state"] != "Off"
+        """Show saved choices and live status. Rendering never changes access."""
+        policy = state["policy"]
+        self.enabled.setChecked(policy["enabled"])
         for key, box in self.scope_boxes.items():
-            if state["state"] in {"Starting", "Active"}:
-                box.setChecked(key in state.get("scopes", []))
-            box.setEnabled(state["state"] == "Off")
-            box.setToolTip(
-                "Applies only to this session"
-                if state["state"] == "Off"
-                else "Stop sharing before changing content scopes"
-            )
-        self.scope_boxes["images"].setToolTip(
-            "Also requires map facts or attachment metadata sharing"
-        )
-        self.scope_boxes["semantic"].setToolTip(
-            "Automatically prepares the installed local model when sharing starts. "
-            "Saved changes refresh it automatically. No downloads."
-        )
-        retry = (
-            state["state"] == "Active"
-            and "semantic" in state.get("scopes", [])
-            and state.get("semantic_state") == "unavailable"
-        )
-        self.prepare_button.setVisible(retry)
-        self.prepare_button.setEnabled(retry)
-        self.prepare_button.setToolTip(
-            "Use an already-installed local model. No downloads; Stop sharing cancels preparation."
-            if state["state"] == "Active" and "semantic" in state.get("scopes", [])
-            else "Enable local semantic search for this session first"
-        )
-        if "semantic" in state.get("scopes", []):
-            self.status.setText(
-                self.status.text()
-                + "\nSemantic search: "
-                + state.get("semantic_state", "unprepared")
-            )
+            box.setChecked(key in policy["scopes"])
+        for key, box in self.group_boxes.items():
+            box.setChecked(key in policy["groups"])
+        self.review_mode.setCurrentIndex(int(policy["review"]))
+        self.status.setText(self._describe(state))
+        semantic = state.get("semantic_state", "unprepared")
+        sharing = state["state"] == "Active" and "semantic" in policy["scopes"]
+        self.semantic.setText(f"Semantic search: {semantic}")
+        self.semantic.setVisible(sharing)
+        self.prepare_button.setVisible(sharing and semantic == "unavailable")
+        folder = state.get("image_folder", "")
+        text = folder or "No folder chosen."
+        if state.get("image_folder_failed"):
+            text = "That folder cannot be used. Choose a local folder.\n" + text
+        self.folder.setText(text)
+        self.forget_folder.setEnabled(bool(folder))
         self.activity.setPlainText(json.dumps(state["activity"], indent=2))
+
+    @staticmethod
+    def _describe(state: dict[str, Any]) -> str:
+        if not state["policy"]["enabled"]:
+            return "Off"
+        if state["state"] == "Active":
+            return f"On · {state['world_name']}"
+        if state["message"]:
+            return str(state["message"])
+        if not state["available"]:
+            return "On · Waiting for a world to open"
+        return "Starting…"

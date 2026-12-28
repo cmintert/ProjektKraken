@@ -82,7 +82,7 @@ def test_refuse_unverified_configuration(local, client, bad):
     assert local.read_text() == bad
 
 
-def test_settings_to_relay_requires_explicit_save_and_separate_grant(
+def test_settings_to_relay_requires_explicit_save_and_separate_permission(
     local, qtbot, init_theme_manager, monkeypatch
 ):
     form = McpAccessWidget()
@@ -178,7 +178,7 @@ def test_connection_check_does_not_launch_or_infer_client(
     controller = ClientSetupController(view, lambda: state)
     form.resize(360, 900)
     form.show()
-    assert "Sharing is off" in view.live.text()
+    assert "AI access is off" in view.live.text()
     state["state"] = "Active"
     view.check.setFocus()
     qtbot.keyClick(view.check, Qt.Key.Key_Space)
@@ -201,13 +201,12 @@ def test_connection_check_does_not_launch_or_infer_client(
         session="654321",
         mode="reviewed",
         groups=["create"],
-        pending=True,
     )
     for theme in isolated_theme_manager.themes:
         isolated_theme_manager.set_theme(theme, persist=False)
         controller.render(state)
-        assert "654321" in view.live.text() and "pending" in view.live.text()
-        assert "Review changes" in view.history.text()
+        assert "654321" in view.live.text()
+        assert "wait for review" in view.history.text()
         assert view.width() <= 360
         assert view.check.isEnabled()
     state["connections"].clear()

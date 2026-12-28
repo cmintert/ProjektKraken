@@ -41,9 +41,11 @@ class McpSession:
         world: dict[str, str],
         dispatch: Callable[[dict[str, Any]], None],
         scopes: tuple[str, ...] = (),
+        mode: str = "read",
+        groups: tuple[str, ...] = (),
     ) -> None:
-        """Capture immutable world context when the user explicitly enables access."""
-        self.authority = Authority()
+        """Capture immutable world context and the access policy in force."""
+        self.authority = Authority(mode, groups)
         self.connections = Connections()
         self.disconnected = threading.Event()
         self.world = dict(world)
@@ -104,7 +106,7 @@ class McpSession:
                 "deadline": self._pending[identifier][0],
                 "client": client,
                 "sid": sid,
-                "epoch": self.authority.describe(client, sid)["epoch"],
+                "epoch": self.authority.admit(client, sid),
                 **self.world,
                 "generation": self.generation,
                 "request_id": identifier,

@@ -46,8 +46,8 @@ class Host:
         self.folder = root / "local" / "mcp-uploads"
         self.session = McpSession({"world_id": "w"}, lambda request: None)
         self.auth = self.session.authority
-        self.auth.request("client", "sid", "reviewed", ["media"])
-        self.auth.decide("sid", "allow", 0)
+        self.auth.set_policy("reviewed", ["media"])
+        self.auth.admit("client", "sid")
         ready = threading.Event()
         self.server = LocalMcpServer(
             self.session, SessionDiscovery(root / "mcp"), lambda _result: ready.set()
@@ -321,7 +321,7 @@ def test_ending_during_transfer_leaves_nothing(host, end):
     until(lambda: upload.received > 0)
     media = host.auth.media
     if end == "revoke":
-        host.auth.decide("sid", "revoke", 1)
+        host.auth.set_policy("read", [])
     elif end == "expire":
         media.jobs[key].expires = 0
         media.purge(expired_only=True)
@@ -349,7 +349,7 @@ def test_permission_is_rechecked_after_verification(host, monkeypatch):
 
     def revoke_while_hashing():
         data = original()
-        host.auth.decide("sid", "revoke", 1)
+        host.auth.set_policy("read", [])
         return data
 
     monkeypatch.setattr(upload, "read", revoke_while_hashing)
@@ -358,10 +358,10 @@ def test_permission_is_rechecked_after_verification(host, monkeypatch):
     assert not host.auth.media.jobs
 
 
-def test_changed_grant_is_checked_without_purge(host):
+def test_withdrawn_access_is_checked_without_purge(host):
     """Do not rely on file removal alone to enforce the permission."""
     key, upload = host.reserve()
-    host.auth.sessions["sid"].groups = ("create",)
+    host.auth.groups = ("create",)
     with pytest.raises(McpFailure, match="PERMISSION_DENIED"):
         host.auth.finish_upload(key, upload.token)
     assert host.send(key, upload.token, DATA).status_code == 403
@@ -515,7 +515,7 @@ def test_revocation_while_staging_discards_result(host, monkeypatch):
 
     def revoked(source):
         entered.set()
-        host.auth.decide("sid", "revoke", 1)
+        host.auth.set_policy("read", [])
         return original(source)
 
     monkeypatch.setattr(mcp_media, "normalize", revoked)

@@ -5,12 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QEvent, QObject, QSettings, Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMenu
 
+from src.app.coordinators.mcp_access_controller import AccessController
 from src.app.coordinators.mcp_client_setup import ClientSetupController
 from src.app.coordinators.mcp_coordinator import McpCoordinator
-from src.app.coordinators.mcp_preferences import SharingPreferences
 from src.core.settings import WINDOW_SETTINGS_APP, WINDOW_SETTINGS_KEY
 from src.gui.utils.settings_navigation import request_settings
 from src.gui.utils.style_helper import StyleHelper
@@ -25,23 +25,19 @@ if TYPE_CHECKING:
     from src.gui.widgets.settings_center import SettingsCenter
 
 
-class _CloseAccess(QObject):
-    """Revoke on a close attempt before database shutdown can begin."""
-
-    def __init__(self, coordinator: McpCoordinator) -> None:
-        super().__init__(coordinator)
-        self.coordinator = coordinator
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
-        """Never intercept or change the ordinary draft/close decisions."""
-        if event.type() == QEvent.Type.Close:
-            self.coordinator.stop()
-        return False
-
-
 def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordinator:
     """Supply only world snapshots, DB providers and existing Qt thread ownership."""
     worker = window.worker
+    shutdown = window._shutdown_coordinator
+    backup = window.backup_coordinator
+
+    def closing() -> bool:
+        return (
+            shutdown.pending
+            or shutdown.complete
+            or backup.restore_in_progress
+            or backup.restart_required
+        )
 
     def context() -> dict[str, str]:
         world = window.current_world
@@ -50,7 +46,9 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
             "world_name": world.name if world else "No world loaded",
             "database": (
                 str(window.db_path)
-                if world and window.worker_manager.database_initialized is True
+                if world
+                and window.worker_manager.database_initialized is True
+                and not closing()
                 else ""
             ),
         }
@@ -124,25 +122,24 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
     window.timeline.playhead_time_changed.connect(coordinator.view_changed)
     window.timeline.current_time_changed.connect(coordinator.view_changed)
     window.data_coordinator.lore_mutation_applied.connect(coordinator.invalidate)
-    close_filter = _CloseAccess(coordinator)
-    window.installEventFilter(close_filter)
     worker.initialized.connect(
         lambda _success: coordinator.stop(), Qt.ConnectionType.QueuedConnection
     )
     thread.finished.connect(coordinator.stop, Qt.ConnectionType.QueuedConnection)
-    window.backup_coordinator.cleanup_requested.connect(coordinator.stop)
+    # Both run once closing is certain, so a cancelled close keeps access on.
+    backup.cleanup_requested.connect(coordinator.stop)
+    shutdown.cleanup_requested.connect(coordinator.stop)
     application = QApplication.instance()
     if application is not None:
         application.aboutToQuit.connect(coordinator.stop)
 
+    access = AccessController(coordinator, window)
     indicator = LabelSizedToolButton(window.status_bar)
-    indicator.setText("MCP sharing on")
-    indicator.setAccessibleName("Local MCP sharing status and stop control")
+    indicator.setText("AI access on")
+    indicator.setAccessibleName("AI access status and controls")
     menu = QMenu(indicator)
-    menu.addAction("Stop sharing", coordinator.stop_sharing)
-    menu.addAction(
-        "Local AI access settings", lambda: request_settings("integrations.mcp")
-    )
+    menu.addAction("Turn off AI access", access.turn_off)
+    menu.addAction("AI access settings", lambda: request_settings("integrations.mcp"))
     indicator.setMenu(menu)
     indicator.setPopupMode(LabelSizedToolButton.ToolButtonPopupMode.InstantPopup)
     indicator.hide()
@@ -157,36 +154,24 @@ def compose_mcp(window: MainWindow, settings: SettingsCoordinator) -> McpCoordin
     theme()
 
     def show_access(state: dict[str, Any]) -> None:
-        authors = state["authors"].values()
-        pending = sum(bool(grant["pending"]) for grant in authors)
-        direct = sum(grant["mode"] == "direct" for grant in authors)
-        label = "MCP sharing on"
-        if pending:
-            label += f" · {pending} permission request(s)"
-        if direct:
-            label += f" · {direct} direct"
-        indicator.setText(label)
         indicator.setVisible(state["state"] in {"Starting", "Active"})
 
-    coordinator.changed.connect(show_access)
+    access.changed.connect(show_access)
+    show_access(access.snapshot())
 
     def attach(view: SettingsCenter) -> None:
         form = McpAccessWidget(view)
-        clients = ClientSetupController(form.clients, coordinator.snapshot)
-        coordinator.changed.connect(clients.render)
+        clients = ClientSetupController(form.clients, access.snapshot)
+        access.changed.connect(clients.render)
+        access.changed.connect(form.render_state)
         view.add_page("kraken", "Integrations", form)
-        preferences = SharingPreferences(form)
-        form.decision.connect(coordinator.authorize)
-        form.inbox_requested.connect(coordinator.inboxes.choose)
+        form.policy_changed.connect(access.update)
+        form.folder_chosen.connect(access.folder.choose)
+        form.prepare_requested.connect(coordinator.prepare_semantic)
         form.review.requested.connect(coordinator.review)
         coordinator.review_result.connect(form.review.render_result)
         coordinator.proposal_added.connect(form.review.notify)
-        form.enable_requested.connect(coordinator.enable)
-        form.scopes_requested.connect(coordinator.set_scopes)
-        form.prepare_requested.connect(coordinator.prepare_semantic)
-        form.stop_requested.connect(coordinator.stop_sharing)
-        coordinator.changed.connect(preferences.render)
-        preferences.render(coordinator.snapshot())
+        form.render_state(access.snapshot())
         form.review.reload()
 
     settings.view_created.connect(attach)
