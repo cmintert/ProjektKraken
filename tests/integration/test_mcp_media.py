@@ -441,18 +441,28 @@ def test_native_picker_and_cancel(tmp_path, qtbot, monkeypatch):
         assert path.exists()
 
 
-def test_expiry_discard_revoke_and_limits(tmp_path, monkeypatch):
+def test_expiry_discard_revoke_and_limits(tmp_path, qtbot):
     from pathlib import Path
 
     from src.services import mcp_media
+    from src.services.mcp_inbox import ApprovedParent
 
-    monkeypatch.setattr(mcp_media, "import_root", lambda: tmp_path)
     auth = Authority()
     auth.set_policy("reviewed", ["media"])
     auth.admit("client", "sid")
     who = ("client", "sid", 1)
+    auth.media.set_parent(ApprovedParent.select(str(tmp_path)))
+
+    def exchange(tool, size=0, **args):
+        item, file = auth.media.inbox.exchange(*who[:2], tool, args, size)
+        return auth.media.admit_transfer(who, tool, item, file, 0)
+
+    proof = exchange("prepare_image_transfer", workspace=str(tmp_path))
+    Path(proof["destination"]).write_bytes(proof["challenge"].encode("ascii"))
+    transfer = dict(transfer_id=proof["transfer_id"])
+    exchange("verify_image_transfer", **transfer)
     for action in ("expire", "discard", "revoke"):
-        job = auth.media.request(who, "prepare_image_import", {})
+        job = exchange("prepare_image_import", size=10, **transfer)
         path = Path(job["destination"])
         path.write_bytes(b"unfinished")
         key = job["import_id"]
@@ -463,7 +473,7 @@ def test_expiry_discard_revoke_and_limits(tmp_path, monkeypatch):
             auth.media.request(who, "discard_staged_image", dict(import_id=key))
         else:
             auth.set_policy("read", [])
-        assert not path.exists()
+        qtbot.waitUntil(lambda: not path.exists(), timeout=5000)
         with pytest.raises(McpFailure):
             auth.media.request(who, "get_image_import_status", dict(import_id=key))
     too_large = tmp_path / "big.png"

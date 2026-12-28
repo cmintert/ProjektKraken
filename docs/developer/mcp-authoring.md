@@ -79,7 +79,7 @@ supply a source filename.
 4. Call `stage_image(import_id)`, poll `get_image_import_status`, and submit
    `attach_image` with the staged image ID. Normal validation, quota, review
    and undo rules apply. If the sandbox cannot write the destination, use
-   `request_image_selection` or the private reservation without arguments.
+   `request_image_selection`.
 
 `purpose` is `gallery_image` by default. Gallery images become WebP, and their
 `sha256` is optional. A `map_background` needs `sha256` and keeps its exact
@@ -106,8 +106,10 @@ client is unreliable and can exhaust the conversation's context.
 
 Kraken cannot notify a client that the user has picked an image. In the
 connector, `get_image_import_status` therefore checks every two seconds and
-returns when the state is final or after 40 seconds. A client that connects to
-Kraken's HTTP server directly gets the current state at once and must poll.
+returns when the state is final or after 40 seconds. A slow reply cannot extend
+that limit: the connector drops the request and returns the last known state.
+A client that connects to Kraken's HTTP server directly gets the current state at
+once and must poll.
 
 Run `python -m scripts.benchmark_mcp_authoring` for the local synthetic probe.
 The Windows run used a fresh SQLite database per case, a worker thread,

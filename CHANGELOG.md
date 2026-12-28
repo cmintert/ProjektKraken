@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** 3093c638
+**Commit:** 8e2fa8d5
 ---
 
 # Changelog
@@ -13,13 +13,15 @@ All notable changes to this project will be documented in this file.
 
 ### Removed
 
+- *(2026-12-28)* **Private folder for assistant images**. `prepare_image_import` now always needs a verified image folder. The older destination in Kraken's application data is gone. It was never released. Assistants hand over pictures through the image folder or Kraken's picker. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
 - *(2026-12-28)* **Direct uploads from AI assistants**. Removed the `prepare_upload` tool, its local upload route and its storage before any release. The ChatGPT desktop app's sandbox blocks such connections. Pictures go through the image folder or Kraken's picker. Replaces KRT-293 to KRT-295. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
 ### Added
 
 - *(2026-12-28)* **Map backgrounds through the image folder**. An assistant can hand over a map background through the shared image folder. Kraken requires its checksum and keeps it unchanged. It must be a static PNG, JPEG or WebP image of up to 64 million pixels without a camera rotation tag. No tool creates a map from one yet. The checksum is optional for gallery images. The packaged application checks both. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
-- *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to show a generated picture, ask you to save it and then open Kraken's picker, instead of extracting the image data themselves or regenerating the picture. An assistant now waits up to 40 seconds for your choice in the picker instead of stopping at once. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+- *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to show a generated picture, ask you to save it and then open Kraken's picker, instead of extracting the image data themselves or regenerating the picture. An assistant now waits up to 40 seconds for your choice in the picker instead of stopping at once, and a slow reply cannot extend that limit. The user guide now describes the same steps. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
 - *(2026-12-27)* **Event-bound border package check**. The packaged application now proves that borders on two maps follow a moved Event and survive Event deletion, undo, redo, reopening and backup restore. Added a comparison that upgrades a schema 12 world copy and fails on any missing or changed dated state, and a fictional world with an acceptance script. [KRT-290](https://linear.app/projektkraken/issue/KRT-290)
 

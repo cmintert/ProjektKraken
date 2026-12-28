@@ -174,12 +174,12 @@ def test_changed_parent_rejected_even_with_same_name(tmp_path):
     assert failure.value.reason_code == "INBOX_PARENT_CHANGED"
 
 
-def test_shared_and_private_jobs_use_same_capacity(media, tmp_path):
+def test_folder_and_picker_jobs_use_same_capacity(media, tmp_path):
     token = verify(media, tmp_path)
     for _ in range(CLIENT_JOBS):
         exchange(media, "prepare_image_import", size=4, transfer_id=token)
     with pytest.raises(McpFailure) as failure:
-        media.request(OWNER, "prepare_image_import", {})
+        media.request(OWNER, "request_image_selection", {})
     assert failure.value.code == "BUSY"
     media.set_parent(None)
     assert not media.jobs

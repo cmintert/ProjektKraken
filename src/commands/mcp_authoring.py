@@ -154,8 +154,10 @@ class AuthoringTask(QObject):
             pending_bytes = mcp_gallery.pending_bytes(
                 db.require_connection(), r["client"]
             )
-        if r["tool"] in ("prepare_image_transfer", "verify_image_transfer") or (
-            r["tool"] == "prepare_image_import" and "transfer_id" in args
+        if r["tool"] in (
+            "prepare_image_transfer",
+            "verify_image_transfer",
+            "prepare_image_import",
         ):
             from src.services.mcp_media import GALLERY, check_reservation
 

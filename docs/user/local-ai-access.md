@@ -114,10 +114,11 @@ The assistant hands pictures to Kraken through a folder on this computer:
    short test file in `.kraken-inbox` before copying a PNG, JPEG or WebP into a
    reserved file. A new workspace under the same folder needs a fresh test file.
 
-The assistant needs a saved file. For a picture that it generates, ask it to save
-the image data as a file before showing it. A picture that you paste or attach to
-the chat may reach it only as something to look at. Save the picture and give the
-assistant its full path, or choose it yourself as described below.
+The assistant needs a saved file. A picture that it generates, or that you paste
+or attach to the chat, may reach it only as something to look at. Save the picture
+yourself, then choose it in Kraken's picker as described below or give the
+assistant its full path. Do not ask the assistant to extract or save the data of a
+picture shown in the chat. That can fill the conversation and end it.
 
 The assistant can also hand over a map background. It must be a static PNG, JPEG
 or WebP image without a camera rotation tag. Kraken keeps it unchanged, but an
@@ -128,13 +129,13 @@ the assistant to try again. If you moved or replaced the folder, choose it again
 **Forget folder** stops new transfers through it.
 Already staged images and saved attachments remain available within their
 usual limits. The assistant may have its own rules for generating or copying
-files. A client with access to Kraken’s private import folder can still use
-`prepare_image_import` without arguments and then `stage_image`.
+files.
 
-If the client cannot copy files, save the artwork locally and ask the client
-to call `request_image_selection`. Select the images in Kraken. The picker
-does not send your original paths to the assistant. The assistant waits up to
-40 seconds for your choice. If it stops waiting, write to it after picking.
+For a picture without a file, or if the client cannot copy files, save the
+picture on this computer and ask the client to call `request_image_selection`.
+Select the images in Kraken. The picker does not send your original paths to the
+assistant. The assistant waits up to 40 seconds for your choice. If it stops
+waiting, write to it after picking.
 
 Poll `get_image_import_status` until ready. For each image use `attach_image`
 in a changeset with its `staged_image_id`, optional caption, and an owner

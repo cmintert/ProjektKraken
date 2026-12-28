@@ -78,7 +78,7 @@ async def _exercise(
     denied = {
         "prepare_image_transfer": {"workspace": "untrusted"},
         "verify_image_transfer": {"transfer_id": "invalid"},
-        "prepare_image_import": {},
+        "prepare_image_import": {"transfer_id": "invalid", "byte_count": 1},
         "stage_image": {"import_id": "missing"},
         "request_image_selection": {},
         "get_image_import_status": {"import_id": "missing"},

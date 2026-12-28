@@ -18,20 +18,8 @@ from typing import Any
 from uuid import uuid4
 
 from src.core.mcp_access import McpFailure, failure
-from src.core.paths import get_user_data_path
 from src.services.mcp_inbox import MAX_BYTES as MAX_BYTES
 from src.services.mcp_inbox import ApprovedParent, InboxFile, McpImageInbox, Transfer
-
-
-def import_root() -> Path:
-    """Keep local imports outside worlds and roaming profiles."""
-    if os.name == "nt":
-        # The packaged pywin32 shell module ships without type stubs.
-        from win32com.shell import shell  # type: ignore[import-untyped]
-
-        return Path(shell.SHGetFolderPath(0, 28, 0, 0)) / "ProjektKraken"
-    return Path(get_user_data_path())
-
 
 QUOTA = 256 * 1024 * 1024
 MAX_BATCH = 10
@@ -47,7 +35,7 @@ LIMITS = dict(
     max_images=MAX_BATCH,
     quota_bytes=QUOTA,
     expires_seconds=TTL,
-    sources=["reserved_file", "native_picker", "workspace_inbox"],
+    sources=["native_picker", "workspace_inbox"],
 )
 _POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="KrakenMedia")
 
@@ -167,7 +155,6 @@ class Job:
 
     owner: tuple[str, str, int]
     state: str
-    path: Path | None = None
     expires: float = field(default_factory=lambda: time.monotonic() + TTL)
     images: dict[str, Picture] = field(default_factory=dict)
     pending_bytes: int = 0
@@ -264,11 +251,6 @@ class MediaQueue:
         job = self.jobs.pop(key)
         if job.inbox_file:
             _POOL.submit(job.inbox_file.discard, retire=retire)
-        if job.path and all(_plain(p) for p in job.path.parents):
-            try:
-                job.path.unlink(missing_ok=True)
-            except OSError:
-                pass
 
     def purge(self, sid: str | None = None, *, expired_only: bool = False) -> None:
         """Forget expired jobs or invalidate a session."""
@@ -306,43 +288,23 @@ class MediaQueue:
         args: dict[str, Any],
         pending_bytes: int = 0,
     ) -> dict[str, Any]:
-        """Handle reservation, status and discard."""
+        """Handle picker selections, staging, status and discard."""
         with self.lock:
             self.purge(expired_only=True)
-            if tool in ("prepare_image_import", "request_image_selection"):
+            if tool == "request_image_selection":
                 self._capacity(owner[0])
+                if any(j.state == "selecting" for j in self.jobs.values()):
+                    raise McpFailure("BUSY")
                 key = uuid4().hex
-                if tool == "request_image_selection":
-                    if any(j.state == "selecting" for j in self.jobs.values()):
-                        raise McpFailure("BUSY")
-                    self.jobs[key] = Job(
-                        owner, "selecting", pending_bytes=pending_bytes
-                    )
-                    return dict(import_id=key, state="selecting")
-                folder = (
-                    import_root()
-                    / "mcp-imports"
-                    / hashlib.sha256(owner[0].encode()).hexdigest()
-                )
-                if not all(_plain(p) for p in (folder, *folder.parents)):
-                    raise McpFailure("INVALID_ARGUMENT")
-                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-                self._expire_files(folder)
-                path = folder / (key + ".image")
-                self.jobs[key] = Job(
-                    owner, "reserved", path, pending_bytes=pending_bytes
-                )
-                return dict(import_id=key, destination=str(path), state="reserved")
+                self.jobs[key] = Job(owner, "selecting", pending_bytes=pending_bytes)
+                return dict(import_id=key, state="selecting")
             key = args["import_id"]
             job = self._job(owner, key)
             if tool == "discard_staged_image":
                 self._drop(key)
                 return dict(state="discarded")
-            if tool == "stage_image" and job.state == "reserved":
-                if job.inbox_file:
-                    self.start(key, [job.inbox_file.path])
-                elif job.path:
-                    self.start(key, [job.path])
+            if tool == "stage_image" and job.state == "reserved" and job.inbox_file:
+                self.start(key, [job.inbox_file.path])
             result = dict(
                 import_id=key,
                 state=job.state,
@@ -356,20 +318,6 @@ class MediaQueue:
                 for name in ("reason_code", "suggested_action"):
                     result[name] = known[name]
             return result
-
-    @staticmethod
-    def _expire_files(folder: Path) -> None:
-        """Remove abandoned reserved destinations after an interrupted session."""
-        for path in folder.glob("*.image"):
-            try:
-                if (
-                    re.fullmatch("[a-f0-9]{32}", path.stem)
-                    and _plain(path)
-                    and time.time() - path.stat().st_mtime > TTL
-                ):
-                    path.unlink()
-            except OSError:
-                continue
 
     def start(self, key: str, paths: list[Path]) -> None:
         """Queue image processing outside GUI and database threads."""
@@ -417,11 +365,6 @@ class MediaQueue:
         finally:
             if job.inbox_file:
                 job.inbox_file.discard()
-            if job.path and all(_plain(p) for p in job.path.parents):
-                try:
-                    job.path.unlink(missing_ok=True)
-                except OSError:
-                    pass
 
     def resolve(
         self, owner: tuple[str, str, int], keys: set[str]

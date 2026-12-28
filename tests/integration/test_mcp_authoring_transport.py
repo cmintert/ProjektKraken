@@ -81,9 +81,6 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
             QMetaObject.invokeMethod(
                 worker, "initialize_history", queued, Q_ARG(str, "test")
             )
-        monkeypatch.setattr(
-            "src.services.mcp_media.import_root", lambda: tmp_path / "local"
-        )
         host.set_access(["attachments", "images"])
         host.enable()
         qtbot.waitUntil(lambda: host.snapshot()["state"] == "Active", timeout=8000)
@@ -112,7 +109,8 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
         assert denied["status"] == "PERMISSION_DENIED"
         assert denied["missing_groups"] == ["create"]
         assert denied["required_mode"] == "direct"
-        assert call("prepare_image_import")["status"] == "PERMISSION_DENIED"
+        refused = call("prepare_image_import", transfer_id="t", byte_count=1)
+        assert refused["status"] == "PERMISSION_DENIED"
         assert explorer.list_widget.model().rowCount() == 0
         capabilities = call("get_capabilities")["data"]
         assert capabilities["connection"]["identity"] == "identified"

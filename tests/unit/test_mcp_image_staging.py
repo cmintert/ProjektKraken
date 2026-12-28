@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image
 
 from src.core.mcp_access import MEDIA_TOOLS, McpFailure
@@ -236,7 +237,7 @@ def test_invalid_declaration_is_refused(change, reason):
     assert error.value.reason_code == reason
 
 
-def test_tool_passes_declaration_and_never_drops_a_map():
+def test_tool_passes_declaration_and_needs_a_verified_folder():
     calls = []
 
     async def record(tool, arguments):
@@ -252,11 +253,13 @@ def test_tool_passes_declaration_and_never_drops_a_map():
 
     use(transfer_id="t", byte_count=10, sha256="0" * 64, purpose=MAP)
     assert calls[0][1].items() >= dict(transfer_id="t", **VALID).items()
-    use()
-    assert not calls[0][1].keys() & {"purpose", "sha256", "transfer_id"}
-    # Without a verified folder a map would silently become a gallery image.
-    assert not use(purpose=MAP)
-    assert not use(sha256="0" * 64)
+    use(transfer_id="t", byte_count=10)
+    assert "sha256" not in calls[0][1]
+    # No other destination exists, so an incomplete call never reaches Kraken.
+    for incomplete in ({}, dict(purpose=MAP), dict(transfer_id="t")):
+        with pytest.raises(ToolError):
+            use(**incomplete)
+        assert not calls
 
 
 @pytest.mark.parametrize(
@@ -286,6 +289,34 @@ def test_status_waits_for_the_users_choice(monkeypatch, wait, replies, expected)
         assert 1 < len(seen) < len(replies)
     else:
         assert len(seen) == expected
+
+
+def test_slow_reply_cannot_extend_the_wait(monkeypatch):
+    """The last request gets only the remaining time, not its own deadline."""
+    monkeypatch.setattr(tools, "_IMAGE_POLL_SECONDS", 0.05)
+    cancelled = []
+
+    async def reply(tool, arguments):
+        if seen:
+            try:
+                await asyncio.sleep(3)
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+        seen.append(True)
+        return {"status": "OK", "data": {"state": "selecting", "import_id": "i"}}
+
+    seen = []
+    server = create_catalogue(reply, 0.3)
+    started = time.monotonic()
+    result = asyncio.run(
+        server.call_tool("get_image_import_status", {"import_id": "i"})
+    )
+    assert time.monotonic() - started < 1.5
+    assert cancelled == [True]
+    # The assistant still learns that the picker is open and can ask again.
+    assert result.structured_content["status"] == "OK"
+    assert result.structured_content["data"]["state"] == "selecting"
 
 
 def test_no_direct_upload_remains():

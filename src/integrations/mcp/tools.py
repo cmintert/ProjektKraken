@@ -13,7 +13,7 @@ from src.integrations.mcp.changeset_schema import Changeset
 from src.integrations.mcp.generation_tools import register_generation_tools
 from src.integrations.mcp.results import preconditions, tool_adapter
 
-# Below the usual 60 second tool limit of clients, including one last slow call.
+# The whole wait, below the usual 60 second tool limit of clients.
 IMAGE_WAIT_SECONDS = 40.0
 _IMAGE_POLL_SECONDS = 2.0
 
@@ -425,6 +425,11 @@ def _register_rich_tools(
         )
 
 
+def _import_pending(result: dict[str, Any]) -> bool:
+    data = result.get("data")
+    return isinstance(data, dict) and data.get("state") in ("selecting", "processing")
+
+
 def _media_tools(
     server: MCPServer,
     call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
@@ -457,8 +462,8 @@ def _media_tools(
     @server.tool(annotations=media)
     @tool_adapter
     async def prepare_image_import(
-        transfer_id: str | None = None,
-        byte_count: int | None = None,
+        transfer_id: str,
+        byte_count: int,
         sha256: str | None = None,
         purpose: Literal["gallery_image", "map_background"] = "gallery_image",
     ) -> dict[str, Any]:
@@ -467,17 +472,9 @@ def _media_tools(
         Copy the PNG, JPEG or WebP file in place to the reserved destination
         without replacing it. Then stage_image, poll status and submit attach_image.
         Never paste image data into tool arguments. A map_background needs sha256,
-        keeps its exact bytes and is staged only. Omit all fields for the legacy
-        private folder.
+        keeps its exact bytes and is staged only.
         """
-        declared = sha256 is not None or purpose != "gallery_image"
-        if transfer_id is None and byte_count is None and not declared:
-            return await call("prepare_image_import", {})
-        if not transfer_id or byte_count is None:
-            from src.core.mcp_access import McpFailure
-
-            raise McpFailure("INVALID_ARGUMENT", "INBOX_VERIFY_REQUIRED")
-        arguments = dict(
+        arguments: dict[str, Any] = dict(
             transfer_id=transfer_id, byte_count=byte_count, purpose=purpose
         )
         if sha256 is not None:
@@ -509,16 +506,21 @@ def _media_tools(
         the user to write to you after picking: Kraken cannot notify you.
         """
         deadline = time.monotonic() + image_wait
-        while True:
-            result = await call("get_image_import_status", dict(import_id=import_id))
-            data = result.get("data")
-            state = data.get("state") if isinstance(data, dict) else None
-            if (
-                state not in ("selecting", "processing")
-                or time.monotonic() + _IMAGE_POLL_SECONDS > deadline
-            ):
-                return result
+        result = await call("get_image_import_status", dict(import_id=import_id))
+        while (
+            _import_pending(result)
+            and time.monotonic() + _IMAGE_POLL_SECONDS < deadline
+        ):
             await asyncio.sleep(_IMAGE_POLL_SECONDS)
+            try:
+                # A slow reply must not outlast the wait. The last state still holds.
+                async with asyncio.timeout(deadline - time.monotonic()):
+                    result = await call(
+                        "get_image_import_status", dict(import_id=import_id)
+                    )
+            except TimeoutError:
+                break
+        return result
 
     @server.tool(annotations=media)
     @tool_adapter
