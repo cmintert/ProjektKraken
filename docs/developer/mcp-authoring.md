@@ -100,10 +100,13 @@ shapes as a result. Keep every input schema under 5,000 bytes;
 `tests/unit/test_mcp_tool_schemas.py` checks it. The worker still validates the
 full payload.
 
-Kraken's log records each media tool call and each submitted or validated change,
-with its status, code and reason. It also records applied proposals, refused
-review actions and why staging failed. It never records arguments, paths, tokens
-or identifiers. Search for `MCP call` and `MCP image staging failed`. A client that fails before
+Kraken's log records each assistant call with its status, code, reason and
+duration, plus applied proposals, refused review actions and why staging failed.
+A validated or submitted change adds its operation names, a short hash of the
+request key and, for `confirmation`, whether it was missing, the plan ID, an
+unknown value, or the fingerprint of the latest or an older validation. A right
+fingerprint with `CONFIRM_TIMING` means the plan changed between the two calls.
+It never records other arguments, names, text, paths, tokens or record IDs. Search for `MCP call` and `MCP image staging failed`. A client that fails before
 calling Kraken leaves no such line.
 
 Keep transfers cheap for the client's model: never return file bytes, and tell

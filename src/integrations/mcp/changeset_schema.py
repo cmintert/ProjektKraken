@@ -308,7 +308,13 @@ def _changeset(operation: Schema) -> Schema:
             title=_TEXT,
             idempotency_key={**_TEXT, "maxLength": MAX_REQUEST_KEY},
             inherit_scope={"type": "boolean"},
-            confirmation=_TEXT,
+            confirmation={
+                **_TEXT,
+                "description": (
+                    "data.timing.fingerprint from validate_changeset of this same "
+                    "changeset, needed when its needs_review is true. Not user approval."
+                ),
+            },
             dependencies={
                 "type": "array",
                 "maxItems": MAX_DEPENDENCIES,

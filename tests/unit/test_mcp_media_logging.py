@@ -5,6 +5,7 @@ import logging
 
 import pytest
 
+from src.services.mcp_call_log import CallLog
 from src.services.mcp_session import McpSession
 
 pytestmark = pytest.mark.ci_fast
@@ -19,7 +20,7 @@ def call(result, tool, arguments, caplog):
             dict(request_id=request["request_id"], result=result)
         ),
     )
-    with caplog.at_level(logging.INFO, logger="src.services.mcp_session"):
+    with caplog.at_level(logging.INFO, logger="src.services.mcp_call_log"):
         assert asyncio.run(session.call(tool, arguments)) == result
     return caplog.text
 
@@ -52,12 +53,48 @@ def test_refused_change_logs_codes_only(tool, caplog):
 def test_review_outcomes_are_logged_without_content(answer, logged, caplog):
     from src.app.coordinators.mcp_coordinator import _log_review
 
-    with caplog.at_level(logging.INFO, logger="src.services.mcp_session"):
+    with caplog.at_level(logging.INFO, logger="src.services.mcp_call_log"):
         _log_review(answer)
     assert ("tool=review_apply" in caplog.text) is logged
     assert SECRET not in caplog.text
 
 
-def test_reads_stay_quiet(caplog):
+def test_reads_log_their_name_and_duration_only(caplog):
     text = call({"status": "OK"}, "read_map", {"id": SECRET}, caplog)
-    assert "MCP call" not in text
+    assert "tool=read_map status=OK" in text and " ms=" in text
+    assert SECRET not in text
+
+
+def test_change_log_says_what_confirmation_was_sent(caplog):
+    """Separates a wrong value from a right value that was refused."""
+    log = CallLog()
+    issued = dict(fingerprint="f1" * 32, plan_id="plan-1", needs_review=True)
+
+    def record(tool, confirmation=None, result=None):
+        changeset = dict(
+            idempotency_key=SECRET,
+            operations=[{"operation": "update_event"}, {"operation": SECRET}],
+        )
+        if confirmation:
+            changeset["confirmation"] = confirmation
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="src.services.mcp_call_log"):
+            log.record(
+                tool,
+                {"mode": "commit", "changeset": changeset},
+                result or {"status": "OK"},
+                0.5,
+            )
+        assert SECRET not in caplog.text and "f1f1" not in caplog.text
+        return caplog.text
+
+    validated = record(
+        "validate_changeset", result={"status": "OK", "data": {"timing": issued}}
+    )
+    assert "needs_review=True" in validated and "ops=update_event,other" in validated
+    assert "confirmation=missing" in record("submit_changeset")
+    assert "confirmation=plan_id" in record("submit_changeset", "plan-1")
+    assert "confirmation=unknown_value" in record("submit_changeset", SECRET)
+    text = record("submit_changeset", "f1" * 32)
+    assert "confirmation=latest_validation" in text
+    assert "mode=commit" in text and "ms=500" in text

@@ -2,7 +2,6 @@
 
 import asyncio
 import concurrent.futures
-import logging
 import secrets
 import threading
 import time
@@ -12,28 +11,12 @@ from typing import Any
 from src.core.mcp_access import (
     DEADLINE_SECONDS,
     MAX_PENDING,
-    MEDIA_TOOLS,
     TOOLS,
     failure,
 )
 from src.services.mcp_authority import Authority, principal
+from src.services.mcp_call_log import CallLog
 from src.services.mcp_connections import Connections, relay
-
-logger = logging.getLogger(__name__)
-
-
-_LOGGED_TOOLS = frozenset((*MEDIA_TOOLS, "validate_changeset", "submit_changeset"))
-
-
-def log_outcome(tool: str, result: dict[str, Any]) -> None:
-    """Leave fixed codes only: arguments and results may hold paths or tokens."""
-    logger.info(
-        "MCP call tool=%s status=%s code=%s reason=%s",
-        tool,
-        result.get("status"),
-        result.get("code", "-"),
-        result.get("reason_code", "-"),
-    )
 
 
 class McpSession:
@@ -52,6 +35,7 @@ class McpSession:
         self.connections = Connections()
         self.disconnected = threading.Event()
         self.world = dict(world)
+        self._calls = CallLog()
         self.scopes = tuple(scopes)
         self.generation = secrets.token_urlsafe(24)
         self.token = secrets.token_urlsafe(32)
@@ -77,9 +61,10 @@ class McpSession:
 
     async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Await a queued read without blocking either the GUI or network loop."""
+        started = time.monotonic()
         result = await self._call(tool, arguments)
-        if tool in _LOGGED_TOOLS:
-            log_outcome(tool, result)
+        name = tool if tool in TOOLS else "unknown"
+        self._calls.record(name, arguments, result, time.monotonic() - started)
         return result
 
     async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:

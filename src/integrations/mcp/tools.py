@@ -101,6 +101,9 @@ def create_catalogue(
         from read_map, get it from read_map_geometry before you change it.
         Creates need temp_id. Updates need id and expected_revision.
         Keep revisions from original reads. Only outcome committed means lore changed.
+        To move an Event that borders or other dates follow, call validate_changeset,
+        then submit the same changeset with confirmation set to data.timing.fingerprint.
+        That value is not the user's approval and not data.timing.plan_id.
         On interruption check get_changeset_status with the original key and world.
         Retry only with the identical payload.
         """
@@ -142,6 +145,8 @@ def create_catalogue(
     @tool_adapter
     async def validate_changeset(changeset: Changeset) -> dict[str, Any]:
         """Validate without saving. Inspect timing consequences before submission.
+        When data.timing.needs_review is true, submit the same changeset with
+        confirmation set to data.timing.fingerprint.
         Call describe_operations for the exact shape of each operation.
         """
         return await call("validate_changeset", dict(changeset=changeset))

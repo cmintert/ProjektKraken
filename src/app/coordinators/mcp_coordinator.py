@@ -15,10 +15,11 @@ from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
 from src.core.mcp_access import MEDIA_TOOLS, SHARING_SCOPES, McpFailure, failure
 from src.services.generation_experiments import GenerationExperiments
+from src.services.mcp_call_log import log_outcome
 from src.services.mcp_compact import record_ids
 from src.services.mcp_inbox import ApprovedParent
 from src.services.mcp_read_task import DatabaseProvider, McpReadTask
-from src.services.mcp_session import McpSession, log_outcome
+from src.services.mcp_session import McpSession
 
 if TYPE_CHECKING:
     from src.integrations.mcp.server import LocalMcpServer

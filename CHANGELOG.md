@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** 7e93c057
+**Commit:** 8a606c3f
 ---
 
 # Changelog
@@ -10,6 +10,10 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Fixed
+
+- *(2026-12-28)* **Moving an Event through an assistant**. An assistant could not move an Event that a border follows, because nothing said which value confirms the change, and asked you to approve it in chat instead. The tools and the error now say to send the fingerprint from validation, and that it is not your approval. Kraken's log now records every assistant call with its duration and what kind of confirmation was sent. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
 
 ### Changed
 

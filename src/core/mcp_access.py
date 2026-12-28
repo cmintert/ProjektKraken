@@ -234,6 +234,10 @@ def failure(code: str, reason_code: str | None = None) -> dict[str, Any]:
         "IMAGE_DIGEST": "recompute_sha256_then_reserve_and_write_the_file_again",
         "IMAGE_QUOTA": "discard_staged_images_or_resolve_proposals",
         "INVALID_OPERATION": "call_describe_operations_and_compare_fields",
+        "CONFIRM_TIMING": (
+            "send_timing_fingerprint_from_validate_changeset_of_the_same_changeset"
+            "_as_changeset_confirmation_user_approval_does_not_replace_it"
+        ),
         "STALE_OBJECT": "compare_original_read_with_current_record_before_retry",
         "STALE_GALLERY": "review_gallery_changes_before_retry",
         "SHAPE_CHANGED": "discard_received_parts_and_read_the_shape_from_offset_0",
