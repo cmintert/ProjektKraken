@@ -133,6 +133,8 @@ files.
 
 For a picture without a file, or if the client cannot copy files, save the
 picture on this computer and ask the client to call `request_image_selection`.
+For a map background, the client must ask for one. The window title then says so,
+and Kraken keeps the file unchanged, including any details stored inside it.
 Select the images in Kraken. The picker does not send your original paths to the
 assistant. The assistant waits up to 40 seconds for your choice. If it stops
 waiting, write to it after picking.
@@ -369,6 +371,7 @@ snapshot.
 | `get_context` | Bounded Entity/Event context, including available historical sources, qualified timing and omissions. |
 | `list_connections` | Relationships touching one selected Entity, with endpoint identities and temporal evidence; not a world-wide edge inventory. |
 | `get_capabilities` | Enabled scopes, server tools, limits, relay identity status, permissions and semantic preparation state. |
+| `describe_operations` | The exact fields of each kind of change. Contains nothing from your world. |
 | `get_object_summary` | Identity, timing and sizes of saved sections, without full prose. |
 | `read_object_section` | Exact description pages or whole public attributes/tags. |
 | `read_context_section` | Historical context sections before the presentation budget, retaining sources and omissions. |

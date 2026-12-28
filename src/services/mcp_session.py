@@ -22,15 +22,17 @@ from src.services.mcp_connections import Connections, relay
 logger = logging.getLogger(__name__)
 
 
-def _concerns_media(tool: str, arguments: dict[str, Any]) -> bool:
-    if tool in MEDIA_TOOLS:
-        return True
-    changeset = arguments.get("changeset")
-    operations = changeset.get("operations") if isinstance(changeset, dict) else None
-    return isinstance(operations, list) and any(
-        isinstance(item, dict)
-        and item.get("operation") in ("attach_image", "create_map")
-        for item in operations
+_LOGGED_TOOLS = frozenset((*MEDIA_TOOLS, "validate_changeset", "submit_changeset"))
+
+
+def log_outcome(tool: str, result: dict[str, Any]) -> None:
+    """Leave fixed codes only: arguments and results may hold paths or tokens."""
+    logger.info(
+        "MCP call tool=%s status=%s code=%s reason=%s",
+        tool,
+        result.get("status"),
+        result.get("code", "-"),
+        result.get("reason_code", "-"),
     )
 
 
@@ -76,15 +78,8 @@ class McpSession:
     async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Await a queued read without blocking either the GUI or network loop."""
         result = await self._call(tool, arguments)
-        if _concerns_media(tool, arguments):
-            # Fixed codes only: arguments and results may hold paths or tokens.
-            logger.info(
-                "MCP media call tool=%s status=%s code=%s reason=%s",
-                tool,
-                result.get("status"),
-                result.get("code", "-"),
-                result.get("reason_code", "-"),
-            )
+        if tool in _LOGGED_TOOLS:
+            log_outcome(tool, result)
         return result
 
     async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:

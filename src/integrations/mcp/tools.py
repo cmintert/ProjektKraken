@@ -9,7 +9,7 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
 from src.integrations.mcp.audit_tools import register_audit_tools
-from src.integrations.mcp.changeset_schema import Changeset
+from src.integrations.mcp.changeset_schema import Changeset, operation_schemas
 from src.integrations.mcp.generation_tools import register_generation_tools
 from src.integrations.mcp.results import preconditions, tool_adapter
 
@@ -88,6 +88,8 @@ def create_catalogue(
         mode: Literal["propose", "commit"], changeset: Changeset
     ) -> dict[str, Any]:
         """Submit version 1 with world_id, title, idempotency_key and operations.
+        Call describe_operations first for the exact shape of each operation you
+        use, including create_map, create_map_layer and create_map_feature.
         Use create_entity, update_entity, create_event, update_event, create_relation
         or update_relation. For attach_image supply staged_image_id, optional caption,
         owner {kind,id} and expected_revision from gallery_revision of get_authoring_baseline,
@@ -139,8 +141,18 @@ def create_catalogue(
     @server.tool(annotations=annotations)
     @tool_adapter
     async def validate_changeset(changeset: Changeset) -> dict[str, Any]:
-        """Validate without saving. Inspect timing consequences before submission."""
+        """Validate without saving. Inspect timing consequences before submission.
+        Call describe_operations for the exact shape of each operation.
+        """
         return await call("validate_changeset", dict(changeset=changeset))
+
+    @server.tool(annotations=annotations)
+    @tool_adapter
+    async def describe_operations(operations: list[str]) -> dict[str, Any]:
+        """Get the exact fields and nested shapes of changeset operations.
+        Pass the operation names, such as create_map or create_map_state.
+        """
+        return operation_schemas(operations)
 
     @server.tool(annotations=annotations)
     @tool_adapter
@@ -545,13 +557,16 @@ def _media_tools(
 
     @server.tool(annotations=media)
     @tool_adapter
-    async def request_image_selection() -> dict[str, Any]:
+    async def request_image_selection(
+        purpose: Literal["gallery_image", "map_background"] = "gallery_image",
+    ) -> dict[str, Any]:
         """Open Kraken's picker so the user can select a saved image. Use it when the
         user wants to choose, or when you have no file path for a picture, including
-        generated art. If you have the file, use prepare_image_transfer. Then call
+        generated art. If you have the file, use prepare_image_transfer. Pass purpose
+        map_background for an image that create_map will use. Then call
         get_image_import_status in the same turn: it waits for the user's choice.
         """
-        return await call("request_image_selection", {})
+        return await call("request_image_selection", dict(purpose=purpose))
 
     @server.tool(annotations=annotations)
     @tool_adapter

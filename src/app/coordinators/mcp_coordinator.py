@@ -18,7 +18,7 @@ from src.services.generation_experiments import GenerationExperiments
 from src.services.mcp_compact import record_ids
 from src.services.mcp_inbox import ApprovedParent
 from src.services.mcp_read_task import DatabaseProvider, McpReadTask
-from src.services.mcp_session import McpSession
+from src.services.mcp_session import McpSession, log_outcome
 
 if TYPE_CHECKING:
     from src.integrations.mcp.server import LocalMcpServer
@@ -30,6 +30,13 @@ _AUTHORING_TOOLS = (
     "submit_changeset",
     "get_changeset_status",
 )
+
+
+def _log_review(answer: dict[str, Any]) -> None:
+    """Record applied proposals and refused review actions, not routine views."""
+    action = str(answer.get("native", ""))
+    if action == "apply" or answer.get("status") != "OK":
+        log_outcome(f"review_{action or 'apply'}", answer)
 
 
 class McpCoordinator(QObject):
@@ -109,6 +116,7 @@ class McpCoordinator(QObject):
                 else None
             )
 
+        self.review_result.connect(_log_review)
         self.author_task = AuthoringTask(database, authority)
         self.author_task.selection.connect(
             self._selection, Qt.ConnectionType.QueuedConnection
@@ -155,6 +163,7 @@ class McpCoordinator(QObject):
                     client=r["client"][:12],
                     queue=auth.media,
                     import_id=payload["import_id"],
+                    purpose=r["arguments"].get("purpose", "gallery_image"),
                 )
             )
 

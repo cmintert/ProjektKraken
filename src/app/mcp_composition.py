@@ -230,9 +230,12 @@ def _connect_media(window: Any, coordinator: McpCoordinator) -> None:
     def pick_images(payload: dict[str, Any]) -> None:
         from PySide6.QtWidgets import QFileDialog
 
-        dialog = QFileDialog(
-            window, "Select images for MCP client " + payload["client"]
+        what = (
+            "Select a map background, kept unchanged,"
+            if payload.get("purpose") == "map_background"
+            else "Select images"
         )
+        dialog = QFileDialog(window, f"{what} for MCP client {payload['client']}")
         dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
         dialog.setNameFilter("Images (*.png *.jpg *.jpeg *.webp)")
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

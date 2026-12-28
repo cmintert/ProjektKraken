@@ -878,6 +878,28 @@ def new_map(token, **fields):
     )
 
 
+def test_map_from_a_picture_chosen_in_the_picker(ai, tmp_path):
+    """The only route for a picture the assistant cannot save as a file."""
+    data = picture()
+    path = tmp_path / "generated.png"
+    path.write_bytes(data)
+    who = ("client", "sid", 1)
+    media = ai.auth.media
+    job = media.request(who, "request_image_selection", dict(purpose=MAP))
+    media.start(job["import_id"], [path])
+
+    def status():
+        return media.request(who, "get_image_import_status", job)
+
+    deadline = time.monotonic() + 30
+    while status()["state"] == "processing" and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert status()["state"] == "ready"
+    _, ids, _ = ai.commit(new_map(status()["images"][0]["staged_image_id"]))
+    saved = ai.db.get_map(ids["map"])
+    assert (ai.root / saved.image_path).read_bytes() == data
+
+
 @pytest.mark.parametrize(
     ("form", "suffix"), [("PNG", ".png"), ("JPEG", ".jpg"), ("WEBP", ".webp")]
 )

@@ -78,6 +78,14 @@ async def _exercise(
                 row["id"] for row in response.structured_content["data"]["rows"]
             } == {facts["relation_id"], facts["event_relation_id"]}
         tested.append(name)
+    response = await client.call_tool(
+        "describe_operations", {"operations": ["create_map"]}
+    )
+    assert (
+        "staged_image_id"
+        in response.structured_content["data"]["create_map"]["properties"]
+    )
+    tested.append("describe_operations")
     denied = {
         "prepare_image_transfer": {"workspace": "untrusted"},
         "verify_image_transfer": {"transfer_id": "invalid"},

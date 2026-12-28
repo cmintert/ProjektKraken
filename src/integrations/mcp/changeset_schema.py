@@ -11,6 +11,7 @@ from src.core.mcp_access import (
     MAX_TEMP_ID,
     OPERATION_GROUPS,
     SPATIAL_KINDS,
+    failure,
 )
 
 Schema = dict[str, Any]
@@ -247,42 +248,101 @@ def _operation(name: str) -> Schema:
     return result
 
 
-_CHANGESET = _object(
-    dict(
-        version={"type": "integer", "const": 1},
-        world_id=_TEXT,
-        title=_TEXT,
-        idempotency_key={**_TEXT, "maxLength": MAX_REQUEST_KEY},
-        inherit_scope={"type": "boolean"},
-        confirmation=_TEXT,
-        dependencies={
-            "type": "array",
-            "maxItems": MAX_DEPENDENCIES,
-            "items": _object(
-                dict(
-                    kind={"enum": ["entity", "event", "relation", *SPATIAL_KINDS]},
-                    id=_TEXT,
-                    expected_revision=_REVISION,
-                ),
-                "kind",
-                "id",
-                "expected_revision",
-            ),
-        },
-        operations={
-            "type": "array",
-            "minItems": 1,
-            "maxItems": MAX_OPERATIONS,
-            "items": {"oneOf": [_operation(name) for name in OPERATION_GROUPS]},
-        },
-    ),
-    "version",
-    "world_id",
-    "title",
-    "idempotency_key",
-    "operations",
-)
+_OPERATIONS = {name: _operation(name) for name in OPERATION_GROUPS}
 
+
+def _types(schema: Schema) -> set[str]:
+    if "oneOf" in schema:
+        return set().union(*(_types(option) for option in schema["oneOf"]))
+    kind = schema.get("type", "string")
+    return set(kind if isinstance(kind, list) else [kind])
+
+
+def _outline(schema: Schema) -> Schema:
+    """Keep a field's name and type and leave its inner shape out."""
+    if "enum" in schema:
+        return {"enum": schema["enum"]}
+    kinds = sorted(_types(schema))
+    result: Schema = {"type": kinds[0] if len(kinds) == 1 else kinds}
+    if schema.get("items") == _TEXT:
+        result["items"] = {"type": "string"}
+    return result
+
+
+def _summary(name: str) -> str:
+    """Name one operation's required and optional fields."""
+    schema = _OPERATIONS[name]
+    required = [f for f in schema["required"] if f != "operation"]
+    optional = [f for f in schema["properties"] if f not in schema["required"]]
+    text = f"{name}: {','.join(required)}"
+    return f"{text} [{','.join(optional)}]" if optional else text
+
+
+def _outline_operation() -> Schema:
+    fields: Schema = {
+        "operation": {
+            "enum": list(_OPERATIONS),
+            "description": "Fields, then optional ones in brackets. "
+            + "; ".join(_summary(name) for name in _OPERATIONS),
+        }
+    }
+    for schema in _OPERATIONS.values():
+        for field, detail in schema["properties"].items():
+            fields.setdefault(field, _outline(detail))
+    return _object(fields, "operation")
+
+
+def operation_schemas(names: list[str]) -> dict[str, Any]:
+    """Return the exact schema of each named operation."""
+    unknown = [name for name in names if name not in _OPERATIONS]
+    if unknown or not names:
+        return failure("INVALID_ARGUMENT", "CHECK_CHANGESET")
+    return {"status": "OK", "data": {name: _OPERATIONS[name] for name in names}}
+
+
+def _changeset(operation: Schema) -> Schema:
+    return _object(
+        dict(
+            version={"type": "integer", "const": 1},
+            world_id=_TEXT,
+            title=_TEXT,
+            idempotency_key={**_TEXT, "maxLength": MAX_REQUEST_KEY},
+            inherit_scope={"type": "boolean"},
+            confirmation=_TEXT,
+            dependencies={
+                "type": "array",
+                "maxItems": MAX_DEPENDENCIES,
+                "items": _object(
+                    dict(
+                        kind={"enum": ["entity", "event", "relation", *SPATIAL_KINDS]},
+                        id=_TEXT,
+                        expected_revision=_REVISION,
+                    ),
+                    "kind",
+                    "id",
+                    "expected_revision",
+                ),
+            },
+            operations={
+                "type": "array",
+                "minItems": 1,
+                "maxItems": MAX_OPERATIONS,
+                "items": operation,
+            },
+        ),
+        "version",
+        "world_id",
+        "title",
+        "idempotency_key",
+        "operations",
+    )
+
+
+_CHANGESET = _changeset({"oneOf": list(_OPERATIONS.values())})
+
+# Some clients cut a tool schema over 5,000 bytes and drop the nested shapes,
+# leaving empty operations. Advertise an outline that fits and let
+# describe_operations return the exact shapes as an ordinary result.
 # Leave final validation to the worker. Coercion or default insertion here
 # could change the saved signature or turn an omitted value into an edit.
-Changeset = Annotated[dict[str, Any], WithJsonSchema(_CHANGESET)]
+Changeset = Annotated[dict[str, Any], WithJsonSchema(_changeset(_outline_operation()))]

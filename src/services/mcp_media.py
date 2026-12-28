@@ -295,8 +295,13 @@ class MediaQueue:
                 self._capacity(owner[0])
                 if any(j.state == "selecting" for j in self.jobs.values()):
                     raise McpFailure("BUSY")
+                purpose = args.get("purpose", GALLERY)
+                if purpose not in IMAGE_PURPOSES:
+                    raise McpFailure("INVALID_ARGUMENT", "IMAGE_PURPOSE")
                 key = uuid4().hex
-                self.jobs[key] = Job(owner, "selecting", pending_bytes=pending_bytes)
+                self.jobs[key] = Job(
+                    owner, "selecting", pending_bytes=pending_bytes, purpose=purpose
+                )
                 return dict(import_id=key, state="selecting")
             key = args["import_id"]
             job = self._job(owner, key)
@@ -340,8 +345,10 @@ class MediaQueue:
                 with self.lock:
                     self._job(job.owner, key)
                 images[uuid4().hex] = (
-                    map_background(source.read())
-                    if job.purpose == MAP and isinstance(source, InboxFile)
+                    map_background(
+                        _read(source) if isinstance(source, Path) else source.read()
+                    )
+                    if job.purpose == MAP
                     else normalize(source)
                 )
                 if sum(im.size for im in images.values()) > QUOTA:

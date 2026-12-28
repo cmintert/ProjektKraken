@@ -1,4 +1,4 @@
-"""Media calls leave a diagnosable trace without arguments or identifiers."""
+"""Media and change calls leave a trace without arguments or identifiers."""
 
 import asyncio
 import logging
@@ -33,13 +33,31 @@ def test_failed_media_call_logs_its_reason_only(caplog):
 
 
 @pytest.mark.parametrize("tool", ["submit_changeset", "validate_changeset"])
-def test_attaching_an_image_is_logged(tool, caplog):
-    changes = {"operations": [{"operation": "attach_image", "caption": SECRET}]}
-    text = call({"status": "OK"}, tool, {"changeset": changes}, caplog)
-    assert f"tool={tool} status=OK" in text and SECRET not in text
+def test_refused_change_logs_codes_only(tool, caplog):
+    changes = {"operations": [{"operation": "create_entity", "name": SECRET}]}
+    result = dict(status="ERROR", code="CONFLICT", reason_code="STATE_TIME_TAKEN")
+    text = call(result, tool, {"changeset": changes}, caplog)
+    assert f"tool={tool} status=ERROR code=CONFLICT" in text
+    assert "reason=STATE_TIME_TAKEN" in text and SECRET not in text
 
 
-def test_other_calls_stay_quiet(caplog):
-    changes = {"operations": [{"operation": "create_entity"}]}
-    text = call({"status": "OK"}, "submit_changeset", {"changeset": changes}, caplog)
-    assert "MCP media call" not in text
+@pytest.mark.parametrize(
+    ("answer", "logged"),
+    [
+        (dict(status="OK", native="apply"), True),
+        (dict(status="ERROR", code="CONFLICT", native="apply"), True),
+        (dict(status="OK", native="preview", data=SECRET), False),
+    ],
+)
+def test_review_outcomes_are_logged_without_content(answer, logged, caplog):
+    from src.app.coordinators.mcp_coordinator import _log_review
+
+    with caplog.at_level(logging.INFO, logger="src.services.mcp_session"):
+        _log_review(answer)
+    assert ("tool=review_apply" in caplog.text) is logged
+    assert SECRET not in caplog.text
+
+
+def test_reads_stay_quiet(caplog):
+    text = call({"status": "OK"}, "read_map", {"id": SECRET}, caplog)
+    assert "MCP call" not in text

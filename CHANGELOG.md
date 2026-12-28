@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** df43be60
+**Commit:** 7e93c057
 ---
 
 # Changelog
@@ -10,6 +10,14 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Changed
+
+- *(2026-12-28)* **Map backgrounds from the picker**. A generated picture could only reach Kraken through its picker, which always made a gallery image, so a map could not be created from it. An assistant can now ask the picker for a map background, which Kraken keeps unchanged. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
+- *(2026-12-28)* **Assistants can see how to make changes**. The ChatGPT desktop app cut Kraken's large description of changes down to nothing, so it could not create a map. Kraken now sends a short outline of every change and field that fits, and assistants look up exact shapes with the new `describe_operations` tool. [KRT-299](https://linear.app/projektkraken/issue/KRT-299)
+
+- *(2026-12-28)* **Assistant change requests in the log**. Kraken's log now records each validated or submitted change and each applied proposal with its status and reason codes, without names, text, paths or tokens. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
 
 ### Fixed
 

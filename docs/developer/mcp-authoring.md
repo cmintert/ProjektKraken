@@ -92,10 +92,18 @@ can reach the Kraken computer's loopback address, and the Codex `mxc` sandbox
 blocks it. An earlier upload route was removed for this reason before any
 release. It is in the Git history from `ee496158`.
 
-Kraken's log records each media tool call, and each submitted or validated image
-attachment, with its status, code and reason. It also records why staging
-failed. It never records arguments, paths, tokens or identifiers. Search for
-`MCP media call` and `MCP image staging failed`. A client that fails before
+Some clients shrink a tool's input schema over 5,000 bytes and then drop nested
+detail. The Codex source does this, and it left every changeset operation empty
+in a ChatGPT desktop session. The changeset tools therefore advertise one outline
+with every operation and field name, and `describe_operations` returns the exact
+shapes as a result. Keep every input schema under 5,000 bytes;
+`tests/unit/test_mcp_tool_schemas.py` checks it. The worker still validates the
+full payload.
+
+Kraken's log records each media tool call and each submitted or validated change,
+with its status, code and reason. It also records applied proposals, refused
+review actions and why staging failed. It never records arguments, paths, tokens
+or identifiers. Search for `MCP call` and `MCP image staging failed`. A client that fails before
 calling Kraken leaves no such line.
 
 Keep transfers cheap for the client's model: never return file bytes, and tell
