@@ -153,7 +153,8 @@ operation. The revision is `expected_revision` for a map, object or state,
 - An open edit or unsaved painting on the same map blocks the change. An edit that
   does not name its map counts as overlapping. Maps reached only through borders
   that follow a changed Event count as changed. Every editing session emits
-  `draft_started`, so work opened after dispatch also stops the transaction.
+  `draft_started`, so work opened after dispatch also stops the transaction. Raster
+  painting counts from the mouse press, before the buffer changes.
 - One staged image cannot be both a map background and a gallery attachment in the
   same batch (`IMAGE_PURPOSE`).
 - After a batch, undo or redo, `changed_maps` in the command result reloads the maps.

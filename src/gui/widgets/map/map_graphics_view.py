@@ -259,6 +259,7 @@ class MapGraphicsView(QGraphicsView):
 
     # -- Raster editing signals --
     raster_stroke_completed = Signal(str, object)  # node_id, tile patches
+    raster_edit_started = Signal()  # painting is about to change a raster buffer
     raster_value_probed = Signal(str, object, float, float)  # node_id, sample, x, y
     raster_edit_externally_stopped = (
         Signal()
@@ -660,6 +661,10 @@ class MapGraphicsView(QGraphicsView):
             list(self._raster_items.keys()),
         )
         self._raster_edit_tool.start_editing(node_id)
+
+    def has_active_raster_gesture(self) -> bool:
+        """True while painting on the map has not been handed on to save."""
+        return self._raster_edit_tool.has_active_gesture()
 
     def stop_raster_editing(self) -> None:
         """Exit raster editing mode."""

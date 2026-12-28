@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-28
-**Commit:** 38efcf7d
+**Commit:** df43be60
 ---
 
 # Changelog
@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- *(2026-12-28)* **Unsaved map work during assistant changes**. Moving an Event now waits for unsaved edits on every map whose borders follow it, and a map edit started while a change is being saved stops that change. One staged picture can no longer be used as both a map background and a gallery image in the same request, which left a broken attachment. Both affect only the unreleased map changes. [KRT-302](https://linear.app/projektkraken/issue/KRT-302), [KRT-304](https://linear.app/projektkraken/issue/KRT-304)
+- *(2026-12-28)* **Unsaved map work during assistant changes**. Moving an Event now waits for unsaved edits on every map whose borders follow it, and a map edit or brush stroke started while a change is being saved stops that change. Painting counts from the moment the mouse button goes down. One staged picture can no longer be used as both a map background and a gallery image in the same request, which left a broken attachment. Both affect only the unreleased map changes. [KRT-302](https://linear.app/projektkraken/issue/KRT-302), [KRT-304](https://linear.app/projektkraken/issue/KRT-304)
 
 ### Removed
 

@@ -547,10 +547,13 @@ def test_started_map_work_reaches_the_final_check(map_id, key, ai):
     class Edits(QObject):
         draft_started = Signal(str)
         raster_save_state_changed = Signal(str, str, str)
+        raster_edit_started = Signal()
 
     edits = Edits()
     window = SimpleNamespace(
-        app_coordinator=SimpleNamespace(map_edits=edits), map_handler=edits
+        app_coordinator=SimpleNamespace(map_edits=edits),
+        map_handler=edits,
+        map_widget=SimpleNamespace(view=edits),
     )
     _connect_map_drafts(window, SimpleNamespace(author_task=ai.task))
     version = ai.task.drafts.version()
@@ -1126,6 +1129,9 @@ def test_unsaved_map_work_blocks_only_map_changes(draft, strokes, blocked):
 
     window = SimpleNamespace(
         map_handler=SimpleNamespace(has_pending_raster_strokes=lambda: strokes),
+        map_widget=SimpleNamespace(
+            view=SimpleNamespace(has_active_raster_gesture=lambda: False)
+        ),
         app_coordinator=SimpleNamespace(
             map_edits=SimpleNamespace(drafts=lambda: draft)
         ),

@@ -33,7 +33,10 @@ def map_draft_blocks(window: Any, keys: list[str]) -> bool:
     maps = {key.removeprefix("map:") for key in keys if key.startswith("map:")}
     if not maps:
         return False
-    if window.map_handler.has_pending_raster_strokes():
+    if (
+        window.map_handler.has_pending_raster_strokes()
+        or window.map_widget.view.has_active_raster_gesture()
+    ):
         return True
     drafts = window.app_coordinator.map_edits.drafts()
     return any(draft.get("map_id") in (None, "", *maps) for draft in drafts)
@@ -51,6 +54,7 @@ def _connect_map_drafts(window: Any, coordinator: McpCoordinator) -> None:
             drafts.changed(ANY_MAP)
 
     window.app_coordinator.map_edits.draft_started.connect(started)
+    window.map_widget.view.raster_edit_started.connect(lambda: started(""))
     window.map_handler.raster_save_state_changed.connect(painted)
 
 
