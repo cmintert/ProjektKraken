@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-29
-**Commit:** f46a0013
+**Last Updated:** 2026-12-30
+**Commit:** 8403bc9c
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-30)* **Spatial workload measurements**. Added a benchmark for large map content and documented the sizes tested. [KRT-309](https://linear.app/projektkraken/issue/KRT-309)
 
 - *(2026-12-29)* **Assistant map limits documented**. Assistants use coordinates from 0 to 1, not pixels, and do not change how detail maps are attached. [KRT-308](https://linear.app/projektkraken/issue/KRT-308)
 

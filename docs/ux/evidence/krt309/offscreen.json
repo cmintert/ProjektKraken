@@ -1,0 +1,280 @@
+{
+  "environment": {
+    "python": "3.13.14",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "qt_platform": "offscreen"
+  },
+  "results": {
+    "vertices": {
+      "100": {
+        "validate_ms": 19.3,
+        "native_save_ms": 2.7,
+        "request_bytes": 4081,
+        "fits_request_cap": true,
+        "assistant_save_ms": 33.4,
+        "undo_ms": 14.1,
+        "redo_ms": 9.3,
+        "reopen_and_load_history_ms": 12.1,
+        "peak_python_mib": 0.4,
+        "view_load_features_ms": 0.7,
+        "first_paint_ms": 3.8,
+        "playhead_change_ms": 2.6
+      },
+      "1000": {
+        "validate_ms": 2.3,
+        "native_save_ms": 4.0,
+        "request_bytes": 38153,
+        "fits_request_cap": true,
+        "assistant_save_ms": 238.1,
+        "undo_ms": 117.4,
+        "redo_ms": 113.9,
+        "reopen_and_load_history_ms": 32.2,
+        "peak_python_mib": 3.2,
+        "view_load_features_ms": 1.0,
+        "first_paint_ms": 3.0,
+        "playhead_change_ms": 4.2
+      },
+      "5000": {
+        "validate_ms": 7.3,
+        "native_save_ms": 7.0,
+        "request_bytes": 189377,
+        "fits_request_cap": false,
+        "assistant_save_ms": 1101.9,
+        "undo_ms": 581.9,
+        "redo_ms": 530.9,
+        "reopen_and_load_history_ms": 220.9,
+        "peak_python_mib": 15.8,
+        "view_load_features_ms": 6.1,
+        "first_paint_ms": 8.5,
+        "playhead_change_ms": 17.4
+      },
+      "10000": {
+        "validate_ms": 14.5,
+        "native_save_ms": 8.9,
+        "request_bytes": 378057,
+        "fits_request_cap": false,
+        "assistant_save_ms": 2463.6,
+        "undo_ms": 1138.8,
+        "redo_ms": 1108.1,
+        "reopen_and_load_history_ms": 424.6,
+        "peak_python_mib": 31.4,
+        "view_load_features_ms": 15.0,
+        "first_paint_ms": 17.5,
+        "playhead_change_ms": 47.4
+      }
+    },
+    "parts": {
+      "1": {
+        "validate_ms": 0.2,
+        "native_save_ms": 2.7,
+        "request_bytes": 433,
+        "fits_request_cap": true,
+        "assistant_save_ms": 7.8,
+        "undo_ms": 9.9,
+        "redo_ms": 2.6,
+        "reopen_and_load_history_ms": 12.0,
+        "peak_python_mib": 0.1,
+        "view_load_features_ms": 0.4,
+        "first_paint_ms": 3.2,
+        "playhead_change_ms": 2.2
+      },
+      "10": {
+        "validate_ms": 1.1,
+        "native_save_ms": 3.0,
+        "request_bytes": 1675,
+        "fits_request_cap": true,
+        "assistant_save_ms": 34.3,
+        "undo_ms": 8.6,
+        "redo_ms": 7.5,
+        "reopen_and_load_history_ms": 12.9,
+        "peak_python_mib": 0.2,
+        "view_load_features_ms": 0.4,
+        "first_paint_ms": 3.1,
+        "playhead_change_ms": 3.4
+      },
+      "100": {
+        "validate_ms": 19.8,
+        "native_save_ms": 4.8,
+        "request_bytes": 13355,
+        "fits_request_cap": true,
+        "assistant_save_ms": 473.0,
+        "undo_ms": 47.8,
+        "redo_ms": 58.2,
+        "reopen_and_load_history_ms": 24.6,
+        "peak_python_mib": 1.9,
+        "view_load_features_ms": 1.2,
+        "first_paint_ms": 16.4,
+        "playhead_change_ms": 14.4
+      },
+      "500": {
+        "validate_ms": 380.1,
+        "native_save_ms": 8.9,
+        "request_bytes": 87645,
+        "fits_request_cap": true,
+        "assistant_save_ms": 7470.4,
+        "undo_ms": 352.6,
+        "redo_ms": 339.4,
+        "reopen_and_load_history_ms": 130.3,
+        "peak_python_mib": 8.8,
+        "view_load_features_ms": 4.4,
+        "first_paint_ms": 46.3,
+        "playhead_change_ms": 54.6
+      }
+    },
+    "holes": {
+      "0": {
+        "validate_ms": 0.2,
+        "native_save_ms": 2.6,
+        "request_bytes": 437,
+        "fits_request_cap": true,
+        "assistant_save_ms": 7.8,
+        "undo_ms": 3.2,
+        "redo_ms": 2.8,
+        "reopen_and_load_history_ms": 10.7,
+        "peak_python_mib": 0.1,
+        "view_load_features_ms": 0.3,
+        "first_paint_ms": 1.4,
+        "playhead_change_ms": 1.1
+      },
+      "10": {
+        "validate_ms": 0.7,
+        "native_save_ms": 3.2,
+        "request_bytes": 1539,
+        "fits_request_cap": true,
+        "assistant_save_ms": 28.6,
+        "undo_ms": 8.2,
+        "redo_ms": 7.8,
+        "reopen_and_load_history_ms": 12.8,
+        "peak_python_mib": 0.2,
+        "view_load_features_ms": 0.3,
+        "first_paint_ms": 3.8,
+        "playhead_change_ms": 3.7
+      },
+      "100": {
+        "validate_ms": 17.8,
+        "native_save_ms": 21.4,
+        "request_bytes": 11059,
+        "fits_request_cap": true,
+        "assistant_save_ms": 612.3,
+        "undo_ms": 57.7,
+        "redo_ms": 53.5,
+        "reopen_and_load_history_ms": 28.9,
+        "peak_python_mib": 1.4,
+        "view_load_features_ms": 1.0,
+        "first_paint_ms": 19.2,
+        "playhead_change_ms": 21.5
+      },
+      "500": {
+        "validate_ms": 362.7,
+        "native_save_ms": 375.7,
+        "request_bytes": 75749,
+        "fits_request_cap": true,
+        "assistant_save_ms": 11936.1,
+        "undo_ms": 217.7,
+        "redo_ms": 265.0,
+        "reopen_and_load_history_ms": 63.4,
+        "peak_python_mib": 6.9,
+        "view_load_features_ms": 2.3,
+        "first_paint_ms": 45.7,
+        "playhead_change_ms": 40.8
+      }
+    },
+    "features": {
+      "100": {
+        "read_map_features_ms": 1.0,
+        "request_bytes": 282,
+        "fits_request_cap": true,
+        "assistant_save_ms": 12.6,
+        "undo_ms": 6.4,
+        "redo_ms": 8.0,
+        "reopen_and_load_history_ms": 8.1,
+        "view_load_features_ms": 11.9,
+        "first_paint_ms": 9.3,
+        "playhead_change_ms": 8.5
+      },
+      "500": {
+        "read_map_features_ms": 3.7,
+        "request_bytes": 282,
+        "fits_request_cap": true,
+        "assistant_save_ms": 29.9,
+        "undo_ms": 28.0,
+        "redo_ms": 43.2,
+        "reopen_and_load_history_ms": 10.5,
+        "view_load_features_ms": 52.6,
+        "first_paint_ms": 34.7,
+        "playhead_change_ms": 43.6
+      },
+      "1000": {
+        "read_map_features_ms": 8.1,
+        "request_bytes": 282,
+        "fits_request_cap": true,
+        "assistant_save_ms": 119.9,
+        "undo_ms": 79.4,
+        "redo_ms": 94.5,
+        "reopen_and_load_history_ms": 12.9,
+        "view_load_features_ms": 90.0,
+        "first_paint_ms": 22.3,
+        "playhead_change_ms": 51.6
+      },
+      "2000": {
+        "read_map_features_ms": 25.2,
+        "request_bytes": 282,
+        "fits_request_cap": true,
+        "assistant_save_ms": 241.7,
+        "undo_ms": 162.7,
+        "redo_ms": 192.3,
+        "reopen_and_load_history_ms": 20.6,
+        "view_load_features_ms": 187.4,
+        "first_paint_ms": 38.1,
+        "playhead_change_ms": 190.8
+      }
+    },
+    "states": {
+      "1000": {
+        "states_per_feature": 10,
+        "seed_states_ms": 121.6,
+        "read_states_ms": 27.4,
+        "decode_states_ms": 4.8,
+        "request_bytes": 581,
+        "fits_request_cap": true,
+        "assistant_save_ms": 12.1,
+        "undo_ms": 5.8,
+        "redo_ms": 6.4,
+        "reopen_and_load_history_ms": 9.9,
+        "view_load_features_ms": 8.8,
+        "first_paint_ms": 19.7,
+        "playhead_change_ms": 19.9
+      },
+      "10000": {
+        "states_per_feature": 100,
+        "seed_states_ms": 1016.2,
+        "read_states_ms": 272.9,
+        "decode_states_ms": 53.8,
+        "request_bytes": 582,
+        "fits_request_cap": true,
+        "assistant_save_ms": 70.9,
+        "undo_ms": 29.8,
+        "redo_ms": 31.5,
+        "reopen_and_load_history_ms": 27.7,
+        "view_load_features_ms": 10.6,
+        "first_paint_ms": 17.1,
+        "playhead_change_ms": 21.4
+      },
+      "50000": {
+        "states_per_feature": 500,
+        "seed_states_ms": 6001.4,
+        "read_states_ms": 1378.9,
+        "decode_states_ms": 296.0,
+        "request_bytes": 582,
+        "fits_request_cap": true,
+        "assistant_save_ms": 403.5,
+        "undo_ms": 232.0,
+        "redo_ms": 177.0,
+        "reopen_and_load_history_ms": 132.8,
+        "view_load_features_ms": 10.8,
+        "first_paint_ms": 17.8,
+        "playhead_change_ms": 23.9
+      }
+    }
+  }
+}

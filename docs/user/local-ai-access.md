@@ -263,6 +263,15 @@ It cannot delete maps, layers or features, replace a map's background, unlock a
 layer, change trajectories or see icon files. It also does not read or change how
 detail maps are registered to a parent map.
 
+One request is limited to 128 KiB, which holds an outline of about 3,400 points.
+Draw or edit a larger outline in Kraken. A region with several hundred holes can
+take longer to save than the ten seconds a request has; 100 holes saved in under
+a second.
+
+In tests on one Windows computer, a map stayed responsive with 1,000 features
+and 10,000 dated shapes. It paused for more than a fifth of a second with 2,000
+features or 50,000 dated shapes.
+
 One request is one step in Kraken's history, so a single **Undo** reverses all of
 it. Finish or cancel your own map edit first: Kraken refuses a change to a map that
 you are editing or painting.
