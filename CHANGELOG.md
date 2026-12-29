@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** 5928e8d1
+**Commit:** 5550823c
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **Milestone V guides**. Added session prompts and a live acceptance runbook to the developer manual.
 
 - *(2026-12-29)* **Local path sent to assistants**. Checking a change that affects dates returned the location of the world's database on your computer, including your user name. The reply no longer contains it.
 
