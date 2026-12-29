@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** 69131592
+**Commit:** ca40c22f
 ---
 
 # Changelog
@@ -52,6 +52,9 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-28)* **Direct uploads from AI assistants**. Removed the `prepare_upload` tool, its local upload route and its storage before any release. The ChatGPT desktop app's sandbox blocks such connections. Pictures go through the image folder or Kraken's picker. Replaces KRT-293 to KRT-295. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
 
 ### Added
+
+- *(2026-12-29)* **Work management guidance**. Point agents to the approved
+  Notion, Linear and GitHub work management protocol.
 
 - *(2026-12-28)* **Map changes by AI assistants**. With the new **Change maps** permission, which is off by default, an assistant can create a map from an image, create and adjust layers, place Entities and Events as markers, paths or regions, choose marker icons, and correct shapes or let them change on a date or with an Event. Each request is one step for undo and redo. The review shows before and after on the map and says what changes and when. Assistants can also read complete large shapes, dated states and the list of marker icons. [KRT-299](https://linear.app/projektkraken/issue/KRT-299) to [KRT-305](https://linear.app/projektkraken/issue/KRT-305)
 
