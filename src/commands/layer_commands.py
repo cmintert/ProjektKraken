@@ -530,7 +530,12 @@ class SyncFeatureLayersCommand(BaseCommand):
         try:
             map_obj = db_service.map_repo.get_map(self.map_id)
             if not map_obj:
-                raise ValueError("Map not found.")
+                # Undo can remove the open map before its last marker refresh.
+                return CommandResult(
+                    success=True,
+                    message="The map no longer exists.",
+                    command_name=type(self).__name__,
+                )
             features = {
                 marker.object_id: marker
                 for marker in db_service.get_markers_for_map(self.map_id)
@@ -542,11 +547,14 @@ class SyncFeatureLayersCommand(BaseCommand):
                 if stored
                 else MapLayerNode(name="Root", layer_type=MAP_LAYER_TYPE_GROUP)
             )
-            present = self._drop_removed(root, set(features))
-            missing = [features[key] for key in features if key not in present[0]]
+            renamed = self._adopt_old_rows(
+                root, {marker.id: key for key, marker in features.items()}
+            )
+            present, dropped = self._drop_removed(root, set(features))
+            missing = [features[key] for key in features if key not in present]
             if missing:
-                self._add(root, missing)
-            if missing or present[1]:
+                self._add(db_service, root, missing)
+            if renamed or dropped or missing:
                 attrs["layers"] = root.to_dict()
                 map_obj.attributes = attrs
                 map_obj.layers = None
@@ -564,6 +572,17 @@ class SyncFeatureLayersCommand(BaseCommand):
                 message=str(e),
                 command_name=type(self).__name__,
             )
+
+    @classmethod
+    def _adopt_old_rows(cls, node: MapLayerNode, ids: dict[str, str]) -> bool:
+        """Give rows that older worlds keyed by feature ID the object ID."""
+        changed = False
+        for child in node.children:
+            if child.layer_type in VECTOR_LAYER_TYPES and child.id in ids:
+                child.id = ids[child.id]
+                changed = True
+            changed = cls._adopt_old_rows(child, ids) or changed
+        return changed
 
     @classmethod
     def _drop_removed(
@@ -584,7 +603,9 @@ class SyncFeatureLayersCommand(BaseCommand):
         return present, changed
 
     @staticmethod
-    def _add(root: MapLayerNode, markers: list[Marker]) -> None:
+    def _add(
+        db_service: DatabaseService, root: MapLayerNode, markers: list[Marker]
+    ) -> None:
         """Add rows to the default group, as the layer panel does."""
         group = next(
             (
@@ -610,9 +631,15 @@ class SyncFeatureLayersCommand(BaseCommand):
             root.children.insert(row, group)
         kinds = {"path": MAP_LAYER_TYPE_PATH, "region": MAP_LAYER_TYPE_REGION}
         for marker in markers:
+            # The panel shows the linked object's current name, not the label.
+            linked = (
+                db_service.get_event(marker.object_id)
+                if marker.object_type == "event"
+                else db_service.get_entity(marker.object_id)
+            )
             group.children.append(
                 MapLayerNode(
-                    name=marker.label,
+                    name=linked.name if linked else marker.label,
                     layer_type=kinds.get(marker.feature_type, MAP_LAYER_TYPE_MARKER),
                     id=marker.object_id,
                 )

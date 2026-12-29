@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** 5802f624
+**Commit:** f235ff78
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **Layer rows added after a map change**. A row could be blank or show an old name, opening a map from an older world could remove a row with its settings, and undoing an assistant change that created the open map showed "Map not found". All three affect only the unreleased layer fix below. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 
 - *(2026-12-29)* **Layer panel and saved layers stay in step**. After undoing a new map feature its row stayed in the panel, and redo then left the feature without a row. An assistant adding a layer with a marker in it on the open map lost that layer once the app restarted. Kraken now changes only the rows of new or removed features in the saved layers, instead of saving the whole panel after a refresh. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 

@@ -11,6 +11,7 @@ from src.commands.layer_commands import (
     SyncFeatureLayersCommand,
     UpdateLayerTreeCommand,
 )
+from src.core.entities import Entity
 from src.core.map import Map, MapLayerNode
 from src.core.marker import Marker
 from src.gui.widgets.map_widget import MapWidget
@@ -128,6 +129,31 @@ def test_sync_changes_only_feature_rows(db_service) -> None:
     ]
     assert default.name == "Default"
     assert [n.id for n in default.children] == ["volcano"]
+
+
+def test_sync_keeps_old_rows_and_uses_current_names(db_service) -> None:
+    """A row keyed by feature ID keeps its settings; new rows are named."""
+    old = MapLayerNode(name="city", layer_type="marker", id="row-city", visible=False)
+    tree = MapLayerNode(name="Root", children=[old])
+    db_service.insert_map(
+        Map("Map", "map.png", id="map", attributes={"layers": tree.to_dict()})
+    )
+    db_service.insert_entity(Entity(id="volcano", name="Volcano", type="place"))
+    for name in ("city", "volcano"):
+        db_service.insert_marker(
+            Marker("map", name, "entity", 0.5, 0.5, id=f"row-{name}")
+        )
+
+    assert SyncFeatureLayersCommand("map").execute(db_service).success
+
+    city, default, *_ = db_service.get_map("map").layers.children
+    assert (city.id, city.visible) == ("city", False)
+    assert [n.name for n in default.children] == ["Volcano"]
+
+
+def test_sync_of_a_removed_map_is_not_an_error(db_service) -> None:
+    """Undo can remove the open map before its last marker refresh."""
+    assert SyncFeatureLayersCommand("gone").execute(db_service).success
 
 
 def test_layer_edit_after_refresh_is_still_undoable(screen) -> None:
