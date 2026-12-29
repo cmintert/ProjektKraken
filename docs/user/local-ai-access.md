@@ -256,8 +256,12 @@ An assistant can then:
 - Give a path or region a new shape from a date on, or from the start or end of an
   Event. It can also correct or remove such a dated shape.
 
+Assistants give every position and shape as coordinates from 0 to 1, as fractions
+of the map image's width and height. They cannot give positions in pixels.
+
 It cannot delete maps, layers or features, replace a map's background, unlock a
-layer, change trajectories or see icon files.
+layer, change trajectories or see icon files. It also does not read or change how
+detail maps are registered to a parent map.
 
 One request is one step in Kraken's history, so a single **Undo** reverses all of
 it. Finish or cancel your own map edit first: Kraken refuses a change to a map that

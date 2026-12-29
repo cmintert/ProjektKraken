@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** 5550823c
+**Commit:** f46a0013
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **Assistant map limits documented**. Assistants use coordinates from 0 to 1, not pixels, and do not change how detail maps are attached. [KRT-308](https://linear.app/projektkraken/issue/KRT-308)
 
 - *(2026-12-29)* **Milestone V guides**. Added session prompts and a live acceptance runbook to the developer manual.
 
