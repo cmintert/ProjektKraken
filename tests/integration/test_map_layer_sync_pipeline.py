@@ -37,7 +37,7 @@ class Session:
         self.thread = QThread()
         self.worker = worker = DatabaseWorker(path, get_command_types())
         worker.moveToThread(self.thread)
-        handler = MapHandler(
+        self.handler = handler = MapHandler(
             map_widget=self.widget,
             worker=worker,
             db_path_accessor=lambda: path,
@@ -150,6 +150,13 @@ def marker(name: str) -> CreateMarkerCommand:
     )
 
 
+def moved_to_fire() -> MapLayerNode:
+    tree = layer_tree()
+    node = MapLayerNode(name="volcano", layer_type="marker", id="volcano")
+    next(child for child in tree.children if child.name == "Fire").children = [node]
+    return tree
+
+
 def assistant_layer_with_marker() -> McpChangesCommand:
     tree = layer_tree()
     node = MapLayerNode(name="volcano", layer_type="marker", id="volcano")
@@ -222,6 +229,31 @@ def test_new_marker_through_undo_redo_and_restart(open_world):
     agree(again, **empty)
     again.step("redo")
     agree(again, **created)
+
+
+def test_deleting_a_marker_is_one_undo_step(open_world):
+    session = open_world()
+    session.run(marker("volcano"))
+    session.run(UpdateLayerTreeCommand("m1", moved_to_fire().to_dict()))
+    placed = dict(Fire=["volcano"], Default=[])
+    gone = dict(Fire=[], Default=[])
+    agree(session, **placed)
+    steps = len(session.history.undo_stack)
+
+    session.handler.delete_marker("volcano")
+    session.settle()
+    agree(session, **gone)
+    assert len(session.history.undo_stack) == steps + 1
+    session.step("undo")
+    agree(session, **placed)
+    session.step("redo")
+    agree(session, **gone)
+
+    session.stop()
+    again = open_world()
+    agree(again, **gone)
+    again.step("undo")
+    agree(again, **placed)
 
 
 def test_assistant_layer_is_not_overwritten_by_the_refresh(open_world):

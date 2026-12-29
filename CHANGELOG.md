@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** f235ff78
+**Commit:** 062de3fb
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **One Undo after deleting a marker**. Deleting a marker, path or region on the map recorded two steps, so the first Undo brought it back in the Default layer. One Undo now restores it where it was. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 
 - *(2026-12-29)* **Layer rows added after a map change**. A row could be blank or show an old name, opening a map from an older world could remove a row with its settings, and undoing an assistant change that created the open map showed "Map not found". All three affect only the unreleased layer fix below. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 

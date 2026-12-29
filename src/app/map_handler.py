@@ -441,13 +441,22 @@ class MapHandler(QObject):
             logger.warning(f"No marker mapping found for object_id: {marker_id}")
             return
 
+        # One command removes the feature and its layer row, so one Undo puts
+        # both back. Read the rows before the panel drops this one.
+        map_id = self._map_widget.get_selected_map_id()
+        rows = self._saved_feature_ids(map_id) if map_id else set()
         # Remove marker from UI immediately for instant feedback
-        self._map_widget.remove_marker(marker_id)
+        with self._marker_refresh():
+            self._map_widget.remove_marker(marker_id)
         # Also remove from mapping
         del self._marker_object_to_id[marker_id]
         # Then execute the database command
-        cmd = DeleteMarkerCommand(actual_marker_id)
-        self.command_requested.emit(cmd)
+        if map_id and marker_id in rows:
+            from src.commands.layer_commands import DeleteLayerSubtreeCommand
+
+            self.command_requested.emit(DeleteLayerSubtreeCommand(map_id, marker_id))
+        else:
+            self.command_requested.emit(DeleteMarkerCommand(actual_marker_id))
 
     @Slot(str, str)
     def on_marker_clicked(self, marker_id: str, object_type: str) -> None:
