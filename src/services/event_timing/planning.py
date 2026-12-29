@@ -115,7 +115,6 @@ class TimingChangePlan:
         """Expose explanations without sharing the live solver or plan object."""
         return {
             "plan_id": self.identity,
-            "world_id": self.world_id,
             "fingerprint": self.fingerprint,
             "consequences": deepcopy(self.consequences),
             "errors": list(self.errors),

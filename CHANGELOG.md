@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** ca40c22f
+**Commit:** 5928e8d1
 ---
 
 # Changelog
@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **Local path sent to assistants**. Checking a change that affects dates returned the location of the world's database on your computer, including your user name. The reply no longer contains it.
 
 - *(2026-12-29)* **Dragging a marker during an assistant change**. A marker held mid-drag did not count as unsaved work, so an assistant could change that map underneath it. The change now stops, as it does for a brush stroke. [KRT-302](https://linear.app/projektkraken/issue/KRT-302)
 

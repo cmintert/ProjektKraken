@@ -1,6 +1,7 @@
 """An assistant's map changes run through real admission, history and undo."""
 
 import io
+import json
 import time
 
 import pytest
@@ -719,6 +720,9 @@ def test_retimed_event_and_new_state_use_the_final_date(ai):
     check["tool"] = "validate_changeset"
     checked = ai.task.dispatch(check)
     assert checked["map_changes"][0]["change"] == "new_state"
+    # The solver names the world by its database path, which stays local.
+    assert "world_id" not in checked["timing"]
+    assert json.dumps(str(ai.db.db_path))[1:-1] not in json.dumps(checked)
     command, ids, result = ai.commit(
         *ops, confirmation=checked["timing"]["fingerprint"]
     )
