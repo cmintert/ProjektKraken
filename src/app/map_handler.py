@@ -144,6 +144,8 @@ class MapHandler(QObject):
         # the complete layer model, including raster nodes.
         self._pending_layer_node_sync = False
         self._refreshing_markers = False
+        # A mismatch already sent for syncing, so a failed sync cannot repeat.
+        self._requested_rows: Optional[tuple[str, frozenset[str]]] = None
         self._raster_controller = RasterController(
             map_widget=map_widget,
             db_path_accessor=db_path_accessor,
@@ -621,11 +623,11 @@ class MapHandler(QObject):
         else:
             # Full rebuild already resynchronises the model from fresh maps_data.
             self._pending_layer_node_sync = False
-            rows_changed = ids != self._saved_feature_ids(map_id)
+            rows_changed = False
             with self._marker_refresh():
                 self._full_marker_rebuild(map_id, processed_markers)
 
-        if rows_changed:
+        if self._rows_need_sync(map_id, ids) or rows_changed:
             self.command_requested.emit(SyncFeatureLayersCommand(map_id))
 
         # Rebind independent working copies after scene-item replacement.
@@ -635,6 +637,17 @@ class MapHandler(QObject):
         self.load_raster_layers(map_id)
 
     # -- Layer tree helpers --------------------------------------------
+
+    def _rows_need_sync(self, map_id: str, ids: Set[str]) -> bool:
+        """Report a new difference between the features and the saved rows."""
+        if ids == self._saved_feature_ids(map_id):
+            self._requested_rows = None
+            return False
+        requested = (map_id, frozenset(ids))
+        if requested == self._requested_rows:
+            return False
+        self._requested_rows = requested
+        return True
 
     def _saved_feature_ids(self, map_id: str) -> Set[str]:
         """Return the feature rows in the loaded layer tree of ``map_id``."""

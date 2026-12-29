@@ -84,6 +84,7 @@ class MarkerItem(QGraphicsObject):
     clicked = Signal(str, str)
 
     MARKER_SIZE = BASE_SIZE  # Size of the marker icon
+
     def __init__(
         self,
         marker_id: str,
@@ -261,9 +262,7 @@ class MarkerItem(QGraphicsObject):
         if self._label_item.isVisible():
             self._label_item.setVisible(False)
 
-    def _resolve_icon_path(
-        self, definition: MarkerIconDefinition
-    ) -> Optional[Path]:
+    def _resolve_icon_path(self, definition: MarkerIconDefinition) -> Optional[Path]:
         """Resolve a catalog definition within its trusted asset root."""
         relative_path = Path(definition.asset_path)
         if relative_path.is_absolute() or relative_path.anchor:
@@ -277,9 +276,7 @@ class MarkerItem(QGraphicsObject):
             trusted_root = (self._world_root / "assets" / "images").resolve()
             candidate = (self._world_root / relative_path).resolve()
         else:
-            trusted_root = Path(
-                get_resource_path(DEFAULT_MARKER_ICONS_PATH)
-            ).resolve()
+            trusted_root = Path(get_resource_path(DEFAULT_MARKER_ICONS_PATH)).resolve()
             candidate = (trusted_root / relative_path).resolve()
 
         try:
@@ -452,9 +449,7 @@ class MarkerItem(QGraphicsObject):
     def set_locked(self, locked: bool) -> None:
         """Prevent canvas selection and dragging while retaining the tooltip."""
         self._locked = bool(locked)
-        self.setFlag(
-            QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, not self._locked
-        )
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, not self._locked)
         self.setFlag(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable,
             not self._locked and not self.has_keyframes and not self._temporal_ghost,
@@ -695,9 +690,7 @@ class MarkerItem(QGraphicsObject):
         self._pending_anchor = self._resolved_icon_anchor()
         self._resize_reference_size = self._marker_sizing
         corner = self._resize_corner()
-        self._resize_reference_distance = max(
-            1e-6, math.hypot(corner.x(), corner.y())
-        )
+        self._resize_reference_distance = max(1e-6, math.hypot(corner.x(), corner.y()))
 
         self._resize_handle = DraggableEditHandle(
             "resize",
@@ -1022,6 +1015,10 @@ class MarkerItem(QGraphicsObject):
             return
 
         self._drag_started = True
+        if self.scene() and self.scene().views():
+            view = self.scene().views()[0]
+            if view.__class__.__name__ == "MapGraphicsView":
+                cast("MapGraphicsView", view).marker_drag_started.emit()
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QGraphicsSceneMouseEvent) -> None:
@@ -1054,6 +1051,11 @@ class MarkerItem(QGraphicsObject):
         self._drag_start_screen_pos = None
 
         super().mouseReleaseEvent(event)
+
+    @property
+    def is_being_dragged(self) -> bool:
+        """Whether a move is under way that has not been released and saved."""
+        return self._drag_started
 
     def _handle_drag_end(self) -> None:
         """Calculates normalized position and emits marker_moved signal."""

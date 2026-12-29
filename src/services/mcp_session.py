@@ -62,8 +62,13 @@ class McpSession:
     async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Await a queued read without blocking either the GUI or network loop."""
         started = time.monotonic()
-        result = await self._call(tool, arguments)
         name = tool if tool in TOOLS else "unknown"
+        try:
+            result = await self._call(tool, arguments)
+        except asyncio.CancelledError:
+            cancelled = {"status": "CANCELLED"}
+            self._calls.record(name, arguments, cancelled, time.monotonic() - started)
+            raise
         self._calls.record(name, arguments, result, time.monotonic() - started)
         return result
 

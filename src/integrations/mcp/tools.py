@@ -12,6 +12,7 @@ from src.integrations.mcp.audit_tools import register_audit_tools
 from src.integrations.mcp.changeset_schema import Changeset, operation_schemas
 from src.integrations.mcp.generation_tools import register_generation_tools
 from src.integrations.mcp.results import preconditions, tool_adapter
+from src.services.mcp_call_log import log_outcome
 
 # The whole wait, below the usual 60 second tool limit of clients.
 IMAGE_WAIT_SECONDS = 40.0
@@ -23,6 +24,18 @@ class ObjectRequest(TypedDict):
 
     kind: Literal["entity", "event"]
     id: str
+
+
+async def _describe(
+    operations: list[str],
+    kraken: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]] | None,
+) -> dict[str, Any]:
+    """Answer in Kraken, which logs the call; the connector has no Kraken log."""
+    if kraken:
+        return await kraken("describe_operations", dict(operations=operations))
+    result = operation_schemas(operations)
+    log_outcome("describe_operations", result)
+    return result
 
 
 def create_catalogue(
@@ -157,7 +170,7 @@ def create_catalogue(
         """Get the exact fields and nested shapes of changeset operations.
         Pass the operation names, such as create_map or create_map_state.
         """
-        return operation_schemas(operations)
+        return await _describe(operations, original_call if image_wait else None)
 
     @server.tool(annotations=annotations)
     @tool_adapter

@@ -9,9 +9,9 @@ Requires QT_QPA_PLATFORM=offscreen.
 from unittest.mock import MagicMock
 
 import pytest
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt
-from PySide6.QtGui import QImage, QPixmap, QWheelEvent
-from PySide6.QtWidgets import QGraphicsPixmapItem
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt
+from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QWheelEvent
+from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem
 from pytestqt.qtbot import QtBot
 
 from src.app.map_handler import MapHandler
@@ -2925,3 +2925,31 @@ class TestFocusTransferOnEditStart:
             fw is not None and widget.view.isAncestorOf(fw)
         )
         assert is_view_focused, f"Expected view to have focus, got {fw}"
+
+
+def test_a_held_marker_drag_blocks_assistant_map_changes(qtbot) -> None:
+    """A moved but unreleased marker is unsaved work on the map."""
+    view = _make_view(qtbot)
+    view.add_marker("m", "entity", "Marker", 0.5, 0.5)
+    marker = view.markers["m"]
+    started: list[bool] = []
+    view.marker_drag_started.connect(lambda: started.append(True))
+    start = view.mapFromScene(marker.scenePos())
+    assert not view.has_active_marker_drag()
+
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=start)
+    end = start + QPoint(40, 0)
+    move = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(end),
+        QPointF(view.viewport().mapToGlobal(end)),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(view.viewport(), move)
+
+    assert started == [True]
+    assert view.has_active_marker_drag()
+    qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=end)
+    assert not view.has_active_marker_drag()

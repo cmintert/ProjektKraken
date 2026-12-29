@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** 062de3fb
+**Commit:** 69131592
 ---
 
 # Changelog
@@ -12,6 +12,14 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **Dragging a marker during an assistant change**. A marker held mid-drag did not count as unsaved work, so an assistant could change that map underneath it. The change now stops, as it does for a brush stroke. [KRT-302](https://linear.app/projektkraken/issue/KRT-302)
+
+- *(2026-12-29)* **Assistant calls missing from the log**. Cancelled calls and requests for operation shapes were not recorded. Both are now. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
+
+- *(2026-12-29)* **Clearer notice when a border keeps its date**. It could state the same time twice. It now says another state of the feature is already there. [KRT-304](https://linear.app/projektkraken/issue/KRT-304)
+
+- *(2026-12-29)* **Markers losing their layer row**. Undoing a layer change made just after adding a marker could leave the marker without a row. The row now returns. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 
 - *(2026-12-29)* **One Undo after deleting a marker**. Deleting a marker, path or region on the map recorded two steps, so the first Undo brought it back in the Default layer. One Undo now restores it where it was. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 

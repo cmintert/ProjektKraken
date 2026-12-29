@@ -99,3 +99,18 @@ def test_change_log_says_what_confirmation_was_sent(caplog):
     text = record("submit_changeset", "f1" * 32)
     assert "confirmation=latest_validation" in text
     assert "mode=commit" in text and "ms=500" in text
+
+
+def test_cancelled_calls_are_logged(caplog):
+    async def cancel() -> None:
+        session = McpSession({"world_id": "world"}, lambda request: None)
+        task = asyncio.create_task(session.call("read_map", {"id": SECRET}))
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    with caplog.at_level(logging.INFO, logger="src.services.mcp_call_log"):
+        asyncio.run(cancel())
+    assert "tool=read_map status=CANCELLED" in caplog.text
+    assert SECRET not in caplog.text

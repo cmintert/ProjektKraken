@@ -256,6 +256,16 @@ def test_deleting_a_marker_is_one_undo_step(open_world):
     agree(again, **placed)
 
 
+def test_an_early_layer_edit_cannot_leave_a_marker_without_a_row(open_world):
+    session = open_world()
+    session.run(marker("volcano"))
+    # An edit made before the panel had the new row saves a tree without it.
+    session.run(UpdateLayerTreeCommand("m1", layer_tree().to_dict()))
+    agree(session, Fire=[], Default=["volcano"])
+    session.step("undo")
+    agree(session, Fire=[], Default=["volcano"])
+
+
 def test_assistant_layer_is_not_overwritten_by_the_refresh(open_world):
     session = open_world()
     session.run(marker("city"))

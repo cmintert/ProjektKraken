@@ -260,6 +260,7 @@ class MapGraphicsView(QGraphicsView):
     # -- Raster editing signals --
     raster_stroke_completed = Signal(str, object)  # node_id, tile patches
     raster_edit_started = Signal()  # painting is about to change a raster buffer
+    marker_drag_started = Signal()  # a marker is moving but not yet saved
     raster_value_probed = Signal(str, object, float, float)  # node_id, sample, x, y
     raster_edit_externally_stopped = (
         Signal()
@@ -665,6 +666,13 @@ class MapGraphicsView(QGraphicsView):
     def has_active_raster_gesture(self) -> bool:
         """True while painting on the map has not been handed on to save."""
         return self._raster_edit_tool.has_active_gesture()
+
+    def has_active_marker_drag(self) -> bool:
+        """True while a dragged marker has not been released."""
+        if self._proxy_drag_marker is not None and self._proxy_drag_started:
+            return True
+        grabbed = self.graphics_scene.mouseGrabberItem()
+        return isinstance(grabbed, MarkerItem) and grabbed.is_being_dragged
 
     def stop_raster_editing(self) -> None:
         """Exit raster editing mode."""
@@ -2299,6 +2307,8 @@ class MapGraphicsView(QGraphicsView):
                 event.position() - self._proxy_drag_view_start
             ).manhattanLength()
             if moved_px >= MARKER_DRAG_START_DISTANCE_PX:
+                if not self._proxy_drag_started:
+                    self.marker_drag_started.emit()
                 self._proxy_drag_started = True
                 delta = scene_pos - self._proxy_drag_scene_start
                 proxy_marker.setPos(self._proxy_drag_marker_start + delta)

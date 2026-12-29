@@ -36,6 +36,7 @@ def map_draft_blocks(window: Any, keys: list[str]) -> bool:
     if (
         window.map_handler.has_pending_raster_strokes()
         or window.map_widget.view.has_active_raster_gesture()
+        or window.map_widget.view.has_active_marker_drag()
     ):
         return True
     drafts = window.app_coordinator.map_edits.drafts()
@@ -55,6 +56,7 @@ def _connect_map_drafts(window: Any, coordinator: McpCoordinator) -> None:
 
     window.app_coordinator.map_edits.draft_started.connect(started)
     window.map_widget.view.raster_edit_started.connect(lambda: started(""))
+    window.map_widget.view.marker_drag_started.connect(lambda: started(""))
     window.map_handler.raster_save_state_changed.connect(painted)
 
 

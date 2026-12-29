@@ -151,11 +151,16 @@ def plan_borders(
                 outcome = "stays"
                 other = blocked[state_id]
                 new_date = candidates[state_id]
+                target = format_moment(new_date, converter)
+                now = format_moment(current[other], old_converter)
+                # Naming the other state's time only helps when it differs.
                 reason = (
-                    "The date stays. Following would put two states of this feature "
-                    f"in the same second, at {format_moment(new_date, converter)}: this "
-                    f"one and the state now at "
-                    f"{format_moment(current[other], old_converter)}."
+                    "The date stays. Following would move this state to "
+                    f"{target}, where another state of this feature already is."
+                    if now == target
+                    else "The date stays. Following would put two states of this "
+                    f"feature in the same second, at {target}: this one and the "
+                    f"state now at {now}."
                 )
             elif state_id in affected and affected[state_id].date is None:
                 outcome = "paused"

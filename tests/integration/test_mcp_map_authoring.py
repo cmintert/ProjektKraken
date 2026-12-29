@@ -548,6 +548,7 @@ def test_started_map_work_reaches_the_final_check(map_id, key, ai):
         draft_started = Signal(str)
         raster_save_state_changed = Signal(str, str, str)
         raster_edit_started = Signal()
+        marker_drag_started = Signal()
 
     edits = Edits()
     window = SimpleNamespace(
@@ -1152,7 +1153,10 @@ def test_unsaved_map_work_blocks_only_map_changes(draft, strokes, blocked):
     window = SimpleNamespace(
         map_handler=SimpleNamespace(has_pending_raster_strokes=lambda: strokes),
         map_widget=SimpleNamespace(
-            view=SimpleNamespace(has_active_raster_gesture=lambda: False)
+            view=SimpleNamespace(
+                has_active_raster_gesture=lambda: False,
+                has_active_marker_drag=lambda: False,
+            )
         ),
         app_coordinator=SimpleNamespace(
             map_edits=SimpleNamespace(drafts=lambda: draft)

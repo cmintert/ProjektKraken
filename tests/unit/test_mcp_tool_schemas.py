@@ -54,3 +54,23 @@ def test_exact_shapes_are_available_as_a_result():
         server.call_tool("describe_operations", {"operations": ["delete_map"]})
     ).structured_content
     assert refused["status"] == "INVALID_ARGUMENT"
+
+
+@pytest.mark.parametrize("image_wait", [0.0, 1.0])
+def test_exact_shape_requests_reach_krakens_log(image_wait, caplog):
+    """The connector forwards the request, so only Kraken writes the line."""
+    forwarded: list[str] = []
+
+    async def kraken(tool: str, arguments: dict) -> dict:
+        forwarded.append(tool)
+        return {"status": "OK", "data": {}}
+
+    server = create_catalogue(kraken, image_wait)
+    with caplog.at_level("INFO", logger="src.services.mcp_call_log"):
+        asyncio.run(
+            server.call_tool("describe_operations", {"operations": ["create_map"]})
+        )
+    logged = "tool=describe_operations status=OK" in caplog.text
+    assert (forwarded, logged) == (
+        (["describe_operations"], False) if image_wait else ([], True)
+    )

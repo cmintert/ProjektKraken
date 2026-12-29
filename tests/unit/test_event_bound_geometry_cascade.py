@@ -185,7 +185,9 @@ def test_a_collision_keeps_the_date_and_lets_the_event_change(world):
     assert world.get_event("treaty").lore_date == 200.0
     item = next(item for item in plan.consequences if item["id"] == "bound1")
     assert "Realm 1" in item["review"]["heading"]
-    assert "same second" in item["border"]["reason"]
+    reason = item["border"]["reason"]
+    assert "where another state of this feature already is" in reason
+    assert "state now at" not in reason
 
 
 def test_a_blocked_move_blocks_the_move_into_its_place(world):
