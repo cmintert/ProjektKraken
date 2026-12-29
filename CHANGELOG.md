@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-25
-**Commit:** d5d61111
+**Last Updated:** 2026-12-29
+**Commit:** 84158a9e
 ---
 
 # Changelog
@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+
+- *(2026-12-29)* **Work management guidance**. Point agents to the approved
+  Notion, Linear and GitHub work management protocol.
 
 - *(2026-12-25)* **Offline Help verification**. Check required topics and manual links in CI, document review expectations, verify archived resources and exercise extracted Windows Help at two scales. Test draft scrolling and redo across F1. [KRT-90](https://linear.app/projektkraken/issue/KRT-90) and [KRT-91](https://linear.app/projektkraken/issue/KRT-91)
 
