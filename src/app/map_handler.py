@@ -10,8 +10,9 @@ received through signals.
 """
 
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Optional, Set
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Set
 
 from PySide6.QtCore import (
     Q_ARG,
@@ -26,7 +27,10 @@ from src.app.coordinators.map_hierarchy_coordinator import (
 )
 from src.app.qt_invocation import invoke_queued
 from src.app.raster_controller import RasterController
-from src.commands.layer_commands import UpdateLayerTreeCommand
+from src.commands.layer_commands import (
+    SaveLayerTreeCommand,
+    UpdateLayerTreeCommand,
+)
 from src.commands.map_commands import (
     ApplyMarkerAppearanceCommand,
     CreateMapCommand,
@@ -139,6 +143,7 @@ class MapHandler(QObject):
         # Set after maps_data reload until the next marker refresh synchronizes
         # the complete layer model, including raster nodes.
         self._pending_layer_node_sync = False
+        self._refreshing_markers = False
         self._raster_controller = RasterController(
             map_widget=map_widget,
             db_path_accessor=db_path_accessor,
@@ -572,7 +577,8 @@ class MapHandler(QObject):
             return
 
         if map_id == self._loaded_markers_map_id:
-            self._incremental_marker_update(map_id, processed_markers)
+            with self._marker_refresh():
+                self._incremental_marker_update(map_id, processed_markers)
             # If a command (e.g. CreateRasterLayerCommand) injected new nodes
             # into maps_data since the last reload, sync them into the model
             # now that maps_data is guaranteed fresh.
@@ -604,7 +610,8 @@ class MapHandler(QObject):
         else:
             # Full rebuild already resynchronises the model from fresh maps_data.
             self._pending_layer_node_sync = False
-            self._full_marker_rebuild(map_id, processed_markers)
+            with self._marker_refresh():
+                self._full_marker_rebuild(map_id, processed_markers)
 
         # Rebind independent working copies after scene-item replacement.
         self._map_widget.marker_scene_updated.emit(map_id)
@@ -613,6 +620,15 @@ class MapHandler(QObject):
         self.load_raster_layers(map_id)
 
     # -- Layer tree helpers --------------------------------------------
+
+    @contextmanager
+    def _marker_refresh(self) -> Iterator[None]:
+        """Mark layer changes as upkeep following saved features."""
+        self._refreshing_markers = True
+        try:
+            yield
+        finally:
+            self._refreshing_markers = False
 
     @staticmethod
     def _collect_node_ids(node: Optional[MapLayerNode]) -> Set[str]:
@@ -880,8 +896,12 @@ class MapHandler(QObject):
         if not map_id or not model:
             return
         tree_dict = model.root.to_dict()
-        cmd = UpdateLayerTreeCommand(map_id, tree_dict)
-        self.command_requested.emit(cmd)
+        # A refresh only brings the layers in line with saved features. An undo
+        # step for that would clear redo.
+        command = (
+            SaveLayerTreeCommand if self._refreshing_markers else UpdateLayerTreeCommand
+        )
+        self.command_requested.emit(command(map_id, tree_dict))
 
     @Slot(str, float, float)
     def on_layer_opacity_changed(
