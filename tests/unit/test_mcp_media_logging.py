@@ -48,6 +48,7 @@ def test_refused_change_logs_codes_only(tool, caplog):
         (dict(status="OK", native="apply"), True),
         (dict(status="ERROR", code="CONFLICT", native="apply"), True),
         (dict(status="OK", native="preview", data=SECRET), False),
+        (dict(status="OK", native="revise", data={"outcome": "conflicted"}), True),
     ],
 )
 def test_review_outcomes_are_logged_without_content(answer, logged, caplog):
@@ -55,7 +56,7 @@ def test_review_outcomes_are_logged_without_content(answer, logged, caplog):
 
     with caplog.at_level(logging.INFO, logger="src.services.mcp_call_log"):
         _log_review(answer)
-    assert ("tool=review_apply" in caplog.text) is logged
+    assert (f"tool=review_{answer['native']}" in caplog.text) is logged
     assert SECRET not in caplog.text
 
 

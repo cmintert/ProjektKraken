@@ -7,7 +7,12 @@ import pytest
 from src.app.command_coordinator import CommandCoordinator
 from src.app.map_handler import MapHandler
 from src.commands.base_command import BaseCommand, CommandResult
-from src.commands.layer_commands import UpdateLayerTreeCommand
+from src.commands.layer_commands import (
+    SyncFeatureLayersCommand,
+    UpdateLayerTreeCommand,
+)
+from src.core.map import Map, MapLayerNode
+from src.core.marker import Marker
 from src.gui.widgets.map_widget import MapWidget
 
 
@@ -59,12 +64,6 @@ def marker(object_id: str) -> dict:
     }
 
 
-def stored_names(command: BaseCommand) -> list[str]:
-    """List the feature names in the tree a layer command saves."""
-    default = command.layer_tree_dict["children"][0]
-    return [node["name"] for node in default["children"]]
-
-
 def test_refresh_after_undo_keeps_redo(screen) -> None:
     """A feature removed by undo must not record a new step or clear redo."""
     widget, handler, history, sent = screen
@@ -76,12 +75,12 @@ def test_refresh_after_undo_keeps_redo(screen) -> None:
 
     assert history.redo_stack == [undone]
     assert history.undo_stack == []
-    assert stored_names(sent[-1]) == []
+    assert isinstance(sent[-1], SyncFeatureLayersCommand)
 
 
 @pytest.mark.parametrize("same_map", [True, False])
-def test_refresh_saves_new_feature_without_a_step(screen, same_map) -> None:
-    """Both refresh paths save the added layer outside the undo history."""
+def test_refresh_asks_for_rows_instead_of_saving_the_view(screen, same_map) -> None:
+    """Both refresh paths leave the saved tree to the worker."""
     widget, handler, history, sent = screen
     if same_map:
         handler.on_markers_ready("map", [])
@@ -89,7 +88,46 @@ def test_refresh_saves_new_feature_without_a_step(screen, same_map) -> None:
     handler.on_markers_ready("map", [marker("volcano")])
 
     assert history.undo_stack == []
-    assert stored_names(sent[-1]) == ["volcano"]
+    assert [type(command) for command in sent] == [SyncFeatureLayersCommand]
+
+
+def test_unchanged_features_ask_for_nothing(screen) -> None:
+    """A repeated refresh must not keep syncing and reloading."""
+    widget, handler, history, sent = screen
+    handler.on_markers_ready("map", [marker("volcano")])
+    sent.clear()
+
+    handler.on_markers_ready("map", [marker("volcano")])
+
+    assert sent == []
+
+
+def test_sync_changes_only_feature_rows(db_service) -> None:
+    """Placement, settings and other rows survive the sync."""
+    kept = MapLayerNode(name="city", layer_type="marker", id="city", visible=False)
+    ghost = MapLayerNode(name="gone", layer_type="region", id="gone")
+    raster = MapLayerNode(name="Rain", layer_type="raster", id="rain")
+    tree = MapLayerNode(
+        name="Root",
+        children=[MapLayerNode(name="Fire", id="fire", children=[kept, ghost, raster])],
+    )
+    db_service.insert_map(
+        Map("Map", "map.png", id="map", attributes={"layers": tree.to_dict()})
+    )
+    for name in ("city", "volcano"):
+        db_service.insert_marker(
+            Marker("map", name, "entity", 0.5, 0.5, label=name, id=f"row-{name}")
+        )
+
+    assert SyncFeatureLayersCommand("map").execute(db_service).success
+
+    fire, default = db_service.get_map("map").layers.children
+    assert [(n.id, n.visible) for n in fire.children] == [
+        ("city", False),
+        ("rain", True),
+    ]
+    assert default.name == "Default"
+    assert [n.id for n in default.children] == ["volcano"]
 
 
 def test_layer_edit_after_refresh_is_still_undoable(screen) -> None:

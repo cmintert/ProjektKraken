@@ -36,6 +36,9 @@ _AUTHORING_TOOLS = (
 def _log_review(answer: dict[str, Any]) -> None:
     """Record applied proposals and refused review actions, not routine views."""
     action = str(answer.get("native", ""))
+    data = answer.get("data")
+    if isinstance(data, dict) and data.get("outcome") == "conflicted":
+        answer = {**answer, "status": "CONFLICT", "reason_code": "CONFLICTED"}
     if action == "apply" or answer.get("status") != "OK":
         log_outcome(f"review_{action or 'apply'}", answer)
 
@@ -248,7 +251,7 @@ class McpCoordinator(QObject):
 
     def _answer(self, r: dict[str, Any], answer: dict[str, Any]) -> None:
         if r.get("native"):
-            self.review_result.emit(answer)
+            self.review_result.emit({**answer, "native": r["native"]})
         elif self._session:
             self._requests.pop(r["request_id"], None)
             self._session.complete(dict(request_id=r["request_id"], result=answer))

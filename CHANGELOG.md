@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-29
-**Commit:** b9b0f888
+**Commit:** 5802f624
 ---
 
 # Changelog
@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-29)* **Layer panel and saved layers stay in step**. After undoing a new map feature its row stayed in the panel, and redo then left the feature without a row. An assistant adding a layer with a marker in it on the open map lost that layer once the app restarted. Kraken now changes only the rows of new or removed features in the saved layers, instead of saving the whole panel after a refresh. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
+
+- *(2026-12-29)* **Assistant review outcomes in the log**. Applied proposals were not logged, and one that ran into a conflict was logged as successful. Both are now recorded correctly. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
 
 - *(2026-12-29)* **Redo after undoing a new map feature**. Undoing a new marker, path or region lost redo, and creating one left an extra undo step that showed nothing. This affected features made by you or by an assistant. Kraken now updates the layers for a new or removed feature without recording a step of its own. Your own layer changes still undo and redo. Steps recorded before this fix stay in a world's history. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
 

@@ -28,7 +28,7 @@ from src.app.coordinators.map_hierarchy_coordinator import (
 from src.app.qt_invocation import invoke_queued
 from src.app.raster_controller import RasterController
 from src.commands.layer_commands import (
-    SaveLayerTreeCommand,
+    SyncFeatureLayersCommand,
     UpdateLayerTreeCommand,
 )
 from src.commands.map_commands import (
@@ -46,7 +46,7 @@ from src.commands.map_commands import (
     UpdateMarkerCommand,
 )
 from src.core.logging_config import get_logger
-from src.core.map import MapLayerNode
+from src.core.map import VECTOR_LAYER_TYPES, MapLayerNode
 from src.core.region_geometry import Geometry, feature_anchor, geometry_rings
 from src.services.marker_icon_catalog import MarkerIconCatalog
 
@@ -576,7 +576,9 @@ class MapHandler(QObject):
         if current_map_id != map_id:
             return
 
+        ids = {marker["object_id"] for marker in processed_markers}
         if map_id == self._loaded_markers_map_id:
+            rows_changed = ids != set(self._loaded_marker_data)
             with self._marker_refresh():
                 self._incremental_marker_update(map_id, processed_markers)
             # If a command (e.g. CreateRasterLayerCommand) injected new nodes
@@ -610,8 +612,12 @@ class MapHandler(QObject):
         else:
             # Full rebuild already resynchronises the model from fresh maps_data.
             self._pending_layer_node_sync = False
+            rows_changed = ids != self._saved_feature_ids(map_id)
             with self._marker_refresh():
                 self._full_marker_rebuild(map_id, processed_markers)
+
+        if rows_changed:
+            self.command_requested.emit(SyncFeatureLayersCommand(map_id))
 
         # Rebind independent working copies after scene-item replacement.
         self._map_widget.marker_scene_updated.emit(map_id)
@@ -621,9 +627,21 @@ class MapHandler(QObject):
 
     # -- Layer tree helpers --------------------------------------------
 
+    def _saved_feature_ids(self, map_id: str) -> Set[str]:
+        """Return the feature rows in the loaded layer tree of ``map_id``."""
+        saved = next((m for m in self._map_widget.maps_data if m.id == map_id), None)
+        ids: Set[str] = set()
+        pending = [saved.layers] if saved and saved.layers else []
+        while pending:
+            node = pending.pop()
+            if node.layer_type in VECTOR_LAYER_TYPES:
+                ids.add(node.id)
+            pending.extend(node.children)
+        return ids
+
     @contextmanager
     def _marker_refresh(self) -> Iterator[None]:
-        """Mark layer changes as upkeep following saved features."""
+        """Keep rows that follow saved features from being saved as edits."""
         self._refreshing_markers = True
         try:
             yield
@@ -891,17 +909,17 @@ class MapHandler(QObject):
         Queues an ``UpdateLayerTreeCommand`` whenever the in-memory layer tree
         is mutated so the change is durable on the worker thread.
         """
+        # A refresh only follows saved features, and the view may be behind the
+        # database. The worker syncs those rows instead of saving this tree.
+        if self._refreshing_markers:
+            return
         map_id = self._map_widget.get_selected_map_id()
         model = self._map_widget.get_layer_model()
         if not map_id or not model:
             return
         tree_dict = model.root.to_dict()
-        # A refresh only brings the layers in line with saved features. An undo
-        # step for that would clear redo.
-        command = (
-            SaveLayerTreeCommand if self._refreshing_markers else UpdateLayerTreeCommand
-        )
-        self.command_requested.emit(command(map_id, tree_dict))
+        cmd = UpdateLayerTreeCommand(map_id, tree_dict)
+        self.command_requested.emit(cmd)
 
     @Slot(str, float, float)
     def on_layer_opacity_changed(

@@ -75,6 +75,7 @@ def _init_registry() -> None:
         SaveLayerTreeCommand,
         SetLayerOpacityCommand,
         SetLayerVisibilityCommand,
+        SyncFeatureLayersCommand,
         UpdateLayerPropertiesCommand,
         UpdateLayerTreeCommand,
     )
@@ -210,6 +211,7 @@ def _init_registry() -> None:
             "SetLayerVisibilityCommand": SetLayerVisibilityCommand,
             "MoveLayerCommand": MoveLayerCommand,
             "SaveLayerTreeCommand": SaveLayerTreeCommand,
+            "SyncFeatureLayersCommand": SyncFeatureLayersCommand,
             "UpdateLayerTreeCommand": UpdateLayerTreeCommand,
             "DeleteLayerSubtreeCommand": DeleteLayerSubtreeCommand,
             "SetLayerOpacityCommand": SetLayerOpacityCommand,
