@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 8460dffa
+**Commit:** 70f45794
 ---
 
 # Changelog
@@ -19,6 +19,11 @@ All notable changes to this project will be documented in this file.
 ## [0.30.0]
 
 ### Maintenance
+
+- *(2026-12-31)* **Dependency security fixes**. The Windows package now uses
+  filelock 4.3.0 and transformers 5.25.0, with huggingface-hub 2.5.0,
+  tokenizers 0.23.3 and the newly required kernels and tomlkit packages. The
+  audit ignores one Pillow ImageMath advisory that has no fixed release.
 
 - *(2026-12-30)* **Main window size limit**. Moved the steps that restore the
   normal window before shutdown out of the main window, so the release

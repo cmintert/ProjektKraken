@@ -60,6 +60,9 @@ jobs:
         with:
           inputs: packaging/windows/requirements.lock
           require-hashes: true
+          # Pillow 13.0.0 ImageMath crash: no fixed release is listed yet, and
+          # Kraken does not call ImageMath. Remove once a fix can be pinned.
+          ignore-vulns: CVE-2026-137940
 
       - name: Check dependency authority before building
         shell: pwsh
