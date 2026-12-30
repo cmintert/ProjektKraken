@@ -157,7 +157,8 @@ Their session broker owns bounded futures and immediate credential revocation.
 
 Composition is isolated in `mcp_composition`; the Settings form emits intent and
 renders snapshots. There are no MCP worker slots or longform-server routes.
-Sharing is never persisted. Windows discovery uses DPAPI, current-user/SYSTEM
+`AccessController` owns one saved access policy for all assistants and worlds and
+restarts sharing under it. Windows discovery uses DPAPI, current-user/SYSTEM
 ACLs, exclusive ownership and atomic publication. The console relay uses neither
 the CLI nor a separate database connection. Large worlds discover relevant context
 inputs without loading unrelated prose. Relevant input sets and complete connected
@@ -703,7 +704,7 @@ the existing submission signal. The coordinator owns the source/date snapshot,
 retained outline, preview and save acknowledgement. It participates in
 `MapEditTransitionCoordinator`; `TimeCoordinator` consumes an injected playhead
 guard. Widgets render supplied stages and emit intents; geometry subtraction stays
-in `core.region_geometry`.
+in `core.region_cut`.
 
 ```text
 Feature actions / drawing controls

@@ -128,7 +128,9 @@ appearance. Use
 **Reset Anchor to Centre** to return to the legacy centred attachment.
 
 Snapping helps align new or edited vertices with existing geometry. Paths need
-at least two vertices; regions need at least three.
+at least two vertices; regions need at least three. A new or changed region border
+must not cross itself. An older region that breaks this rule still opens; correct its
+border when you next change it.
 
 Select a path and choose **Feature actions > Edit appearance…** to select its stroke width,
 colour, and line pattern. Available patterns are **Solid**, **Dotted**,
@@ -169,8 +171,9 @@ the unfinished neighbor. If the source border changes, preview again before savi
 > The source is unchanged. The new region has its own Base Geometry and does not
 > follow later source edits. Existence dates are separate; none are added for you.
 
-One connected result, including holes, can be saved. Empty, invalid or disconnected
-results cannot be accepted; split pieces are all shown and none are silently dropped.
+If the source splits your outline, the preview shows every piece and states how many
+separate parts the new region will have. **Use result** keeps them all as one region.
+Empty or invalid results cannot be accepted.
 If there is no overlap, return to drawing and cross the source border.
 View the saved regions together to verify their shared edge. Undo removes the new
 region; when its linked object was created with it, that creation is undone too.
@@ -185,7 +188,8 @@ Historical geometry lets one map feature have different shapes at different date
 1. Move the Timeline playhead to the date of the change.
 2. Select the region or path.
 3. Choose **Feature actions → Edit border at current date** or **Edit path at current date**.
-4. Edit the working copy, then choose **Confirm** or press **Enter**. **Cancel** or **Escape** discards the edit.
+4. Edit the working copy, then choose **Confirm** or press **Enter** on the map. **Cancel** or **Escape** discards the edit.
+   When a button or list has the keyboard focus, **Enter** uses that control instead.
 
 While editing a path, choose **Smooth Path** to round its corners. You can
 adjust the new points before you **Confirm** the draft or **Cancel** it.
@@ -202,8 +206,8 @@ The latest applicable state remains in effect until the next state. Shapes switc
 their dates; they do not gradually morph.
 
 Use **Manage historical borders…** or **Manage historical paths…** to edit Base
-Geometry, change a state’s date or delete a dated state. Deleting a state reveals the
-preceding shape.
+Geometry, change when a state applies or delete a dated state. Deleting a state reveals
+the preceding shape.
 
 **Example:** To record a border change in 962, go to the intended date in 962 and edit
 the border there. Earlier dates keep their earlier shape.
@@ -218,8 +222,32 @@ layer assignment remain global.
 
 > Base Geometry is the undated shape used before a dated geometry state takes effect. A dated state replaces the border or path from its effective date until a later state takes over. Edit the border at the current date to work on the playhead's historical shape; manage historical states to choose Base Geometry or a dated state deliberately. Changing a shape does not set Exists from or Exists until. Those controls govern whether the feature exists, independently of its vertices. Inspecting a state leaves the current selection and unfinished working copy intact.
 
-Base Geometry cannot be deleted, and two geometry states cannot share a date. Point
+Base Geometry cannot be deleted, and two geometry states cannot fall in the same second. Point
 markers use ordinary positions or trajectories rather than dated border states.
+
+### Let a border follow an Event
+
+A dated state can take its date from an Event, so it moves when the Event does.
+
+1. Choose **Manage historical borders…** or **Manage historical paths…**.
+2. Select the dated state, then **Change timing…**.
+3. Choose **With an Event**, then the Event, its start or end, **After** or **Before**,
+   and the days, hours, minutes and seconds.
+4. Check **Applies from**, then choose **Save**. Each save is one undoable change.
+
+The row then says what the state follows, for example “2 days after the end of Treaty
+of Northwatch”. To stop following, choose **Change timing… → On a date** and **Save**.
+The state keeps its date; you can change it afterwards.
+
+The Event needs a date that names at least the day, without “about” or other
+uncertainty. **Change timing…** says why when an Event cannot be used. For a repeating
+Event, the border follows the Event’s own date, not its repeats.
+
+Following never restricts the Event. When you change an Event, **Review date changes**
+lists the borders that move and any that stay, with the reason. A state stays where it
+is, and its link pauses, if the Event no longer gives an exact date, loses the followed
+end, or would put two states of one feature in the same second. Deleting the Event
+keeps the border dates and removes the links.
 
 ### Cut an area out of a region
 
@@ -251,10 +279,41 @@ region (Difference); other regions stay unchanged.
 > not save it. Confirm saves the parent border edit. Cancel cut or Escape discards
 > the cutter and keeps the parent edit open; a further Escape discards that edit.
 
-An invalid cut, a cut that removes the whole region, or one that splits it into
-separate pieces cannot be accepted. Cancel the cut and choose a different cutter.
-An area wholly inside the border becomes a hole; a cutter crossing the outer
-border trims the outline. Later dated shapes remain unchanged.
+An invalid cut or a cut that removes the whole region cannot be accepted. Cancel the
+cut and choose a different cutter. An area wholly inside the border becomes a hole;
+a cutter crossing the outer border trims the outline. A cut right through the region
+splits it: the preview states the number of separate parts, and all of them stay in
+the same region. Later dated shapes remain unchanged.
+
+### Change the parts and holes of a region
+
+One region can have several separate parts, such as a mainland and its islands. All
+parts share the region's name, appearance and linked Entity or Event.
+
+1. Start editing the region's border at the intended date, or choose Base Geometry
+   in **Manage historical borders…**.
+2. Open **Parts and holes**. It opens by itself when a region has several parts.
+3. Make the change:
+   - To add an area, choose **Add part**, click at least three points on the map,
+     then choose **Use part**. Draw inside a hole to add an island in a lake.
+   - To remove an area, choose it in the list, then choose **Remove part**.
+   - To fill a hole, choose it in the list, then choose **Remove hole**.
+4. Drag the vertices of any part or hole to adjust its border.
+5. Choose **Confirm** to save all changes as one undoable operation.
+
+(help-inspect-region-piece)=
+
+> Part or hole to remove lists every separate part of the region and the holes in
+> each part. Choosing one highlights it on the map and changes nothing. Remove part
+> deletes the chosen area; Remove hole fills the chosen hole. Both change only the
+> working copy until Confirm saves the border edit. A region keeps at least one part.
+> Parts that overlap or share a border merge into one when you save; Kraken names
+> them and previews the merged shape first. Parts that touch only at a point stay
+> separate.
+
+**Cancel part** or **Escape** discards the part you are drawing and keeps the border
+edit open; a further **Escape** discards that edit. To avoid an announced merge, move
+the parts apart before you choose **Confirm**.
 
 (help-map-visibility)=
 
@@ -755,6 +814,11 @@ Cross-layer spatial queries compare compatible raster layers at a selected
 location. Review the layer purpose and value range before interpreting a
 result.
 
+## Map changes by AI assistants
+
+An AI assistant can create maps, layers, features and dated shapes if you allow it.
+See [Let an assistant change maps](local-ai-access.md#let-an-assistant-change-maps).
+
 ## Tips and gotchas
 
 - Map coordinates are normalized so content remains aligned when the view is
@@ -789,8 +853,8 @@ or cancel its working copy separately.
 
 (help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-date-button)=
 
-**Change geometry date** — Change when the selected dated geometry state takes effect.
-Base Geometry remains the undated fallback.
+**Change timing** — Choose when the selected dated state takes effect: on a date you
+enter, or with an Event. Base Geometry remains the undated fallback.
 
 (help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-init-delete-button)=
 
@@ -802,10 +866,28 @@ This differs from deleting the feature itself.
 **Close geometry history** — Close the geometry-state manager without starting another
 geometry edit.
 
-(help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons)=
+(help-inspect-geometry-timing-mode)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**On a date or With an Event** — On a date keeps a date you choose. With an Event takes
+the date from an Event and moves with it. A state that already follows an Event shows
+its link; choosing On a date stops following and keeps the current date.
+
+(help-inspect-geometry-timing-event)=
+
+**Event and followed end** — Choose the saved Event and whether to follow its start or
+end. An Event without an end cannot be followed by its end.
+
+(help-inspect-geometry-timing-offset)=
+
+**Offset from the Event** — Choose After or Before, then whole days, hours, minutes and
+seconds. Calendar months and years are not offered, because their length varies.
+
+(help-inspect-geometry-timing-actions)=
+
+**Save or Cancel** — Save applies the date shown as one undoable change. It is
+unavailable until the date can be used and something differs. Enter saves only when
+Save has the keyboard focus. Cancel or Escape returns to the list of states without
+saving.
 
 (help-inspect-src-gui-dialogs-icon-metadata-dialog-iconmetadatadialog-init-self-name-edit)=
 

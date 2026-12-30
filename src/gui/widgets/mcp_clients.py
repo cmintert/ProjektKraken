@@ -11,7 +11,7 @@ from src.gui.widgets.wrapping_buttons import WrappingPushButton
 
 
 class ClientControls(QWidget):
-    """Show persistent setup separately from live session decisions."""
+    """Show persistent setup separately from assistant permissions."""
 
     def __init__(self, parent: QWidget) -> None:
         """Create keyboard-accessible controls for connector setup."""
@@ -19,7 +19,7 @@ class ClientControls(QWidget):
         layout = QVBoxLayout(self)
         StyleHelper.apply_standard_list_spacing(layout)
         layout.setContentsMargins(0, 0, 0, 0)
-        label = QLabel("Connect an &assistant")
+        self.heading = label = QLabel("Connect an &assistant")
         self.client = declare_inspection(
             QComboBox(), "mcp.enable|integrations.mcp|help-mcp-enable"
         )
@@ -60,6 +60,7 @@ class ClientControls(QWidget):
         self._theme()
 
     def _theme(self) -> None:
+        self.heading.setStyleSheet(StyleHelper.get_section_header_style())
         for button in (self.edit, self.copy, self.check):
             button.setStyleSheet(StyleHelper.get_action_role_style("secondary"))
 

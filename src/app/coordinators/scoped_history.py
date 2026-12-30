@@ -130,10 +130,14 @@ class ScopedHistory(QObject):
             for event in self._events():
                 if event.id in identities:
                     self._unplaced_menu.addAction(
-                        event.name,
-                        lambda _checked=False,
-                        identity=event.id: self._timeline.event_selected.emit(identity),
+                        event.name, self._event_selector(event.id)
                     )
+
+    def _event_selector(self, identity: str) -> Callable[..., None]:
+        def select(_checked: bool = False) -> None:
+            self._timeline.event_selected.emit(identity)
+
+        return select
 
     def _hidden_events(self) -> frozenset[str]:
         events = self._events()

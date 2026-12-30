@@ -1,5 +1,26 @@
 """Renderer-side gestures, stable layout, and saved-result highlights."""
 
+import logging
+
+from PySide6 import QtWebChannel  # noqa: F401 - registers the bridge script
+from PySide6.QtCore import QFile, QIODevice
+
+logger = logging.getLogger(__name__)
+
+
+def load_web_channel_js() -> str:
+    """Read Qt's bridge script so the page does not request it by URL.
+
+    Qt 6.12 refuses ``qrc:`` scripts from the ``data:`` page that ``setHtml``
+    creates, which leaves ``QWebChannel`` undefined.
+    """
+    resource = QFile(":/qtwebchannel/qwebchannel.js")
+    if not resource.open(QIODevice.OpenModeFlag.ReadOnly):
+        logger.error("Qt WebChannel script is unavailable")
+        return ""
+    return bytes(resource.readAll().data()).decode("utf-8")
+
+
 GRAPH_INTERACTION = """
 document.addEventListener("DOMContentLoaded", () => {
     new QWebChannel(qt.webChannelTransport, channel => {

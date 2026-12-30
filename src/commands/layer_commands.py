@@ -12,7 +12,16 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from src.commands.base_command import BaseCommand, CommandResult
-from src.core.map import MapLayerNode
+from src.core.map import VECTOR_LAYER_TYPES, MapLayerNode
+from src.core.map_constants import (
+    MAP_LAYER_DEFAULT_GROUP_NAME,
+    MAP_LAYER_TYPE_BASEMAP,
+    MAP_LAYER_TYPE_GROUP,
+    MAP_LAYER_TYPE_MARKER,
+    MAP_LAYER_TYPE_PATH,
+    MAP_LAYER_TYPE_REGION,
+)
+from src.core.map_layer_tree import walk
 from src.core.map_state import LayerSubtreeSnapshot
 from src.core.marker import Marker
 from src.services.command_artifact_store import CommandArtifactStore
@@ -480,6 +489,191 @@ class SaveLayerTreeCommand(BaseCommand):
     def from_dict(cls, data: dict) -> "SaveLayerTreeCommand":
         """Deserialize command from dictionary."""
         return cls(data["map_id"], data["layer_tree_dict"])
+
+
+class SyncFeatureLayersCommand(BaseCommand):
+    """Bring the saved layer tree in line with the saved map features.
+
+    Only rows of new or removed features change, so a view that is behind the
+    database cannot overwrite anything else in the tree.
+    """
+
+    def __init__(self, map_id: str) -> None:
+        """Initialise the command.
+
+        Args:
+            map_id: The map whose feature rows are checked.
+
+        """
+        super().__init__()
+        self.map_id = map_id
+
+    @property
+    def is_undoable(self) -> bool:
+        """Upkeep follows the features, which have their own undo steps."""
+        return False
+
+    @property
+    def persist_to_history(self) -> bool:
+        """Upkeep is never persisted."""
+        return False
+
+    def execute(self, db_service: DatabaseService) -> CommandResult:
+        """Add missing feature rows and drop rows of removed features.
+
+        Args:
+            db_service: The database service.
+
+        Returns:
+            CommandResult: Result of the operation.
+
+        """
+        try:
+            map_obj = db_service.map_repo.get_map(self.map_id)
+            if not map_obj:
+                # Undo can remove the open map before its last marker refresh.
+                return CommandResult(
+                    success=True,
+                    message="The map no longer exists.",
+                    command_name=type(self).__name__,
+                )
+            features = {
+                marker.object_id: marker
+                for marker in db_service.get_markers_for_map(self.map_id)
+            }
+            attrs = dict(map_obj.attributes or {})
+            stored = attrs.get("layers")
+            root = (
+                MapLayerNode.from_dict(stored)
+                if stored
+                else MapLayerNode(name="Root", layer_type=MAP_LAYER_TYPE_GROUP)
+            )
+            renamed = self._adopt_old_rows(
+                root,
+                {marker.id: key for key, marker in features.items()},
+                {node.id for node, _ in walk(root)},
+            )
+            present: set[str] = set()
+            dropped = self._drop_removed(root, set(features), present)
+            missing = [features[key] for key in features if key not in present]
+            if missing:
+                self._add(db_service, root, missing)
+            if renamed or dropped or missing:
+                attrs["layers"] = root.to_dict()
+                map_obj.attributes = attrs
+                map_obj.layers = None
+                db_service.map_repo.insert_map(map_obj)
+            self._is_executed = True
+            return CommandResult(
+                success=True,
+                message="Feature layers synchronised.",
+                command_name=type(self).__name__,
+            )
+        except Exception as e:
+            logger.error(f"SyncFeatureLayersCommand failed: {e}")
+            return CommandResult(
+                success=False,
+                message=str(e),
+                command_name=type(self).__name__,
+            )
+
+    @classmethod
+    def _adopt_old_rows(
+        cls, node: MapLayerNode, ids: dict[str, str], taken: set[str]
+    ) -> bool:
+        """Give rows that older worlds keyed by feature ID the object ID.
+
+        A feature that already has a row under the object ID keeps that one, which
+        is the row the layer panel shows, and loses the old one.
+        """
+        changed = False
+        for child in list(node.children):
+            old = ids.get(child.id)
+            if child.layer_type in VECTOR_LAYER_TYPES and old not in (None, child.id):
+                if old in taken:
+                    node.children.remove(child)
+                else:
+                    child.id = ids[child.id]
+                    taken.add(child.id)
+                changed = True
+            changed = cls._adopt_old_rows(child, ids, taken) or changed
+        return changed
+
+    @classmethod
+    def _drop_removed(
+        cls, node: MapLayerNode, features: set[str], present: set[str]
+    ) -> bool:
+        """Remove rows without a feature and repeated rows; report any change.
+
+        ``present`` collects the rows kept, in display order, so the first of
+        two rows for one feature is the one that stays.
+        """
+        changed = False
+        for child in list(node.children):
+            if child.layer_type in VECTOR_LAYER_TYPES and (
+                child.id not in features or child.id in present
+            ):
+                node.children.remove(child)
+                changed = True
+                continue
+            present.add(child.id)
+            changed = cls._drop_removed(child, features, present) or changed
+        return changed
+
+    @staticmethod
+    def _add(
+        db_service: DatabaseService, root: MapLayerNode, markers: list[Marker]
+    ) -> None:
+        """Add rows to the default group, as the layer panel does."""
+        group = next(
+            (
+                child
+                for child in root.children
+                if child.layer_type == MAP_LAYER_TYPE_GROUP
+                and child.name == MAP_LAYER_DEFAULT_GROUP_NAME
+            ),
+            None,
+        )
+        if group is None:
+            group = MapLayerNode(
+                name=MAP_LAYER_DEFAULT_GROUP_NAME, layer_type=MAP_LAYER_TYPE_GROUP
+            )
+            row = next(
+                (
+                    index
+                    for index, child in enumerate(root.children)
+                    if child.layer_type == MAP_LAYER_TYPE_BASEMAP
+                ),
+                len(root.children),
+            )
+            root.children.insert(row, group)
+        kinds = {"path": MAP_LAYER_TYPE_PATH, "region": MAP_LAYER_TYPE_REGION}
+        for marker in markers:
+            # The panel shows the linked object's current name, not the label.
+            linked = (
+                db_service.get_event(marker.object_id)
+                if marker.object_type == "event"
+                else db_service.get_entity(marker.object_id)
+            )
+            group.children.append(
+                MapLayerNode(
+                    name=linked.name if linked else marker.label,
+                    layer_type=kinds.get(marker.feature_type, MAP_LAYER_TYPE_MARKER),
+                    id=marker.object_id,
+                )
+            )
+
+    def undo(self, db_service: DatabaseService) -> None:
+        """Nothing to undo; the next sync follows the features again."""
+
+    def to_dict(self) -> dict:
+        """Serialize command to dictionary."""
+        return {"map_id": self.map_id}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "SyncFeatureLayersCommand":
+        """Deserialize command from dictionary."""
+        return cls(data["map_id"])
 
 
 class UpdateLayerTreeCommand(SaveLayerTreeCommand):

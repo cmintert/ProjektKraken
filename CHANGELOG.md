@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-25
-**Commit:** d5d61111
+**Last Updated:** 2026-12-30
+**Commit:** 81af1cc2
 ---
 
 # Changelog
@@ -11,7 +11,113 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-30: Milestone V requires no packaged build
+
+- The KRT-311 and KRT-312 runbooks now check and accept the candidate run from
+  source. The release gate keeps its Windows package check.
+
+### Fixed
+
+- *(2026-12-30)* **Map placement counts need Maps access**. A generation experiment without Maps read access no longer says how many map placements were left out. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Review follow-up**. Both grounding benchmark scripts run again, and the Maps permission and repeated-row fixes now have tests that fail without them. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Help review for the toolbar fix**. Recorded that the "More actions" explanation still applies, so the release check passes. [KRT-316](https://linear.app/projektkraken/issue/KRT-316)
+
+- *(2026-12-30)* **Kraken no longer keeps a processor core busy while idle**. A button row narrow enough to show "More actions" kept re-arranging itself without end. [KRT-316](https://linear.app/projektkraken/issue/KRT-316)
+
+- *(2026-12-30)* **Entry context no longer names maps without permission**. An assistant without Maps read access still received map names and marker labels with an entry's context and with generation experiments. It now receives neither. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Map names withheld when Maps is switched off mid-request**. Kraken now checks the permission again when it delivers the answer. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Repeated layer rows repaired**. A map that had already saved two rows for one feature now keeps the first, and a row is no longer dropped when its feature and object share an ID. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Strict documentation build**. The workload measurement record is now listed in the documentation index, so the release build no longer fails on it. [KRT-311](https://linear.app/projektkraken/issue/KRT-311)
+
+- *(2026-12-30)* **Maps with many features open quickly**. Kraken recalculated the visibility of every layer after each feature it loaded, so a map with 500 features took about 9 seconds to open and one with 1,000 about 40. It now does this once. [KRT-309](https://linear.app/projektkraken/issue/KRT-309)
+
+- *(2026-12-30)* **Faster timeline scrubbing on maps with many layers**. With the layer panel open, moving the playhead searched the whole layer tree once for each layer, so a map with 1,000 features paused for over a second. Kraken now keeps an index of the tree. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Map names sent without permission to read maps**. Changing the date of an Event that a border follows returned map and feature names to an assistant that may not read maps. It now learns only that maps are affected. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Duplicate layer rows**. A map that had both an old and a new row for one feature kept both under one ID. The old row is now removed. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Spatial workload measurements**. Added a benchmark for large map content and documented the sizes tested. [KRT-309](https://linear.app/projektkraken/issue/KRT-309)
+
+- *(2026-12-29)* **Assistant map limits documented**. Assistants use coordinates from 0 to 1, not pixels, and do not change how detail maps are attached. [KRT-308](https://linear.app/projektkraken/issue/KRT-308)
+
+- *(2026-12-29)* **Milestone V guides**. Added session prompts and a live acceptance runbook to the developer manual.
+
+- *(2026-12-29)* **Local path sent to assistants**. Checking a change that affects dates returned the location of the world's database on your computer, including your user name. The reply no longer contains it.
+
+- *(2026-12-29)* **Dragging a marker during an assistant change**. A marker held mid-drag did not count as unsaved work, so an assistant could change that map underneath it. The change now stops, as it does for a brush stroke. [KRT-302](https://linear.app/projektkraken/issue/KRT-302)
+
+- *(2026-12-29)* **Assistant calls missing from the log**. Cancelled calls and requests for operation shapes were not recorded. Both are now. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
+
+- *(2026-12-29)* **Clearer notice when a border keeps its date**. It could state the same time twice. It now says another state of the feature is already there. [KRT-304](https://linear.app/projektkraken/issue/KRT-304)
+
+- *(2026-12-29)* **Markers losing their layer row**. Undoing a layer change made just after adding a marker could leave the marker without a row. The row now returns. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
+
+- *(2026-12-29)* **One Undo after deleting a marker**. Deleting a marker, path or region on the map recorded two steps, so the first Undo brought it back in the Default layer. One Undo now restores it where it was. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
+
+- *(2026-12-29)* **Layer rows added after a map change**. A row could be blank or show an old name, opening a map from an older world could remove a row with its settings, and undoing an assistant change that created the open map showed "Map not found". All three affect only the unreleased layer fix below. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
+
+- *(2026-12-29)* **Layer panel and saved layers stay in step**. After undoing a new map feature its row stayed in the panel, and redo then left the feature without a row. An assistant adding a layer with a marker in it on the open map lost that layer once the app restarted. Kraken now changes only the rows of new or removed features in the saved layers, instead of saving the whole panel after a refresh. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
+
+- *(2026-12-29)* **Assistant review outcomes in the log**. Applied proposals were not logged, and one that ran into a conflict was logged as successful. Both are now recorded correctly. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
+
+- *(2026-12-29)* **Redo after undoing a new map feature**. Undoing a new marker, path or region lost redo, and creating one left an extra undo step that showed nothing. This affected features made by you or by an assistant. Kraken now updates the layers for a new or removed feature without recording a step of its own. Your own layer changes still undo and redo. Steps recorded before this fix stay in a world's history. [KRT-307](https://linear.app/projektkraken/issue/KRT-307)
+
+- *(2026-12-28)* **Moving an Event through an assistant**. An assistant could not move an Event that a border follows, because nothing said which value confirms the change, and asked you to approve it in chat instead. The tools and the error now say to send the fingerprint from validation, and that it is not your approval. Kraken's log now records every assistant call with its duration and what kind of confirmation was sent. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
+
+### Changed
+
+- *(2026-12-28)* **Map backgrounds from the picker**. A generated picture could only reach Kraken through its picker, which always made a gallery image, so a map could not be created from it. An assistant can now ask the picker for a map background, which Kraken keeps unchanged. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
+- *(2026-12-28)* **Assistants can see how to make changes**. The ChatGPT desktop app cut Kraken's large description of changes down to nothing, so it could not create a map. Kraken now sends a short outline of every change and field that fits, and assistants look up exact shapes with the new `describe_operations` tool. [KRT-299](https://linear.app/projektkraken/issue/KRT-299)
+
+- *(2026-12-28)* **Assistant change requests in the log**. Kraken's log now records each validated or submitted change and each applied proposal with its status and reason codes, without names, text, paths or tokens. [KRT-306](https://linear.app/projektkraken/issue/KRT-306)
+
+### Fixed
+
+- *(2026-12-28)* **Unsaved map work during assistant changes**. Moving an Event now waits for unsaved edits on every map whose borders follow it, and a map edit or brush stroke started while a change is being saved stops that change. Painting counts from the moment the mouse button goes down. One staged picture can no longer be used as both a map background and a gallery image in the same request, which left a broken attachment. Both affect only the unreleased map changes. [KRT-302](https://linear.app/projektkraken/issue/KRT-302), [KRT-304](https://linear.app/projektkraken/issue/KRT-304)
+
+### Removed
+
+- *(2026-12-28)* **Private folder for assistant images**. `prepare_image_import` now always needs a verified image folder. The older destination in Kraken's application data is gone. It was never released. Assistants hand over pictures through the image folder or Kraken's picker. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
+- *(2026-12-28)* **Direct uploads from AI assistants**. Removed the `prepare_upload` tool, its local upload route and its storage before any release. The ChatGPT desktop app's sandbox blocks such connections. Pictures go through the image folder or Kraken's picker. Replaces KRT-293 to KRT-295. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
 ### Added
+
+- *(2026-12-29)* **Work management guidance**. Point agents to the approved
+  Notion, Linear and GitHub work management protocol.
+
+- *(2026-12-28)* **Map changes by AI assistants**. With the new **Change maps** permission, which is off by default, an assistant can create a map from an image, create and adjust layers, place Entities and Events as markers, paths or regions, choose marker icons, and correct shapes or let them change on a date or with an Event. Each request is one step for undo and redo. The review shows before and after on the map and says what changes and when. Assistants can also read complete large shapes, dated states and the list of marker icons. [KRT-299](https://linear.app/projektkraken/issue/KRT-299) to [KRT-305](https://linear.app/projektkraken/issue/KRT-305)
+
+- *(2026-12-28)* **Map backgrounds through the image folder**. An assistant can hand over a map background through the shared image folder. Kraken requires its checksum and keeps it unchanged. It must be a static PNG, JPEG or WebP image of up to 64 million pixels without a camera rotation tag. The checksum is optional for gallery images. The packaged application checks both. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
+- *(2026-12-28)* **Clearer image transfers**. Assistants are now told on connection to show a generated picture, ask you to save it and then open Kraken's picker, instead of extracting the image data themselves or regenerating the picture. An assistant now waits up to 40 seconds for your choice in the picker instead of stopping at once, and a slow reply cannot extend that limit. The user guide now describes the same steps. A failed image import now says why and what to do. Kraken's log shows each image transfer call and staging failure with its reason, without paths, tokens or identifiers. [KRT-298](https://linear.app/projektkraken/issue/KRT-298)
+
+- *(2026-12-27)* **Event-bound border package check**. The packaged application now proves that borders on two maps follow a moved Event and survive Event deletion, undo, redo, reopening and backup restore. Added a comparison that upgrades a schema 12 world copy and fails on any missing or changed dated state, and a fictional world with an acceptance script. [KRT-290](https://linear.app/projektkraken/issue/KRT-290)
+
+- *(2026-12-27)* **Let a border follow an Event**. In **Manage historical borders…** or **Manage historical paths…**, **Change Date** is now **Change timing…**: a dated state can apply on a date or with an Event's start or end, before or after by days, hours, minutes and seconds. Each row says what it follows or why the link is paused. The review of an Event change lists the borders that move and stay, and deleting a followed Event lists them by map first. Editing a border within the same second as a state now edits that state. [KRT-289](https://linear.app/projektkraken/issue/KRT-289)
+
+- *(2026-12-27)* **Borders follow Event changes**. Changing an Event now moves the borders and paths that follow it, on every map, in the same reviewed and undoable step. A link never restricts the Event: if a date stops being exact, the followed end is removed or two states would share a second, the affected border keeps its date and the review says why. Deleting a followed Event keeps border dates and removes the links. The command line reports the affected borders. [KRT-288](https://linear.app/projektkraken/issue/KRT-288)
+
+- *(2026-12-27)* **Storage for Event-bound borders**. World schema 13 can store a link from a dated path or region outline to an Event's start or end. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. A feature can no longer get two states in the same second. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
+
+- *(2026-12-26)* **Seconds in dates**. The date control now has a seconds field. Added the rule that resolves an Event's start or end to one exact date, or says why it cannot. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
+
+- *(2026-12-26)* **Multipart region package check**. The packaged application now proves that a region with a lake, an island and an islet survives saving, reopening, undo, redo and backup restore. Added scripts that time large regions and compare old worlds before and after an upgrade, and recorded their results and the acceptance. The comparison works on its own disposable copy of a world. [KRT-283](https://linear.app/projektkraken/issue/KRT-283)
+
+- *(2026-12-26)* **Multipart region editing**. Add and remove separate parts, fill holes and drag any vertex while editing a region border. Cuts and neighboring regions that split into pieces now stay together as one region. Kraken previews and names parts that will merge before you confirm. Confirm and Cancel stay visible when the edit controls grow. [KRT-282](https://linear.app/projektkraken/issue/KRT-282)
+
+- *(2026-12-26)* **Multipart region reading**. Maps, measurements, spatial context, raster sampling, connected maps and MCP map reads now handle every part of a region, including islands in lakes. The map tooltip shows the number of parts. [KRT-281](https://linear.app/projektkraken/issue/KRT-281)
+
+- *(2026-12-26)* **Multipart region storage**. World schema 12 can hold regions with several parts. Opening a world upgrades it after a recovery bundle; older Kraken builds then refuse it. New or changed region outlines must be valid, while existing invalid outlines still load and do not block other edits. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
+
+- *(2026-12-26)* **Multipart region model**. Added a domain model for regions with several parts and holes, with validation, measurement and a merge of parts that share area or border. [KRT-279](https://linear.app/projektkraken/issue/KRT-279)
 
 - *(2026-12-25)* **Offline Help verification**. Check required topics and manual links in CI, document review expectations, verify archived resources and exercise extracted Windows Help at two scales. Test draft scrolling and redo across F1. [KRT-90](https://linear.app/projektkraken/issue/KRT-90) and [KRT-91](https://linear.app/projektkraken/issue/KRT-91)
 
@@ -20,6 +126,36 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-23)* **Local AI access**. Approve a workspace parent once per connector so Codex can transfer generated images through a verified local inbox. Each session still needs media access. [KRT-268](https://linear.app/projektkraken/issue/KRT-268)
 
 ### Fixed
+
+- *(2026-12-28)* **Undo of feature edits after a restart**. Undoing a moved feature or a changed shape on a map did nothing after Kraken was restarted. Kraken now keeps the earlier values with the history. Edits made before this update still cannot be restored this way.
+
+- *(2026-12-28)* **Bug**: Fixed a crash when the Settings Center AI page received a changed persona, generation setting or checkbox, such as when world preferences loaded.
+
+- *(2026-12-27)* **Graph interaction with PySide6 6.12**. The graph page no longer requests Qt's bridge script by URL, which 6.12 refuses, so selecting nodes, drawing connections and updating the graph in place work again.
+
+- *(2026-12-27)* **Crash on repeated semantic searches**. Running searches one after another could close Kraken, because a finished search's worker was destroyed twice.
+
+- *(2026-12-27)* **Checks under the pinned packages**. Updated the menu layout and writing options tests for current behavior, and gave the unplaced history menu a typed callback so the type check passes.
+
+- *(2026-12-27)* **Testing**. Graph authoring now receives the existing database worker thread explicitly, restoring undo/redo and automatic refresh startup tests.
+
+- *(2026-12-27)* **MCP reads with damaged records**. One Event or Entity with unreadable attributes no longer makes context, search or tag reads about other records fail. Records stored with empty attributes now load normally. [KRT-291](https://linear.app/projektkraken/issue/KRT-291)
+
+- *(2026-12-27)* **Event links of borders**. An unrelated Event with unreadable data no longer blocks saving a link. Removing a link can no longer change the border's date in the same step. [KRT-287](https://linear.app/projektkraken/issue/KRT-287)
+
+- *(2026-12-27)* **Event dates on irregular calendars**. A calendar offset that cannot be applied to an Event's date now gives a reason instead of failing. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
+
+- *(2026-12-26)* **Chronology gaps in Event dates**. A date that chronology rules move by even a few seconds no longer counts as exact. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
+
+- *(2026-12-26)* **Testing**: Fixed a drag test that never released the mouse button, which made the split-menu hover tests fail when run after it.
+
+- *(2026-12-26)* **Exact Event dates**. Chronology rules can no longer make a vague date count as exact, rounding far from day zero now counts against the half-second limit, and hiding the time fields keeps the time you entered. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
+
+- *(2026-12-26)* **Date precision**. Editing a date no longer adds a time of day you did not enter, and a date you leave untouched is saved exactly as it was loaded. [KRT-286](https://linear.app/projektkraken/issue/KRT-286)
+
+- *(2026-12-26)* **Map edit keyboard control**. Pressing Enter on a focused button or list during a map edit now uses that control. Before, Enter on Cancel could save the edit. Only the map itself and Confirm save, and holding Enter no longer runs on into the next step. [KRT-282](https://linear.app/projektkraken/issue/KRT-282)
+
+- *(2026-12-26)* **Region outline checks**. Regions can no longer be created without an outline or lose the one they have. Dated outlines are checked exactly as received instead of being silently corrected, including true/false values and malformed hole lists. Editing one dated outline leaves the stored data of the others untouched, and redo restores borders saved by older builds. [KRT-280](https://linear.app/projektkraken/issue/KRT-280)
 
 - *(2026-12-24)* **WikiLinks**. Prevented incomplete generated mentions from
   blocking world reopening. Updated existing worlds' validation rules and added
@@ -51,6 +187,12 @@ All notable changes to this project will be documented in this file.
 - *(2026-12-22)* **Project Explorer (KRT-260)**. Refresh Entities and Events after multi-record MCP changesets, undo and redo. Added regression tests for direct commits, reviewed changes and restored history.
 
 ### Changed
+
+- *(2026-12-28)* **One page for AI assistant permissions**. **Integrations** now has a fixed order: AI access, what assistants can read, what they can change, image folder, connect an assistant and activity. You set permissions once for all assistants and worlds, and changes apply immediately. AI access stays on across restarts and world changes until you turn it off. Assistants can no longer request access, so nothing appears for you to approve, except changes you choose to hold for review. Earlier remembered options and image folders are not carried over. [KRT-297](https://linear.app/projektkraken/issue/KRT-297)
+
+- *(2026-12-26)* **Agent guidance**. Told agents that do not auto-discover
+  `.agents/skills/` to check skill descriptions before starting a task and follow
+  any that match.
 
 - *(2026-12-23)* **Local AI access (KRT-261)**. Connect an identified assistant in one setup, preview session permissions and optionally remember world preferences. Image imports are included by default when confirming authoring. Same-mode extensions retain existing access, and denied requests preserve staged images. MCP now describes changeset operations and accepts up to 50 operations within 128 KiB.
 

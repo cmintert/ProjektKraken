@@ -9,6 +9,7 @@ from src.core.entities import Entity
 from src.core.events import Event
 from src.core.mcp_access import McpFailure
 from src.services.db_service import DatabaseService
+from src.services.repositories.readable_attributes import parse_attributes
 
 MAX_RELEVANT = 5000
 
@@ -52,14 +53,24 @@ def timing_component_ids(
 def timing_graph(
     db: DatabaseService, expired: Callable[[], bool]
 ) -> dict[str, set[str]]:
-    """Discover thin timing references once, without loading unrelated prose."""
+    """Discover thin timing references once, without loading unrelated prose.
+
+    SQLite fails the whole query on one malformed text, so only strict JSON is
+    read there. Python reads the rest exactly as the Event repository does.
+    """
     graph: dict[str, set[str]] = {}
     for row in db.require_connection().execute(
-        "SELECT id, CASE WHEN json_type(attributes, '$._temporal_v2')='object' "
-        "THEN json_extract(attributes, '$._temporal_v2') END timing FROM events"
+        "SELECT id, CASE WHEN json_valid(attributes) "
+        "AND json_type(attributes, '$._temporal_v2')='object' "
+        "THEN json_extract(attributes, '$._temporal_v2') END timing, "
+        "CASE WHEN NOT json_valid(attributes) THEN attributes END irregular "
+        "FROM events"
     ):
         checkpoint(expired)
-        refs = timing_references(json.loads(row["timing"]) if row["timing"] else {})
+        timing = json.loads(row["timing"]) if row["timing"] else {}
+        if row["irregular"]:
+            timing = parse_attributes(row["irregular"]).get("_temporal_v2")
+        refs = timing_references(timing)
         for reference in refs:
             graph.setdefault(row["id"], set()).add(reference)
             graph.setdefault(reference, set()).add(row["id"])
@@ -160,10 +171,17 @@ def _association_ids(
     )
     found: set[str] = set()
     for row in db.require_connection().execute(
-        "SELECT id, json_extract(attributes,'$._tags') tags FROM entities"
+        "SELECT id, CASE WHEN json_valid(attributes) "
+        "AND json_type(attributes,'$._tags')='array' "
+        "THEN json_extract(attributes,'$._tags') END tags, "
+        "CASE WHEN NOT json_valid(attributes) THEN attributes END irregular "
+        "FROM entities"
     ):
         checkpoint(expired)
         legacy = json.loads(row["tags"]) if row["tags"] else []
+        if row["irregular"]:
+            legacy = parse_attributes(row["irregular"]).get("_tags")
+            legacy = legacy if isinstance(legacy, list) else []
         tags = {str(tag).strip().casefold() for tag in legacy}
         tags.update(
             tag["name"].strip().casefold() for tag in memberships.get(row["id"], [])
@@ -209,11 +227,21 @@ def _timing_records(
     anchors: set[str] = set()
     for row in db.require_connection().execute(
         "SELECT id,name,type,lore_date,lore_duration,"
-        "json_extract(attributes,'$._temporal_v2') timing FROM events "
-        "WHERE json_type(attributes,'$._temporal_v2')='object'"
+        "CASE WHEN json_valid(attributes) "
+        "THEN json_extract(attributes,'$._temporal_v2') END timing, "
+        "CASE WHEN NOT json_valid(attributes) THEN attributes END irregular "
+        "FROM events WHERE CASE WHEN json_valid(attributes) "
+        "THEN json_type(attributes,'$._temporal_v2')='object' "
+        "ELSE attributes IS NOT NULL END"
     ):
         checkpoint(expired)
-        timing = json.loads(row["timing"])
+        timing = (
+            json.loads(row["timing"])
+            if row["irregular"] is None
+            else parse_attributes(row["irregular"]).get("_temporal_v2")
+        )
+        if not isinstance(timing, dict):
+            continue
         anchors.update(timing_references(timing))
         records.append(
             Event(

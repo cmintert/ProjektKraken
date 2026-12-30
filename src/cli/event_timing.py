@@ -30,8 +30,12 @@ def execute_timing(
                 data={"timing_review": plan.review()},
             )
         register(db, plan)
-        return ApplyEventTimingPlanCommand(
+        result = ApplyEventTimingPlanCommand(
             command, plan.identity, plan.fingerprint
         ).execute(db)
+        notes = result.data.get("border_notices")
+        if result.success and isinstance(notes, list):
+            result.message = "\n".join([result.message, *map(str, notes)])
+        return result
     except (ValueError, TypeError, KeyError) as exc:
         return CommandResult(False, str(exc))

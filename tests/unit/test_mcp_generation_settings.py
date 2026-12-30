@@ -4,6 +4,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from src.core.mcp_access import AccessPolicy
 from src.gui.widgets.mcp_access_widget import McpAccessWidget
 from src.gui.widgets.settings_center import SettingsCenter
 
@@ -20,14 +21,13 @@ def test_experiment_scope_in_composed_settings(
     form = McpAccessWidget(center)
     center.add_page("kraken", "Integrations", form)
     center.navigate("integrations.mcp")
-    form.scope_details.setChecked(True)
     state = {
-        "state": "Off",
+        "state": "Active",
         "world_name": "Test",
         "message": "",
         "available": True,
         "activity": [],
-        "scopes": [],
+        "policy": AccessPolicy(enabled=True).to_dict(),
     }
     form.render_state(state)
     center.resize(width, 850)
@@ -36,15 +36,9 @@ def test_experiment_scope_in_composed_settings(
     box = form.scope_boxes["generation"]
     box.setFocus()
     qtbot.waitUntil(lambda: QApplication.focusWidget() == box)
-    assert box.isVisibleTo(center)
-    qtbot.keyClick(box, Qt.Key.Key_Space)
+    assert box.isVisibleTo(center) and box.isEnabled()
+    with qtbot.waitSignal(form.policy_changed) as signal:
+        qtbot.keyClick(box, Qt.Key.Key_Space)
+    assert signal.args[0]["scopes"] == ["generation"]
+    form.render_state(dict(state, policy=signal.args[0]))
     assert box.isChecked()
-    form.render_state(
-        {
-            **state,
-            "state": "Active",
-            "scopes": ["generation"],
-        }
-    )
-    assert not box.isEnabled()
-    assert "remaining" not in form.status.text()

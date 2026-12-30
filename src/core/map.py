@@ -200,6 +200,7 @@ def resolve_layer_temporal_validity(
     *,
     anchors: dict[str, ResolvedTemporalBounds] | None = None,
     constraints: tuple["TemporalConstraint", ...] = (),
+    path: list[MapLayerNode] | None = None,
 ) -> ResolvedLayerTemporalValidity:
     """Resolve half-open temporal validity for a vector feature.
 
@@ -212,12 +213,13 @@ def resolve_layer_temporal_validity(
         root: Root of the map layer tree.
         node_id: Vector feature node identifier.
         lore_date: Timeline playhead date.
+        path: Nodes from the root to the feature, if the caller already has them.
 
     Returns:
         The resolved status and the first node that makes the feature invalid.
 
     """
-    path = _find_layer_path(root, node_id)
+    path = path or _find_layer_path(root, node_id)
     if not path or path[-1].layer_type not in VECTOR_LAYER_TYPES | {
         MAP_LAYER_TYPE_GROUP
     }:

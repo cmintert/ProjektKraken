@@ -93,6 +93,7 @@ def prepare(
                 dict(case["args"], grounding_variant=arm, model_context_window=window),
                 str(path),
                 {"_embedding": {"provider": "offline"}},
+                maps=True,
             )
             matrix[f"{i}{arm}"] = dict(
                 prompt=entry["baseline"],

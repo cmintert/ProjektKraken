@@ -2,12 +2,11 @@
 
 import os
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QObject, QSettings
 
-from src.app.coordinators.mcp_inbox_setup import InboxSetup
+from src.app.coordinators.mcp_inbox_setup import ImageFolder
 from src.core.mcp_access import McpFailure
 from src.services.mcp_inbox import MAX_BYTES, ApprovedParent, InboxFile
 from src.services.mcp_media import CLIENT_JOBS, MediaQueue
@@ -86,15 +85,14 @@ def verify(queue, path):
 @pytest.fixture
 def media(tmp_path):
     queue = MediaQueue()
-    queue.set_parent("codex", ApprovedParent.select(str(tmp_path)))
+    queue.set_parent(ApprovedParent.select(str(tmp_path)))
     yield queue
     queue.purge()
 
 
 def test_explicit_parent_and_scoped_workspace(media, tmp_path):
-    inbox = media.inbox
     with pytest.raises(McpFailure) as missing:
-        inbox.prepare("other", "session", str(tmp_path))
+        MediaQueue().inbox.prepare("codex", "session", str(tmp_path))
     assert missing.value.reason_code == "INBOX_NOT_CONFIGURED"
     for path in [
         tmp_path.parent,
@@ -126,7 +124,6 @@ def test_proof_expiry_wrong_content_and_replay(media, tmp_path):
 
 def test_second_workspace_same_parent_new_proof_and_session(media, tmp_path):
     token = verify(media, tmp_path)
-    media.set_parent("other", media.inbox.parents["codex"])
     for owner in [("other", "session"), ("codex", "another")]:
         assert media.inbox.status(*owner) == "unverified"
         with pytest.raises(McpFailure):
@@ -139,7 +136,7 @@ def test_second_workspace_same_parent_new_proof_and_session(media, tmp_path):
         media.inbox.lookup(*OWNER[:2], token, ready=True)
     media.purge("session")
     assert media.inbox.status(*OWNER[:2]) == "unverified"
-    media.set_parent("codex", None)
+    media.set_parent(None)
     assert media.inbox.status(*OWNER[:2]) == "unconfigured"
 
 
@@ -177,39 +174,32 @@ def test_changed_parent_rejected_even_with_same_name(tmp_path):
     assert failure.value.reason_code == "INBOX_PARENT_CHANGED"
 
 
-def test_shared_and_private_jobs_use_same_capacity(media, tmp_path):
+def test_folder_and_picker_jobs_use_same_capacity(media, tmp_path):
     token = verify(media, tmp_path)
     for _ in range(CLIENT_JOBS):
         exchange(media, "prepare_image_import", size=4, transfer_id=token)
     with pytest.raises(McpFailure) as failure:
-        media.request(OWNER, "prepare_image_import", {})
+        media.request(OWNER, "request_image_selection", {})
     assert failure.value.code == "BUSY"
-    media.set_parent("codex", None)
+    media.set_parent(None)
     assert not media.jobs
 
 
-def test_new_world_loads_only_profile_parent(qtbot, tmp_path, media):
-    from src.services.mcp_authority import Authority
-
-    session = SimpleNamespace(generation="test", authority=Authority())
-    auth = session.authority
-    auth.sessions["session"] = SimpleNamespace(client="codex")
+def test_image_folder_is_chosen_once(qtbot, tmp_path):
+    settings = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
     parent = QObject()
-    setup = InboxSetup(lambda: session, parent)
-    setup.settings = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
-    choice = dict(activation="test", sid="session", folder=str(tmp_path))
+    setup = ImageFolder(settings, parent)
+    assert setup.folder is None
     with qtbot.waitSignal(setup.changed):
-        setup.choose(choice)
-    verify(auth.media, tmp_path)
-    fresh = SimpleNamespace(authority=Authority())
-    setup.load(fresh, "codex")
-    setup.load(fresh, "other")
-    assert not fresh.authority.sessions
-    assert fresh.authority.media.inbox.status(*OWNER[:2]) == "unverified"
-    assert fresh.authority.media.inbox.parents == media.inbox.parents
-    setup.choose(dict(choice, folder=""))
-    assert not auth.media.inbox.parents
-    assert not auth.media.inbox.sessions
+        setup.choose(str(tmp_path))
+    assert setup.folder == ApprovedParent.select(str(tmp_path))
+    assert ImageFolder(settings, parent).folder == setup.folder
+    with qtbot.waitSignal(setup.changed):
+        setup.choose(str(tmp_path / "missing"))
+    assert setup.failed and setup.folder.path == tmp_path
+    setup.choose("")
+    assert setup.folder is None and not setup.failed
+    assert ImageFolder(settings, parent).folder is None
 
 
 def test_missing_transfer_folder_invalidates_ready_state(media, tmp_path, qtbot):

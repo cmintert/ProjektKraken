@@ -34,9 +34,8 @@ class LocalAccessGuard:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        headers = scope.get("headers", [])
         values: dict[bytes, list[bytes]] = {}
-        for key, val in headers:
+        for key, val in scope.get("headers", []):
             values.setdefault(key.lower(), []).append(val)
         status = self._reject(scope, values)
         if status:

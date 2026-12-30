@@ -13,6 +13,7 @@ from src.core.feature_geometry_state import resolve_feature_geometry
 from src.core.marker import Marker
 from src.core.projected_geometry import ProjectedGeometry
 from src.core.region_geometry import RegionPolygon
+from src.core.region_multipart import RegionGeometry
 from src.core.spatial_geometry import SpatialGeometry
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ def source_shape(
         if geometry is None:
             raise ValueError("Invalid source geometry")
         shape = (
-            RegionPolygon.from_geometry(resolved.geometry).validated()
+            RegionGeometry.from_geometry(resolved.geometry).validated()
             if marker.is_region
             else LineString(geometry.points)
         )

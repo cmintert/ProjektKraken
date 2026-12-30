@@ -260,6 +260,7 @@ def graph_authoring(qtbot):
         commands,
         signals,
         signals,
+        signals.thread(),
         lambda: "world",
         lambda: 0.0,
         lambda: None,

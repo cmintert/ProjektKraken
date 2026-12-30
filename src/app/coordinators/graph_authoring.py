@@ -28,6 +28,7 @@ from src.gui.widgets.wiki_link_authoring import EntryLinkPicker
 from src.services.authored_relation_service import AuthoredRelationService
 
 if TYPE_CHECKING:
+    from PySide6.QtCore import QThread
     from PySide6.QtWidgets import QWidget
 
     from src.app.command_coordinator import CommandCoordinator
@@ -105,6 +106,7 @@ class GraphAuthoring(QObject):
         commands: CommandCoordinator,
         navigation: NavigationCoordinator,
         worker: DatabaseWorker,
+        thread: QThread,
         world_id: Callable[[], str],
         playhead: Callable[[], float],
         calendar: Callable[[], CalendarConverter | None],
@@ -132,7 +134,6 @@ class GraphAuthoring(QObject):
         self._interaction_revision = 0
         self._refreshing_after_failure = False
 
-        thread = worker.thread()
         self._reader = GraphPairReader(worker)
         self._reader.moveToThread(thread)
         thread.finished.connect(self._reader.deleteLater)

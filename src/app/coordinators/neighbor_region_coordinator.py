@@ -20,13 +20,9 @@ from src.core.feature_geometry_state import (
     resolve_feature_geometry,
 )
 from src.core.marker import Marker
-from src.core.region_geometry import (
-    CutResult,
-    Geometry,
-    RegionPolygon,
-    cut_region,
-    feature_anchor,
-)
+from src.core.region_cut import CutResult, cut_region
+from src.core.region_geometry import Geometry, RegionPolygon, feature_anchor
+from src.core.region_multipart import RegionGeometry
 from src.gui.dialogs.map_object_picker_dialog import MapObjectChoice
 from src.gui.widgets.map.feature_items import RegionItem
 from src.gui.widgets.map.map_graphics_view import MapGraphicsView
@@ -79,6 +75,7 @@ class NeighborRegionCoordinator(QObject):
     """Own a frozen source and keep the drawing until the worker accepts it."""
 
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(
         self, ports: NeighborRegionPorts, parent: QObject | None = None
@@ -175,7 +172,7 @@ class NeighborRegionCoordinator(QObject):
             return
         marker, geometry = source
         try:
-            RegionPolygon.from_geometry(geometry).validated()
+            RegionGeometry.from_geometry(geometry).validated()
         except ValueError as exc:
             p.feedback(f"Cannot use this source region: {exc}")
             return
@@ -190,6 +187,7 @@ class NeighborRegionCoordinator(QObject):
             copy.deepcopy(geometry),
         )
         p.view._drawing_tool.retain_draft = True
+        self.draft_started.emit(self._draft.map_id)
         self._present(
             "drawing", "Draw an outline overlapping the source, then preview."
         )
@@ -232,35 +230,29 @@ class NeighborRegionCoordinator(QObject):
         d.stale = False
         points = p.view._drawing_tool.draft_points()
         outline = RegionPolygon(points)
-        d.result = cut_region(outline, RegionPolygon.from_geometry(d.source))
+        d.result = cut_region(outline, RegionGeometry.from_geometry(d.source))
         d.accepted = None
         polygons = tuple(part.to_geometry() for part in d.result.polygons)
         p.view._drawing_tool.show_retained_preview(polygons)
-        message = (
-            d.result.explanation or "Previewing the new region. Use result to keep it."
-        )
+        message = d.result.explanation or "Previewing the new region."
+        if d.result.usable:
+            message += " Use result to keep it."
         if d.result.status == "unchanged":
             message = (
                 "No overlap removed. Back to drawing to overlap the source border."
             )
-        self._present("preview", message, ready=d.result.status == "ready")
+        self._present("preview", message, ready=d.result.usable)
 
     @Slot()
     def accept_result(self) -> None:
         """Accept exact overlay coordinates locally; do not persist yet."""
         d = self._draft
-        if (
-            d is None
-            or d.pending
-            or d.stale
-            or d.result is None
-            or d.result.status != "ready"
-        ):
+        if d is None or d.pending or d.stale or d.result is None or not d.result.usable:
             return
         self._check_source()
         if d.stale:
             return
-        d.accepted = d.result.polygons[0].to_geometry()
+        d.accepted = d.result.to_geometry()
         self._present(
             "accepted",
             "Confirm to link and save the new region; Back to drawing keeps the outline.",

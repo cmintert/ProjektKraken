@@ -13,6 +13,8 @@ focused sub-components:
 
 import logging
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Dict, Optional, cast
 
 from PySide6.QtCore import (
@@ -75,6 +77,7 @@ from src.gui.constants import (
     MAP_ZOOM_IN_FACTOR,
 )
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.map.control_enter import handle_control_enter
 from src.gui.widgets.map.coordinate_system import MapCoordinateSystem
 from src.gui.widgets.map.detail_map_footprint_item import DetailMapFootprintItem
 from src.gui.widgets.map.drawing_tool import DrawingTool
@@ -258,6 +261,8 @@ class MapGraphicsView(QGraphicsView):
 
     # -- Raster editing signals --
     raster_stroke_completed = Signal(str, object)  # node_id, tile patches
+    raster_edit_started = Signal()  # painting is about to change a raster buffer
+    marker_drag_started = Signal()  # a marker is moving but not yet saved
     raster_value_probed = Signal(str, object, float, float)  # node_id, sample, x, y
     raster_edit_externally_stopped = (
         Signal()
@@ -400,6 +405,7 @@ class MapGraphicsView(QGraphicsView):
 
         # Hierarchical Layer Model
         self._layer_model: Optional["MapLayerModel"] = None
+        self._layer_state_batch = 0
 
         # Raster overlay items (node_id → RasterLayerItem)
         self._raster_items: dict[str, Any] = {}
@@ -659,6 +665,17 @@ class MapGraphicsView(QGraphicsView):
             list(self._raster_items.keys()),
         )
         self._raster_edit_tool.start_editing(node_id)
+
+    def has_active_raster_gesture(self) -> bool:
+        """True while painting on the map has not been handed on to save."""
+        return self._raster_edit_tool.has_active_gesture()
+
+    def has_active_marker_drag(self) -> bool:
+        """True while a dragged marker has not been released."""
+        if self._proxy_drag_marker is not None and self._proxy_drag_started:
+            return True
+        grabbed = self.graphics_scene.mouseGrabberItem()
+        return isinstance(grabbed, MarkerItem) and grabbed.is_being_dragged
 
     def stop_raster_editing(self) -> None:
         """Exit raster editing mode."""
@@ -1004,10 +1021,30 @@ class MapGraphicsView(QGraphicsView):
             style,
             visual_attributes,
         )
+        if not self._layer_state_batch:
+            self._apply_layer_state()
+        self._schedule_label_layout()
+
+    @contextmanager
+    def batched_layer_state(self) -> Iterator[None]:
+        """Apply layer state once after adding many features.
+
+        Each pass covers the whole layer tree, so one per feature makes loading
+        a map quadratic.
+        """
+        self._layer_state_batch += 1
+        try:
+            yield
+        finally:
+            self._layer_state_batch -= 1
+            if not self._layer_state_batch:
+                self._apply_layer_state()
+
+    def _apply_layer_state(self) -> None:
+        """Apply layer opacity, visibility and locks to the loaded items."""
         self._apply_effective_layer_opacity()
         self._apply_effective_layer_visibility()
         self._apply_layer_locks()
-        self._schedule_label_layout()
 
     def update_marker_position(self, marker_id: str, x: float, y: float) -> None:
         """Update a marker's position to new normalized coordinates.
@@ -1988,7 +2025,7 @@ class MapGraphicsView(QGraphicsView):
 
     def _apply_effective_layer_visibility(self) -> None:
         """Apply manual, ancestor, zoom, and temporal visibility together."""
-        if self._layer_model is None:
+        if self._layer_model is None or self._layer_state_batch:
             return
         zoom = self._get_current_zoom_level()
         base_visibility = dict(
@@ -2147,13 +2184,13 @@ class MapGraphicsView(QGraphicsView):
             pan.end()
         return super().viewportEvent(event)
 
-    def _handle_cut_mouse_press(self, event: QMouseEvent) -> bool:
+    def _handle_region_step_press(self, event: QMouseEvent) -> bool:
         if event.button() != Qt.MouseButton.LeftButton:
             return False
         map_widget = self._find_map_widget()
-        if map_widget is None or not map_widget.region_cut_controls.active:
+        if map_widget is None or not map_widget.region_edit_tools.active:
             return False
-        if not map_widget.region_cut_controls.handle_mouse_press(
+        if not map_widget.region_edit_tools.handle_mouse_press(
             self.mapToScene(event.position().toPoint())
         ):
             return False
@@ -2163,7 +2200,7 @@ class MapGraphicsView(QGraphicsView):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Handle mouse press: raster edit, drawing, calibration, or normal."""
         # Space held-to-pan takes absolute priority over every sub-system.
-        if self._space_pan.press(event) or self._handle_cut_mouse_press(event):
+        if self._space_pan.press(event) or self._handle_region_step_press(event):
             return
 
         # Raster editing mode (highest priority).
@@ -2293,6 +2330,8 @@ class MapGraphicsView(QGraphicsView):
                 event.position() - self._proxy_drag_view_start
             ).manhattanLength()
             if moved_px >= MARKER_DRAG_START_DISTANCE_PX:
+                if not self._proxy_drag_started:
+                    self.marker_drag_started.emit()
                 self._proxy_drag_started = True
                 delta = scene_pos - self._proxy_drag_scene_start
                 proxy_marker.setPos(self._proxy_drag_marker_start + delta)
@@ -2398,6 +2437,8 @@ class MapGraphicsView(QGraphicsView):
         key = event.key()
         is_enter = key in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         mode = map_widget.active_map_session_mode()
+        if mode is not None and handle_control_enter(event, self, self):
+            return True
         if mode is not None and is_enter:
             focused = self.graphics_scene.focusItem()
             if focused is not None:

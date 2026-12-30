@@ -177,11 +177,12 @@ def test_stale_and_failed_requests_have_separate_outcomes(qtbot, session):
 
 def test_drag_ends_trace_without_claiming_worker_request(qtbot, session):
     window, view, model, trace, _context, results, _path = session
-    qtbot.mousePress(
-        view.viewport(),
-        Qt.MouseButton.LeftButton,
-        pos=view.visualRect(model.index(0, 0)).center(),
-    )
-    window.unified_list.drag_started.emit()
-    assert trace.claim("entity", "private-entity") == 0
-    assert [result["outcome"] for result in results] == ["drag_cancelled"]
+    position = view.visualRect(model.index(0, 0)).center()
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=position)
+    try:
+        window.unified_list.drag_started.emit()
+        assert trace.claim("entity", "private-entity") == 0
+        assert [result["outcome"] for result in results] == ["drag_cancelled"]
+    finally:
+        # Qt keeps the button held process-wide, which suppresses later hover.
+        qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=position)

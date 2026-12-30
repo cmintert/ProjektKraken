@@ -19,8 +19,8 @@ def test_queued_admission_cancels_before_commit(db_service, qapp, reason):
     entity = Entity(name="Original", type="Person")
     db.insert_entity(entity)
     auth = Authority()
-    auth.request("client", "sid", "direct", ["modify"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("direct", ["modify"])
+    auth.admit("client", "sid")
     task = AuthoringTask(lambda: db, lambda generation: auth)
     ready = []
     task.ready.connect(ready.append)
@@ -58,7 +58,7 @@ def test_queued_admission_cancels_before_commit(db_service, qapp, reason):
     if reason == "draft":
         task.drafts.changed(entity.id)
     elif reason == "revoke":
-        auth.decide("sid", "revoke", 1)
+        auth.set_policy("read", [])
     else:
         auth.close()
     with pytest.raises(McpFailure):
@@ -70,8 +70,8 @@ def test_queued_admission_cancels_before_commit(db_service, qapp, reason):
 def test_mode_recovery_and_native_authority(db_service, qapp, mode):
     db = db_service
     auth = Authority()
-    auth.request("client", "sid", "direct", ["create"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("direct", ["create"])
+    auth.admit("client", "sid")
     task = AuthoringTask(lambda: db, lambda generation: auth)
     ready = []
     task.ready.connect(ready.append)
@@ -107,8 +107,8 @@ def test_mode_recovery_and_native_authority(db_service, qapp, mode):
     result = execute_with_history(db, HistoryService(db, "w"), command, "execute")
     assert result.success and len(db.get_all_entities()) == 1
     auth = Authority()
-    auth.request("client", "sid", "direct", ["create"])
-    auth.decide("sid", "allow", 0)
+    auth.set_policy("direct", ["create"])
+    auth.admit("client", "sid")
     assert task.dispatch(request) == result.data["receipt"]
     auth.sessions["sid"].last_call = 0
     data["title"] = "changed"

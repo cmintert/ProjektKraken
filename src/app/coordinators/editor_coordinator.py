@@ -487,7 +487,7 @@ class EditorCoordinator(BaseCoordinator):
 
     def _delete_event_accepted(self, event_id: str) -> None:
         """Delete after resolving any map edit for the event."""
-        cmd = DeleteEventCommand(event_id)
+        cmd = DeleteEventCommand(event_id, review_links=True)
         self.command_requested.emit(cmd)
 
     def delete_entity(self, entity_id: str) -> None:

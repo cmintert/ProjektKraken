@@ -121,6 +121,7 @@ class AISettingsForm(_EmbeddedInput, AISettingsDialog):
         QDialog.__init__(self, parent, Qt.WindowType.Widget)
         self.setWindowFlags(Qt.WindowType.Widget)
         self._initializing = True
+        self._displayed_creative_values: dict[str, str | int | bool] = {}
         self._discovery_worker = None
         self._task_templates: tuple[TaskTemplate, ...] = ()
         self._editing_template_id = None

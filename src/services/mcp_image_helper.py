@@ -12,6 +12,8 @@ from PIL import Image, ImageOps
 
 MAX_PIXELS = 64_000_000
 MAX_ENCODED_IMAGE = 450_000
+_ORIENTATION = 0x0112
+_ROTATED = range(2, 9)
 
 
 def preview(job: dict[str, Any]) -> dict[str, Any]:
@@ -90,6 +92,34 @@ def media_main() -> None:
     sys.stdout.buffer.write(header + b"\n" + image + thumb + review)
 
 
+def _inspect_map(data: bytes) -> dict[str, Any]:
+    """Decode completely, but report facts only so the bytes stay unchanged."""
+    if len(data) > 32 * 1024 * 1024:
+        return {"reason": "IMAGE_LIMIT"}
+    try:
+        with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
+            if source.width * source.height > MAX_PIXELS:
+                return {"reason": "IMAGE_PIXELS"}
+            if getattr(source, "is_animated", False):
+                return {"reason": "IMAGE_REJECTED"}
+            source.load()
+            # Read the tag after decoding. PNG may store it behind the pixels.
+            if source.getexif().get(_ORIENTATION) in _ROTATED:
+                return {"reason": "IMAGE_ROTATION"}
+            return {"format": source.format, "size": list(source.size)}
+    except Image.DecompressionBombError:
+        return {"reason": "IMAGE_PIXELS"}
+    except Exception:
+        return {"reason": "IMAGE_REJECTED"}
+
+
+def map_main() -> None:
+    """Check a map background received through a private pipe."""
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    facts = _inspect_map(sys.stdin.buffer.read(32 * 1024 * 1024 + 1))
+    sys.stdout.buffer.write(json.dumps(facts).encode())
+
+
 def main() -> None:
     """Return only a bounded encoder result; failures contain no asset paths."""
     try:
@@ -103,5 +133,7 @@ def main() -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--media-helper"]:
         media_main()
+    elif sys.argv[1:] == ["--map-helper"]:
+        map_main()
     else:
         main()

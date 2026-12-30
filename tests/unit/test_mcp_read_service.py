@@ -7,6 +7,8 @@ import pytest
 
 from src.core.entities import Entity
 from src.core.events import Event
+from src.core.map import Map
+from src.core.marker import Marker
 from src.core.mcp_access import McpFailure
 from src.services.authoring_context_builder import AuthoringContextBuilder
 from src.services.mcp_read_service import McpReadService, public_projection, read_guard
@@ -202,3 +204,24 @@ def test_large_world_small_relevant_context_without_mutation(db_service, monkeyp
     )
     assert result["status"] == "OK"
     assert db_service.get_entity(entity.id).name == "One"
+
+
+@pytest.mark.parametrize("detail", ["full", "compact"])
+def test_context_names_no_map_without_maps_read_access(db_service, detail):
+    harbour, other = Entity("Harbour", "place"), Entity("Keep", "place")
+    for item in (harbour, other):
+        db_service.insert_entity(item)
+    db_service.insert_map(Map("Secret Coast", "map.png", id="m"))
+    for item in (harbour, other):
+        db_service.insert_marker(
+            Marker("m", item.id, "entity", 0.5, 0.5, label="Hidden pier")
+        )
+    args = dict(kind="entity", id=harbour.id, mode="all_history", detail=detail)
+
+    def text(**extra):
+        asked = dict(request("get_context", **args), **extra)
+        return json.dumps(McpReadService().execute(db_service, asked, lambda: False))
+
+    assert "Secret Coast" in text(scopes=["maps"])
+    for answer in (text(), text(scopes=[])):
+        assert "Secret Coast" not in answer and "Hidden pier" not in answer

@@ -4,6 +4,8 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from src.cli.region_binding_probe import probe_event_bound_geometry
+from src.cli.region_multipart_probe import probe_multipart_region
 from src.commands.neighbor_region_command import CreateNeighborRegionCommand
 from src.core.feature_geometry_state import (
     FeatureGeometryState,
@@ -11,7 +13,8 @@ from src.core.feature_geometry_state import (
 )
 from src.core.map import Map
 from src.core.marker import Marker
-from src.core.region_geometry import RegionPolygon, cut_region, feature_anchor
+from src.core.region_cut import cut_region
+from src.core.region_geometry import RegionPolygon, feature_anchor
 from src.core.spatial_geometry import SpatialGeometry, relate_geometries
 from src.services.db_service import DatabaseService
 
@@ -38,6 +41,8 @@ def probe_region_geometry() -> dict[str, object]:
         "reopened": True,
         "lake_center_relations": relations,
         "neighbor_creation": True,
+        "multipart": probe_multipart_region(),
+        "event_bound": probe_event_bound_geometry(),
     }
 
 

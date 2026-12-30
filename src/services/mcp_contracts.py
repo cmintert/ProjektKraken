@@ -72,6 +72,8 @@ class ReadEnvelope(TypedDict):
     retry_after_ms: NotRequired[int]
     detail: NotRequired[str]
     field: NotRequired[str]
+    conflicts: NotRequired[list[dict[str, Any]]]
+    explanation: NotRequired[str]
     required_groups: NotRequired[list[str]]
     missing_groups: NotRequired[list[str]]
     required_mode: NotRequired[str]
@@ -113,7 +115,9 @@ def capabilities(request: dict[str, Any]) -> dict[str, Any]:
         },
         "schema_versions": [1],
         "scopes": {key: key in request.get("scopes", []) for key in SHARING_SCOPES},
-        "operation_permissions": dict(OPERATION_GROUPS),
+        "operation_permissions": {
+            name: list(groups) for name, groups in OPERATION_GROUPS.items()
+        },
         "limits": {
             "request_bytes": MAX_REQUEST_BYTES,
             "changeset_operations": MAX_OPERATIONS,

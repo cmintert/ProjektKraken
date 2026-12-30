@@ -33,6 +33,7 @@ def test_view_panels_menu_tracks_open_and_closed_panels(qtbot):
     window = QWidget()
     qtbot.addWidget(window)
     window.workspace = shell
+    window.app_coordinator = MagicMock()
     manager = UIManager(window)
     menu_bar = QMenuBar()
     qtbot.addWidget(menu_bar)

@@ -6,6 +6,8 @@ import copy
 import time
 import uuid
 from collections import Counter, defaultdict
+from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Q_ARG, QObject, Qt, Signal, Slot
@@ -16,6 +18,7 @@ from src.commands.feature_geometry_commands import (
     ReplaceFeatureGeometryStatesCommand,
     UpdateFeatureBaseGeometryCommand,
 )
+from src.core.event_binding import format_moment, lore_second
 from src.core.feature_geometry_state import (
     FeatureGeometryState,
     calculate_feature_anchor,
@@ -23,17 +26,43 @@ from src.core.feature_geometry_state import (
     validate_feature_geometry,
 )
 from src.core.marker import FEATURE_TYPE_PATH, FEATURE_TYPE_REGION, Marker
-from src.core.region_geometry import CutResult, Geometry, RegionPolygon, cut_region
+from src.core.region_cut import CutResult, cut_region
+from src.core.region_draft import (
+    RegionDraft,
+    add_part,
+    remove_hole,
+    remove_part,
+    resolve_region_draft,
+)
+from src.core.region_geometry import Geometry
+from src.core.region_multipart import RegionGeometry
 
 if TYPE_CHECKING:
+    from src.app.coordinators.geometry_link_context import ContextCallback
     from src.app.main_window import MainWindow
     from src.gui.widgets.map.region_cut_controls import RegionCutControls
+    from src.gui.widgets.map.region_edit_tools import RegionEditTools
+
+
+def _state_at(states: list[dict[str, Any]], date: float) -> dict[str, Any] | None:
+    """Find the state at a date: the exact one, else one in the same second.
+
+    Editing that state keeps its Event link instead of creating a twin.
+    """
+    second = lore_second(date)
+    same = [s for s in states if lore_second(s["effective_date"]) == second]
+    return min(
+        same,
+        key=lambda state: abs(float(state["effective_date"]) - date),
+        default=None,
+    )
 
 
 class FeatureGeometryCoordinator(QObject):
     """Own map-scoped geometry caches and resolve them at the playhead."""
 
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(self, main_window: "MainWindow") -> None:
         """Initialize feature-geometry edit coordination."""
@@ -44,6 +73,8 @@ class FeatureGeometryCoordinator(QObject):
         self._bound = False
         self._session: dict[str, Any] | None = None
         self._pending_command_id: str | None = None
+        # Composed once the database thread exists; without it, only fixed dates.
+        self.load_link_context: Callable[[ContextCallback], None] | None = None
 
     @property
     def is_active(self) -> bool:
@@ -55,11 +86,11 @@ class FeatureGeometryCoordinator(QObject):
         session = self._session
         if session is None:
             return None
-        controls = self._cut_controls()
-        cut_draft = controls is not None and controls.has_draft
+        tools = self._region_tools()
+        step_draft = tools is not None and tools.has_draft
         valid = True
         try:
-            self._validate_draft(session, session["working_geometry"])
+            self._resolve_draft(session)
         except ValueError:
             valid = False
         pending = self._pending_command_id is not None
@@ -72,7 +103,7 @@ class FeatureGeometryCoordinator(QObject):
             "target_id": session["marker_id"],
             "object_id": session["object_id"],
             "label": session["label"],
-            "dirty": cut_draft
+            "dirty": step_draft
             or session["working_geometry"] != session["original_geometry"],
             "new": session["target_type"] == "new_state",
             "pending": pending,
@@ -81,16 +112,16 @@ class FeatureGeometryCoordinator(QObject):
             "can_apply": valid
             and not session["conflicted"]
             and not pending
-            and not cut_draft,
+            and not step_draft,
             "explanation": "Resolve invalid geometry or discard and reload "
             "changes made elsewhere before applying.",
         }
 
     def apply_for_transition(self) -> None:
         """Persist the retained working geometry."""
-        controls = self._cut_controls()
-        if controls is not None and not controls.has_draft:
-            controls.close_cut()
+        tools = self._region_tools()
+        if tools is not None and not tools.has_draft:
+            tools.close_step()
         self.apply_edit()
 
     def discard_for_transition(self) -> None:
@@ -110,15 +141,22 @@ class FeatureGeometryCoordinator(QObject):
 
     def _update_draft_error(self, session: dict[str, Any]) -> None:
         geometry = session["working_geometry"]
-        if self._cut_controls() is None or session["conflicted"]:
+        tools = self._region_tools()
+        if tools is None or session["conflicted"]:
             return
-        if not (isinstance(geometry, dict) or session.get("strict_region")):
-            return
-        error = ""
+        error, draft = "", RegionDraft(geometry)
         try:
-            self._validate_draft(session, geometry)
+            draft = self._resolve_draft(session)
         except ValueError as exc:
             error = str(exc)
+        if session["feature_type"] == FEATURE_TYPE_REGION:
+            tools.parts.show_draft(
+                geometry,
+                draft.geometry if draft.merge_notice else None,
+                draft.merge_notice,
+            )
+        if not (isinstance(geometry, dict) or session.get("strict_region")):
+            return
         self._window.map_widget.set_feature_geometry_draft_error(error)
 
     def _completion(self, success: bool) -> dict[str, Any]:
@@ -158,9 +196,9 @@ class FeatureGeometryCoordinator(QObject):
             return
         widget = self._window.map_widget
         if session["conflicted"]:
-            controls = self._cut_controls()
-            if controls is not None:
-                controls.set_target(None)
+            tools = self._region_tools()
+            if tools is not None:
+                tools.set_target(None)
             widget.show_feature_geometry_edit(
                 f"Geometry — {session['label']}",
                 "Changed elsewhere — draft retained; discard and reload to continue",
@@ -190,9 +228,9 @@ class FeatureGeometryCoordinator(QObject):
             x, y = item._anchor_x, item._anchor_y
         item.set_geometry(geometry, x, y)
         editor.start_vertex_editing(item, managed_session=True)
-        controls = self._cut_controls()
-        if controls is not None:
-            controls.rebind_preview()
+        tools = self._region_tools()
+        if tools is not None:
+            tools.rebind_preview()
         self._update_draft_error(session)
 
     def bind_ui(self) -> None:
@@ -213,11 +251,14 @@ class FeatureGeometryCoordinator(QObject):
         widget.feature_geometry_cancel_requested.connect(self.cancel_edit)
         widget.view.feature_geometry_preview_changed.connect(self.on_preview_changed)
         widget.marker_scene_updated.connect(self._check_and_rebind)
-        controls = self._cut_controls()
-        if controls is not None:
-            controls.pick_requested.connect(self._pick_cutter)
-            controls.preview_requested.connect(self._preview_cut)
-            controls.accepted.connect(self._accept_cut)
+        tools = self._region_tools()
+        if tools is not None:
+            tools.cut.pick_requested.connect(self._pick_cutter)
+            tools.cut.preview_requested.connect(self._preview_cut)
+            tools.cut.accepted.connect(self._replace_working_geometry)
+            tools.parts.add_requested.connect(self._add_part)
+            tools.parts.remove_part_requested.connect(self._remove_part)
+            tools.parts.remove_hole_requested.connect(self._remove_hole)
         self._bound = True
 
     @Slot(str)
@@ -325,10 +366,7 @@ class FeatureGeometryCoordinator(QObject):
         map_id, marker_id, snapshot = located
         playhead = float(self._window.timeline.get_playhead_time())
         before = self.states_for_marker(map_id, marker_id)
-        exact = next(
-            (state for state in before if float(state["effective_date"]) == playhead),
-            None,
-        )
+        exact = _state_at(before, playhead)
         if exact is not None:
             self._start_session(
                 map_id,
@@ -364,19 +402,45 @@ class FeatureGeometryCoordinator(QObject):
         located = self._find_marker(object_id)
         if located is None:
             return
+        presenter = getattr(self._window.map_widget, "feature_actions", None)
+        guard = presenter.capture_guard(object_id, "history") if presenter else None
+        if self.load_link_context is None:
+            self._show_states(object_id, None, guard)
+            return
+
+        def opened(context: dict[str, Any] | None, error: str) -> None:
+            if guard is not None and not guard():
+                return
+            if error:
+                self._window.statusBar().showMessage(
+                    f"Event dates are unavailable: {error}", 5000
+                )
+            self._show_states(object_id, context, guard)
+
+        self.load_link_context(opened)
+
+    def _show_states(
+        self,
+        object_id: str,
+        context: dict[str, Any] | None,
+        guard: Callable[[], bool] | None,
+    ) -> None:
+        located = self._find_marker(object_id)
+        if located is None:
+            return
         map_id, marker_id, snapshot = located
         from src.gui.dialogs.feature_geometry_states_dialog import (
             FeatureGeometryStatesDialog,
         )
+        from src.gui.dialogs.geometry_timing_dialog import LinkContext
 
         states = self.states_for_marker(map_id, marker_id)
-        presenter = getattr(self._window.map_widget, "feature_actions", None)
-        guard = presenter.capture_guard(object_id, "history") if presenter else None
         dialog = FeatureGeometryStatesDialog(
             str(snapshot.get("label") or "Map feature"),
             states,
             getattr(self._window, "calendar_converter", None),
             self._window.map_widget,
+            link_context=LinkContext.from_dict(context) if context else None,
         )
         if (
             dialog.exec() != dialog.DialogCode.Accepted
@@ -384,7 +448,7 @@ class FeatureGeometryCoordinator(QObject):
             or (guard is not None and not guard())
         ):
             return
-        action, state_id, date = dialog.selected_action
+        action, state_id, timing = dialog.selected_action
         if action == "edit_base":
             base_target = {
                 "geometry": copy.deepcopy(snapshot.get("geometry") or []),
@@ -402,23 +466,18 @@ class FeatureGeometryCoordinator(QObject):
             return
         if action == "edit_state":
             self._start_session(map_id, marker_id, snapshot, "state", selected, states)
-        elif action == "move_state" and date is not None:
-            if any(
-                str(state["id"]) != state_id
-                and float(state["effective_date"]) == float(date)
-                for state in states
-            ):
-                self._window.statusBar().showMessage(
-                    "A geometry state already exists on that date.", 5000
-                )
-                return
+        elif action == "retime_state" and timing is not None:
             replacement = copy.deepcopy(states)
             for state in replacement:
                 if str(state["id"]) == state_id:
-                    state["effective_date"] = float(date)
+                    state["effective_date"] = timing.date
                     state["modified_at"] = time.time()
+                    if timing.binding is None:
+                        state.pop("event_binding", None)
+                    else:
+                        state["event_binding"] = dict(timing.binding)
             self._submit_state_command(
-                map_id, marker_id, states, replacement, "Move Geometry State"
+                map_id, marker_id, states, replacement, "Change Border Timing"
             )
         elif action == "delete_state":
             replacement = [state for state in states if str(state["id"]) != state_id]
@@ -426,10 +485,14 @@ class FeatureGeometryCoordinator(QObject):
                 map_id, marker_id, states, replacement, "Delete Geometry State"
             )
 
-    def _cut_controls(self) -> RegionCutControls | None:
-        return getattr(self._window.map_widget, "region_cut_controls", None)
+    def _region_tools(self) -> RegionEditTools | None:
+        return getattr(self._window.map_widget, "region_edit_tools", None)
 
-    def _cut_session(self) -> dict[str, Any] | None:
+    def _cut_controls(self) -> RegionCutControls | None:
+        tools = self._region_tools()
+        return tools.cut if tools is not None else None
+
+    def _region_session(self) -> dict[str, Any] | None:
         session = self._session
         if (
             session is None
@@ -442,7 +505,7 @@ class FeatureGeometryCoordinator(QObject):
 
     @Slot()
     def _pick_cutter(self) -> None:
-        session = self._cut_session()
+        session = self._region_session()
         controls = self._cut_controls()
         if session is None or controls is None:
             return
@@ -504,16 +567,23 @@ class FeatureGeometryCoordinator(QObject):
 
     @Slot(object)
     def _preview_cut(self, cutter: Geometry) -> None:
-        session = self._cut_session()
+        session = self._region_session()
         controls = self._cut_controls()
         if session is None or controls is None:
             return
         original = session["working_geometry"]
         try:
+            draft = resolve_region_draft(original)
+            original = draft.geometry
             result = cut_region(
-                RegionPolygon.from_geometry(original),
-                RegionPolygon.from_geometry(cutter),
+                RegionGeometry.from_geometry(original),
+                RegionGeometry.from_geometry(cutter),
             )
+            if draft.merge_notice:
+                # The cut replaces the draft, and with it the pending notice.
+                result = replace(
+                    result, explanation=f"{draft.merge_notice} {result.explanation}"
+                )
         except (TypeError, KeyError, ValueError) as exc:
             result = CutResult(
                 (), "invalid", f"Cannot read the cutter or target: {exc}"
@@ -521,8 +591,9 @@ class FeatureGeometryCoordinator(QObject):
         controls.show_result(result, original)
 
     @Slot(object)
-    def _accept_cut(self, geometry: Geometry) -> None:
-        session = self._cut_session()
+    def _replace_working_geometry(self, geometry: Geometry) -> None:
+        """Install an accepted step in the working copy without saving it."""
+        session = self._region_session()
         if session is None:
             return
         session["working_geometry"] = copy.deepcopy(geometry)
@@ -530,11 +601,44 @@ class FeatureGeometryCoordinator(QObject):
         session["scene_item_id"] = None
         self._rebind_preview()
 
+    @Slot(object)
+    def _add_part(self, outline: Geometry) -> None:
+        session, tools = self._region_session(), self._region_tools()
+        if session is None or tools is None:
+            return
+        try:
+            geometry = add_part(session["working_geometry"], outline)
+        except ValueError as exc:
+            tools.parts.reject_part(str(exc))
+            return
+        tools.close_step()
+        self._replace_working_geometry(geometry)
+
+    @Slot(int)
+    def _remove_part(self, part: int) -> None:
+        session = self._region_session()
+        if session is not None:
+            self._replace_working_geometry(
+                remove_part(session["working_geometry"], part)
+            )
+
+    @Slot(int, int)
+    def _remove_hole(self, part: int, hole: int) -> None:
+        session = self._region_session()
+        if session is not None:
+            self._replace_working_geometry(
+                remove_hole(session["working_geometry"], part, hole)
+            )
+
     @staticmethod
-    def _validate_draft(session: dict[str, Any], geometry: Geometry) -> None:
-        validate_feature_geometry(session["feature_type"], geometry)
-        if session.get("strict_region") and isinstance(geometry, list):
-            RegionPolygon.from_geometry(geometry).validated()
+    def _resolve_draft(session: dict[str, Any]) -> RegionDraft:
+        """Return what Confirm would save, or raise why it cannot."""
+        geometry = session["working_geometry"]
+        draft = RegionDraft(geometry)
+        if session["feature_type"] == FEATURE_TYPE_REGION:
+            draft = resolve_region_draft(geometry)
+        validate_feature_geometry(session["feature_type"], draft.geometry)
+        return draft
 
     @Slot()
     def apply_edit(self) -> None:
@@ -542,17 +646,16 @@ class FeatureGeometryCoordinator(QObject):
         session = self._session
         if session is None or self._pending_command_id is not None:
             return
-        controls = self._cut_controls()
-        if controls is not None and controls.active:
+        tools = self._region_tools()
+        if tools is not None and tools.active:
             return
         if session["conflicted"]:
             self._window.statusBar().showMessage(
                 "Geometry changed elsewhere. Discard and reload to continue.", 5000
             )
             return
-        geometry = copy.deepcopy(session["working_geometry"])
         try:
-            self._validate_draft(session, geometry)
+            geometry = copy.deepcopy(self._resolve_draft(session).geometry)
             anchor_x, anchor_y = calculate_feature_anchor(geometry)
         except ValueError as exc:
             self._window.statusBar().showMessage(str(exc), 5000)
@@ -673,14 +776,7 @@ class FeatureGeometryCoordinator(QObject):
                 "anchor_y": latest["y"],
             }
         elif target_type == "new_state":
-            exact = next(
-                (
-                    row
-                    for row in before_states
-                    if row["effective_date"] == target["effective_date"]
-                ),
-                None,
-            )
+            exact = _state_at(before_states, target["effective_date"])
             if exact is not None:
                 target_type, target = "state", exact
             else:
@@ -733,11 +829,12 @@ class FeatureGeometryCoordinator(QObject):
             "target": copy.deepcopy(target),
             "before_states": copy.deepcopy(before_states),
         }
+        self.draft_started.emit(map_id)
         self._window.map_widget.view.set_temporal_authoring_override(object_id, True)
         self._window.map_widget.set_feature_geometry_edit_available(True)
-        controls = self._cut_controls()
-        if controls is not None:
-            controls.set_target(
+        tools = self._region_tools()
+        if tools is not None:
+            tools.set_target(
                 object_id
                 if marker_snapshot["feature_type"] == FEATURE_TYPE_REGION
                 else None,
@@ -750,6 +847,7 @@ class FeatureGeometryCoordinator(QObject):
         self._window.map_widget.view._vertex_editor.start_vertex_editing(
             item, managed_session=True
         )
+        self._update_draft_error(self._session)
 
     def _submit_state_command(
         self,
@@ -791,7 +889,9 @@ class FeatureGeometryCoordinator(QObject):
             return "Base Geometry"
         date = float(target["effective_date"])
         converter = getattr(self._window, "calendar_converter", None)
-        formatted = converter.format_date(date) if converter else f"Lore day {date:g}"
+        formatted = (
+            converter.format_date(date) if converter else format_moment(date, None)
+        )
         return (
             f"New state at {formatted}"
             if target_type == "new_state"

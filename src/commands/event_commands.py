@@ -15,6 +15,7 @@ from src.commands.base_command import BaseCommand, CommandResult
 from src.core.event_timing.definitions import EVENT_TIMING_SCHEMA
 from src.core.events import Event
 from src.services.db_service import DatabaseService
+from src.services.event_timing.borders import map_effects
 
 logger = logging.getLogger(__name__)
 
@@ -451,7 +452,11 @@ class DeleteEventCommand(BaseCommand):
     """Command to delete an event, storing its state for undo."""
 
     def __init__(
-        self, event_id: str, confirmed_dependencies: list[str] | None = None
+        self,
+        event_id: str,
+        confirmed_dependencies: list[str] | None = None,
+        *,
+        review_links: bool = False,
     ) -> None:
         """Initializes the DeleteEventCommand.
 
@@ -465,6 +470,9 @@ class DeleteEventCommand(BaseCommand):
         self._backup_relations: list[dict] = []
         self.confirmed_dependencies = confirmed_dependencies
         self._recorded_delete = False
+        # Ask the screen to show linked borders first; never a reason to refuse.
+        self.review_links = review_links
+        self._backup_links: list[dict] = []
 
     def get_description(self) -> str:
         """Get a human-readable description of this command.
@@ -525,18 +533,56 @@ class DeleteEventCommand(BaseCommand):
                     "event_name": self._backup_event.name,
                 },
             )
+        links = db_service.feature_geometry_repo.links_to_event(self.event_id)
+        if self._recorded_delete:
+            if _link_changes(links) != _link_changes(self._backup_links):
+                return CommandResult(
+                    success=False,
+                    message="Deletion inputs changed since undo; redo cannot "
+                    "safely apply",
+                    command_name="DeleteEventCommand",
+                )
+        elif links and self.review_links:
+            return CommandResult(
+                success=False,
+                command_name="DeleteEventCommand",
+                message="Review the linked borders before deleting this Event.",
+                data={
+                    "linked_borders_review": links,
+                    "event_id": self.event_id,
+                    "event_name": self._backup_event.name,
+                },
+            )
         self._backup_relations = db_service.get_relations_for_item(self.event_id)
+        self._backup_links = links
 
         try:
+            if links:
+                db_service.feature_geometry_repo.apply_link_changes(
+                    _link_changes(links)
+                )
             db_service.delete_relations_for_item(self.event_id)
             db_service.delete_event(self.event_id)
             self._recorded_delete = True
             self._is_executed = True
+            notes = [
+                f"{link['name']} (Map: {link['map_name']}) keeps its date and "
+                "loses the link."
+                for link in links
+            ]
             return CommandResult(
                 success=True,
-                message="Event deleted.",
+                message="\n".join(["Event deleted.", *notes]),
                 command_name="DeleteEventCommand",
                 data={
+                    **(
+                        {
+                            "effects": map_effects(_link_changes(links)),
+                            "border_notices": notes,
+                        }
+                        if links
+                        else {}
+                    ),
                     "id": self.event_id,
                     "lore_effects": [
                         {
@@ -557,7 +603,7 @@ class DeleteEventCommand(BaseCommand):
                 command_name="DeleteEventCommand",
             )
 
-    def undo(self, db_service: DatabaseService) -> None:
+    def undo(self, db_service: DatabaseService) -> CommandResult | None:
         """Reverts the event deletion by restoring it to the database.
 
         Args:
@@ -586,6 +632,18 @@ class DeleteEventCommand(BaseCommand):
                 )
 
             self._is_executed = False
+            if self._backup_links:
+                changes = _link_changes(self._backup_links)
+                db_service.feature_geometry_repo.apply_link_changes(
+                    changes, reverse=True
+                )
+                return CommandResult(
+                    success=True,
+                    message="Event restored.",
+                    command_name="DeleteEventCommand",
+                    data={"effects": map_effects(changes)},
+                )
+        return None
 
     def to_dict(self) -> dict:
         """Serialize command to dictionary.
@@ -601,6 +659,8 @@ class DeleteEventCommand(BaseCommand):
             "backup_relations": self._backup_relations,
             "confirmed_dependencies": self.confirmed_dependencies,
             "is_executed": self._is_executed,
+            **({"review_links": True} if self.review_links else {}),
+            **({"backup_links": self._backup_links} if self._backup_links else {}),
         }
 
     @classmethod
@@ -613,10 +673,31 @@ class DeleteEventCommand(BaseCommand):
         Returns:
             DeleteEventCommand: Reconstructed command
         """
-        cmd = cls(data["event_id"], data.get("confirmed_dependencies"))
+        cmd = cls(
+            data["event_id"],
+            data.get("confirmed_dependencies"),
+            review_links=data.get("review_links", False),
+        )
+        cmd._backup_links = data.get("backup_links", [])
         if data.get("backup_event"):
             cmd._backup_event = Event.from_dict(data["backup_event"])
             cmd._recorded_delete = True
         cmd._backup_relations = data.get("backup_relations", [])
         cmd._is_executed = data.get("is_executed", False)
         return cmd
+
+
+def _link_changes(links: list[dict]) -> list[dict]:
+    """Describe removing links while every state keeps its date."""
+    return [
+        {
+            "state_id": link["state_id"],
+            "marker_id": link["marker_id"],
+            "map_id": link["map_id"],
+            "before_date": link["date"],
+            "after_date": link["date"],
+            "before_link": link["link"],
+            "after_link": None,
+        }
+        for link in links
+    ]

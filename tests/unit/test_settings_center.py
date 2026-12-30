@@ -1243,3 +1243,20 @@ def test_backup_policy_after_restart(settings_coordinator, local, qtbot, monkeyp
     policy = BackupCoordinator.saved_config()
     assert policy.auto_save_interval_minutes == 17
     assert policy.daily_retention_count == 3
+
+
+def test_embedded_ai_form_accepts_creative_edits(qtbot, init_theme_manager):
+    """The embedded form skips the dialog constructor but shares its slots."""
+    from src.gui.widgets.settings_forms import AISettingsForm
+
+    form = AISettingsForm()
+    qtbot.addWidget(form)
+    preferences = AIGenerationPreferences(persona="Chronicler", max_tokens=900)
+
+    with qtbot.capture_exceptions() as exceptions:
+        form.set_world_preferences(preferences.to_dict())
+        form.filter_reasoning_cb.toggle()
+
+    assert not exceptions
+    assert form.draft_preferences()["persona"] == "Chronicler"
+    assert form.draft_preferences()["max_tokens"] == 900

@@ -76,6 +76,9 @@
   independent review. Founder approval is required for product direction, major
   architecture, security-sensitive changes, and releases. Existing repository
   quality gates and explicit push authorization remain in force.
+- Work management across Notion, Linear and GitHub follows the approved
+  [work management protocol](https://app.notion.com/p/44582905d39e81198e87ecdb24f7d237)
+  (private Notion page). If you cannot open it, say so instead of guessing.
 
 ## Read First
 - `README.md`, `.github/copilot-instructions.md`,
@@ -119,6 +122,9 @@
 
 - `.agents/skills/` is the canonical home for ProjektKraken-specific Codex
   workflows. Keep project-only skills there rather than installing global copies.
+- Agents that do not auto-discover `.agents/skills/` must check the `description`
+  of each `.agents/skills/*/SKILL.md` before starting a task, and read and follow
+  any that match.
 
 ## Strangler Migration Guardrails
 

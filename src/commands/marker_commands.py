@@ -10,6 +10,7 @@ import math
 from typing import Optional
 
 from src.commands.base_command import BaseCommand, CommandResult
+from src.core.feature_geometry_state import validate_marker_geometry
 from src.core.marker import Marker
 from src.services.db_service import DatabaseService
 
@@ -54,6 +55,9 @@ class CreateMarkerCommand(BaseCommand):
         """
         try:
             _validate_anchor(self._marker.x, self._marker.y)
+            if self._actual_marker_id is None:
+                # A redo replays the saved shape, even one older rules allowed.
+                validate_marker_geometry(self._marker)
             existing = db_service.get_marker_by_composite(
                 self._marker.map_id,
                 self._marker.object_id,
@@ -151,6 +155,11 @@ class UpdateMarkerCommand(BaseCommand):
         self._previous_marker: Optional[Marker] = None
         self._new_marker: Optional[Marker] = None
 
+    @property
+    def saved_map_id(self) -> str:
+        """The map of the updated marker, once the update has run."""
+        return self._new_marker.map_id if self._new_marker else ""
+
     def execute(self, db_service: DatabaseService) -> CommandResult:
         """Executes the update.
 
@@ -172,6 +181,7 @@ class UpdateMarkerCommand(BaseCommand):
                     command_name="UpdateMarkerCommand",
                 )
 
+            replaying = self._new_marker is not None
             self._previous_marker = current
 
             # Apply updates
@@ -182,6 +192,9 @@ class UpdateMarkerCommand(BaseCommand):
 
             self._new_marker = dataclasses.replace(current, **clean_data)
             _validate_anchor(self._new_marker.x, self._new_marker.y)
+            if not replaying:
+                # A redo replays the saved shape, even one older rules allowed.
+                validate_marker_geometry(self._new_marker, current)
 
             db_service.insert_marker(self._new_marker)
             self._is_executed = True
@@ -217,11 +230,21 @@ class UpdateMarkerCommand(BaseCommand):
         Returns:
             Dictionary representation of the command.
         """
-        return {"marker_id": self.marker_id, "update_data": self.update_data}
+        return {
+            "marker_id": self.marker_id,
+            "update_data": self.update_data,
+            "previous_marker": self._previous_marker.to_dict()
+            if self._previous_marker
+            else None,
+            "new_marker": self._new_marker.to_dict() if self._new_marker else None,
+        }
 
     @classmethod
     def from_dict(cls, data: dict) -> "UpdateMarkerCommand":
         """Deserialize command from dictionary.
+
+        History from older builds has no saved markers and cannot be undone
+        after a restart.
 
         Args:
             data: Dictionary containing serialized command data.
@@ -229,7 +252,12 @@ class UpdateMarkerCommand(BaseCommand):
         Returns:
             UpdateMarkerCommand instance.
         """
-        return cls(data["marker_id"], data["update_data"])
+        command = cls(data["marker_id"], data["update_data"])
+        if data.get("previous_marker"):
+            command._previous_marker = Marker.from_dict(data["previous_marker"])
+        if data.get("new_marker"):
+            command._new_marker = Marker.from_dict(data["new_marker"])
+        return command
 
 
 class DeleteMarkerCommand(BaseCommand):

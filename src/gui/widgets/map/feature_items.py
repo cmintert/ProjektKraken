@@ -35,10 +35,10 @@ from PySide6.QtWidgets import (
 
 from src.core.region_geometry import (
     Geometry,
-    RegionPolygon,
     copy_geometry,
     geometry_rings,
 )
+from src.core.region_multipart import RegionGeometry
 from src.gui.constants import (
     MAP_FEATURE_CLICK_THRESHOLD_PX,
     MAP_FEATURE_DEFAULT_DASH_PATTERN,
@@ -437,6 +437,8 @@ class _FeatureItemBase(QGraphicsObject):
 
         # Spatial properties
         props = self._compute_spatial_properties()
+        if "part_count" in props:
+            lines.append(f"Parts: {props['part_count']}")
         if "length" in props:
             lines.append(f"Length: {self._format_metric_length(props['length'])}")
         if "area" in props:
@@ -801,7 +803,7 @@ class RegionItem(_FeatureItemBase):
 
         Returns:
             Dict with feature_type, vertex_count, segment_count,
-            area (m²), and perimeter (m).
+            area (m²), perimeter (m), and part_count for several parts.
 
         """
         props: Dict[str, Any] = {"feature_type": "region"}
@@ -810,6 +812,8 @@ class RegionItem(_FeatureItemBase):
         n = sum(map(len, geometry_rings(self._geometry)))
         props["vertex_count"] = n
         props["segment_count"] = n
+        if isinstance(self._geometry, dict) and "polygons" in self._geometry:
+            props["part_count"] = len(self._geometry["polygons"])
         if self._map_width_meters <= 0:
             props["calibration_required"] = True
             return props
@@ -817,7 +821,7 @@ class RegionItem(_FeatureItemBase):
         w = self._map_width_meters
         h = self._map_height_meters()
 
-        polygon = RegionPolygon.from_geometry(self._geometry)
-        props["area"] = polygon.area * w * h
-        props["perimeter"] = polygon.perimeter(w, h)
+        region = RegionGeometry.from_geometry(self._geometry)
+        props["area"] = region.area * w * h
+        props["perimeter"] = region.perimeter(w, h)
         return props

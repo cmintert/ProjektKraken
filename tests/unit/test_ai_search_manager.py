@@ -1,3 +1,4 @@
+import time
 from unittest.mock import ANY, MagicMock, Mock, call, patch
 
 import pytest
@@ -28,6 +29,20 @@ def manager(mock_window):
     search_manager = AISearchManager(mock_window)
     yield search_manager
     search_manager.shutdown()
+
+
+@patch("src.services.semantic_search_worker.RAGService")
+def test_back_to_back_searches_release_each_worker_once(mock_rag_cls, manager, qapp):
+    """Repeated searches must not abort the interpreter during worker cleanup."""
+    mock_rag_cls.return_value.search.return_value = []
+
+    for _ in range(500):
+        manager.perform_semantic_search("query", "entity", 1)
+        # Poll without sleeping: qtbot.waitUntil is too slow to hit the race.
+        deadline = time.monotonic() + 5
+        while manager._search_thread is not None:
+            assert time.monotonic() < deadline, "search did not finish"
+            qapp.processEvents()
 
 
 @patch("src.services.semantic_search_worker.RAGService")

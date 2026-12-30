@@ -35,6 +35,7 @@ def freeze(folder: Path, arms: str) -> None:
                 dict(case["args"], grounding_variant=arm),
                 str(path),
                 {"_embedding": {"provider": "offline", "st_model": "test"}},
+                maps=True,
             )
             data = dict(
                 prompt=entry["baseline"],

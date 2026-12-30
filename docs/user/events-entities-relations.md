@@ -248,8 +248,10 @@ source. Select End Date first to author an independent end.
 (help-inspect-event-timing-review-actions)=
 
 **Review date changes** — Check the edited Events first, then any other Events
-moving, Relationships, Changes taking effect, and Maps and features. Only sections
-with affected items appear. Relationship rows name both endpoints and explain
+moving, Relationships, Changes taking effect, Maps and features, and Borders and paths.
+Only sections with affected items appear. Borders and paths that follow an Event show
+which states move, which stay and why, and any new order of states. You can apply the
+change in every case. Relationship rows name both endpoints and explain
 whether a reign or relationship begins or ends. State-change rows name the Entity
 and summarize what takes effect. These uses follow an Event's timing; an ordinary
 connection alone does not make another Event move.

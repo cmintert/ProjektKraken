@@ -281,6 +281,10 @@ class RasterEditTool:
         """True when raster editing mode is on."""
         return self._active
 
+    def has_active_gesture(self) -> bool:
+        """True while a stroke or gradient drag has not been handed on to save."""
+        return self._stroke_active or self._gradient_start is not None
+
     @property
     def mode(self) -> RasterEditMode:
         """Current editing sub-mode."""
@@ -491,6 +495,10 @@ class RasterEditTool:
             self._paint_value,
             self._brush_size,
         )
+
+        if self._mode != RasterEditMode.SAMPLE:
+            # Announced before the buffer changes: saving only starts on release.
+            self._view.raster_edit_started.emit()
 
         if self._mode == RasterEditMode.BRUSH:
             self._begin_stroke(item)

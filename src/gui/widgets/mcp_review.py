@@ -1,6 +1,5 @@
 """Native editorial review of immutable MCP proposal revisions."""
 
-import re
 from copy import deepcopy
 from typing import Any
 
@@ -19,16 +18,51 @@ from PySide6.QtWidgets import (
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.utils.theme_connections import connect_theme
+from src.gui.widgets.mcp_map_preview import MapChangePreview
 from src.gui.widgets.wrapping_buttons import WrappingPushButton
+from src.gui.widgets.wrapping_labels import wrapping_label as _label
+from src.gui.workers.map_image_loader import MapImage
+
+_CHANGED = (
+    "Something this proposal depends on has changed since it was made. "
+    "Reject it and ask the assistant for a new one."
+)
+_PROBLEMS = {
+    "NOT_ALLOWED_IN_SETTINGS": (
+        "Your settings do not allow this change now. To apply it, turn on "
+        "Change maps and the other permissions it needs."
+    ),
+    "SCOPE_DISABLED": "To apply map changes, let assistants read maps.",
+    "WORLD_CHANGED": "The world has changed. Review the proposals again.",
+    "OBJECT_ALREADY_ON_MAP": "This record already has a place on the map.",
+    "FEATURE_LOCKED": "The layer is locked. Unlock it to apply this change.",
+    **dict.fromkeys(
+        (
+            "CONFLICT",
+            "STALE_OBJECT",
+            "MISSING_MAP",
+            "MISSING_LAYER",
+            "MISSING_FEATURE",
+            "MISSING_STATE",
+        ),
+        _CHANGED,
+    ),
+}
+# Everything else about a map change is shown as a picture and a summary.
+_MAP_TEXT_FIELDS = ("name", "label", "description", "notes")
 
 
-def _label(text: str) -> QLabel:
-    # Keep long IDs and timing fingerprints readable in narrow galleries.
-    label = QLabel(re.sub(r"(\S{20})(?=\S)", r"\1" + chr(0x200B), text))
-    label.setAccessibleName(text)
-    label.setTextFormat(Qt.TextFormat.PlainText)
-    label.setWordWrap(True)
-    return label
+def _problem(row: dict[str, Any]) -> str:
+    """Say why a proposal cannot be applied as it is."""
+    maps = row.get("maps") or {}
+    reason = row.get("blocked") or maps.get("problem")
+    if not reason:
+        return ""
+    return str(
+        _PROBLEMS.get(reason)
+        or maps.get("explanation")
+        or f"This change cannot be applied ({reason})."
+    )
 
 
 class ProposalReview(QWidget):
@@ -101,6 +135,11 @@ class ProposalReview(QWidget):
                 "New proposals available. Finish your revision before refreshing."
             )
 
+    def recheck(self) -> None:
+        """Show whether changed permissions allow the pending proposals."""
+        if self.rows and not self._submitting and not self._edited:
+            self.reload()
+
     def reload(self) -> None:
         """Refresh from the current world, including after a restart."""
         self.requested.emit({"native": "list"})
@@ -125,7 +164,10 @@ class ProposalReview(QWidget):
         self.refresh.setEnabled(True)
         self.box.setEnabled(True)
         if result["status"] != "OK":
-            self.status.setText(result.get("reason_code") or result["status"])
+            reason = result.get("reason_code") or result["status"]
+            self.status.setText(
+                _PROBLEMS.get(reason) or result.get("explanation") or reason
+            )
             return
         if "rows" not in data:
             self._edited = False
@@ -168,7 +210,12 @@ class ProposalReview(QWidget):
         row = self.rows[index]
         self.ops = deepcopy(row["changeset"]["operations"])
         self.previews: dict[str, bytes] = {}
-        self.apply.setEnabled(row["outcome"] == "proposed" and not row.get("media"))
+        self.maps = {
+            id(self.ops[change["index"]]): change
+            for change in (row.get("maps") or {}).get("changes", [])
+        }
+        self._backgrounds: dict[str, MapImage] = {}
+        self.apply.setEnabled(self._can_apply(row) and not row.get("media"))
         if row.get("media"):
             self.requested.emit(
                 dict(
@@ -194,8 +241,42 @@ class ProposalReview(QWidget):
             return
         self._fields()
         self.apply.setEnabled(
-            bool(self.previews) and not self._edited and row["outcome"] == "proposed"
+            bool(self.previews) and not self._edited and self._can_apply(row)
         )
+
+    @staticmethod
+    def _can_apply(row: dict[str, Any]) -> bool:
+        return row["outcome"] == "proposed" and not _problem(row)
+
+    def _background(self, change: dict[str, Any]) -> MapImage:
+        """Load each map once, however many changes it shows."""
+        token = change.get("background", "")
+        source = self.previews.get(token) if token else change.get("image_path", "")
+        key = token or change.get("image_path", "")
+        found = self._backgrounds.get(key)
+        if found is None:
+            found = MapImage(self)
+            if source is None:
+                # The staged picture arrives later and rebuilds this page.
+                return found
+            self._backgrounds[key] = found
+            found.load(source)
+        return found
+
+    def _heading(
+        self, layout: QVBoxLayout, row: dict[str, Any], op: dict[str, Any]
+    ) -> None:
+        """Introduce one operation with its picture, map or identity."""
+        change = self.maps.get(id(op))
+        if op["operation"] == "attach_image":
+            self._image(layout, row, op)
+        elif change is not None:
+            layout.addWidget(MapChangePreview(change, self._background(change)))
+        else:
+            key = op.get("id", op.get("temp_id"))
+            layout.addWidget(
+                _label(op["operation"].replace("_", " ").capitalize() + " · " + key)
+            )
 
     def _image(
         self, layout: QVBoxLayout, row: dict[str, Any], op: dict[str, Any]
@@ -249,15 +330,15 @@ class ProposalReview(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         row = self.rows[self.selector.currentIndex()]
+        problem = _problem(row)
+        if problem:
+            layout.addWidget(_label(problem))
         for op in self.ops:
             key = op.get("id", op.get("temp_id"))
-            if op["operation"] == "attach_image":
-                self._image(layout, row, op)
-            else:
-                layout.addWidget(
-                    _label(op["operation"].replace("_", " ").capitalize() + " · " + key)
-                )
+            self._heading(layout, row, op)
             for field, value in op.items():
+                if id(op) in self.maps and field not in _MAP_TEXT_FIELDS:
+                    continue
                 if field in (
                     "operation",
                     "temp_id",
@@ -279,7 +360,7 @@ class ProposalReview(QWidget):
                     )
                     continue
                 title = field.replace("_", " ").capitalize()
-                if "id" in op:
+                if "id" in op and id(op) not in self.maps:
                     title += (
                         f" · Saved {row.get('current', {}).get(key, {}).get(field, '')}"
                     )
@@ -311,9 +392,17 @@ class ProposalReview(QWidget):
             remove.clicked.connect(lambda checked=False, o=op: self._remove(o))
             layout.addWidget(remove)
         for consequence in (row.get("timing") or {}).get("consequences", []):
-            layout.addWidget(
-                _label("Timing · " + " · ".join(str(v) for v in consequence.values()))
+            parts = (
+                (
+                    consequence["review"]["heading"],
+                    f"{consequence['before_text']} → {consequence['after_text']}",
+                    consequence["review"]["explanation"],
+                    *consequence["border"]["new_order"],
+                )
+                if consequence.get("kind") == "border"
+                else consequence.values()
             )
+            layout.addWidget(_label("Timing · " + " · ".join(str(v) for v in parts)))
         self.fields_area.setWidget(page)
 
     def _remove(self, op: dict[str, Any]) -> None:

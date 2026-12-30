@@ -171,7 +171,7 @@ def _apply(conn: sqlite3.Connection, version: int) -> bool:
         from src.services.migrations.event_timing import migrate_event_timing
 
         migrate_event_timing(conn)
-    elif version == steps.REGION_HOLES_VERSION:
+    elif version in (steps.REGION_HOLES_VERSION, steps.REGION_MULTIPART_VERSION):
         # The version gate protects the new JSON payload. Old rows decode as-is.
         pass
     elif version == steps.ORDERED_HISTORY_VERSION:
@@ -190,6 +190,8 @@ def _apply(conn: sqlite3.Connection, version: int) -> bool:
         conn.execute(steps.MEDIA_SQL)
     elif version == steps.STRICT_MENTIONS_VERSION:
         relations.install_mention_guards(conn, strict=True)
+    elif version == steps.EVENT_BOUND_GEOMETRY_VERSION:
+        steps.add_geometry_links(conn)
     return False
 
 

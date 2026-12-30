@@ -3,6 +3,11 @@
 import sqlite3
 from typing import Any
 
+from src.services.repositories.readable_attributes import (
+    READABLE_ATTRIBUTES,
+    readable_attributes,
+)
+
 
 class McpReadRepository:
     """Own fixed-table SQL without accepting identifiers or SQL from clients."""
@@ -32,15 +37,16 @@ class McpReadRepository:
         tables = {"entity": "entities", "event": "events"}
         for kind in sorted(set(kinds)):
             table = tables[kind]
-            rows = self._connection.execute(
-                f"SELECT DISTINCT t.name FROM tags t JOIN {kind}_tags j "
-                f"ON j.tag_id=t.id JOIN {table} o ON o.id=j.{kind}_id "
-                "UNION SELECT legacy.value FROM "
-                f"{table} o, json_each(CASE "
-                "WHEN json_type(o.attributes,'$._tags')='array' "
-                "THEN json_extract(o.attributes,'$._tags') ELSE '[]' END) legacy "
-                "WHERE legacy.type='text'"
-            )
+            with readable_attributes(self._connection):
+                rows = self._connection.execute(
+                    f"SELECT DISTINCT t.name FROM tags t JOIN {kind}_tags j "
+                    f"ON j.tag_id=t.id JOIN {table} o ON o.id=j.{kind}_id "
+                    "UNION SELECT legacy.value FROM "
+                    f"(SELECT {READABLE_ATTRIBUTES} readable FROM {table}) o, "
+                    "json_each(CASE WHEN json_type(o.readable,'$._tags')='array' "
+                    "THEN json_extract(o.readable,'$._tags') ELSE '[]' END) legacy "
+                    "WHERE legacy.type='text'"
+                ).fetchall()
             names.update(row[0].strip() for row in rows if row[0].strip())
         by_name: dict[str, str] = {}
         for name in sorted(names, key=lambda value: (value.casefold(), value)):

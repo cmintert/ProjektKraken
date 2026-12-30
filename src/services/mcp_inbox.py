@@ -1,5 +1,6 @@
-"""Local, profile-approved image handoff. No caller-supplied source filenames."""
+"""Local image handoff beneath one user-approved folder. No caller-supplied source filenames."""
 
+import hashlib
 import os
 import secrets
 import stat
@@ -163,16 +164,19 @@ class InboxFile:
     folder_id: Identity
     file_id: Identity
     size: int
+    sha256: str = ""
 
     @classmethod
-    def create(cls, folder: Path, folder_id: Identity, size: int) -> "InboxFile":
+    def create(
+        cls, folder: Path, folder_id: Identity, size: int, sha256: str = ""
+    ) -> "InboxFile":
         """Reserve an empty file for in-place writes only."""
         if _directory(folder) != folder_id:
             raise _fail()
         path = folder / (uuid4().hex + ".transfer")
         with path.open("xb") as stream:
             info = os.fstat(stream.fileno())
-        return cls(path, folder_id, (info.st_dev, info.st_ino), size)
+        return cls(path, folder_id, (info.st_dev, info.st_ino), size, sha256.lower())
 
     def check(self) -> None:
         """Reject a substituted file, partial copy or changed directory."""
@@ -206,6 +210,8 @@ class InboxFile:
             ):
                 raise _fail("INBOX_INCOMPLETE")
         self.check()
+        if self.sha256 and hashlib.sha256(data).hexdigest() != self.sha256:
+            raise McpFailure("INVALID_ARGUMENT", "IMAGE_DIGEST")
         return data
 
     def discard(self, *, retire: bool = False) -> None:
@@ -248,14 +254,14 @@ class McpImageInbox:
 
     def __init__(self) -> None:
         """Start with no verified workspaces."""
-        self.parents: dict[str, ApprovedParent] = {}
+        self.parent: ApprovedParent | None = None
         self.sessions: dict[str, Transfer] = {}
         self.lock = RLock()
 
     def status(self, client: str, sid: str) -> str:
         """Return a path-free public status."""
         with self.lock:
-            if client not in self.parents:
+            if self.parent is None:
                 return "unconfigured"
             item = self.sessions.get(sid)
             if item and item.client != client:
@@ -269,7 +275,7 @@ class McpImageInbox:
     def prepare(self, client: str, sid: str, workspace: str) -> Transfer:
         """Prepare a fresh proof target beneath the selected local parent."""
         with self.lock:
-            parent = self.parents.get(client)
+            parent = self.parent
         if not parent:
             raise _fail("INBOX_NOT_CONFIGURED")
         path = parent.workspace(workspace)
@@ -301,7 +307,7 @@ class McpImageInbox:
                 not item
                 or item.client != client
                 or item.token != token
-                or item.parent != self.parents.get(client)
+                or item.parent != self.parent
             ):
                 raise _fail("INBOX_VERIFY_REQUIRED")
             if item.ready != ready or (not ready and time.monotonic() >= item.expires):
@@ -324,7 +330,9 @@ class McpImageInbox:
                 if not secrets.compare_digest(proof.read(), item.nonce.encode("ascii")):
                     raise _fail("INBOX_PROOF_FAILED")
                 return item, None
-            return item, InboxFile.create(proof.path.parent, proof.folder_id, size)
+            return item, InboxFile.create(
+                proof.path.parent, proof.folder_id, size, args.get("sha256") or ""
+            )
         except McpFailure as failure:
             if item and failure.reason_code in {
                 "INBOX_PARENT_CHANGED",

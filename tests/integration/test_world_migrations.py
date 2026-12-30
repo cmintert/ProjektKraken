@@ -71,7 +71,9 @@ def test_missing_legacy_foreign_keys_preserve_children_and_restore_cascades(tmp_
     conn = service._connection
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     for table, rows in before.items():
-        assert [tuple(row) for row in conn.execute(f"SELECT * FROM {table}")] == rows
+        assert [
+            tuple(row) for row in conn.execute(f"SELECT * FROM {table}")
+        ] == with_event_links(table, rows)
         assert steps._table_contract(conn, table) == steps.reference_contracts()[table]
     assert conn.execute("SELECT COUNT(*) FROM moving_features").fetchone()[0] == 1
     bundle = Path(service.migration_status["recovery_path"])
@@ -192,6 +194,13 @@ def legacy_world(tmp_path, name="pre_ledger"):
         conn.execute("INSERT INTO system_meta VALUES ('current_time', '-1.25')")
         conn.commit()
     return path
+
+
+def with_event_links(table, rows):
+    """Add the empty Event link that step 013 gives every older dated outline."""
+    if table != "feature_geometry_states":
+        return rows
+    return [(*row, None, None, None) for row in rows]
 
 
 def database_dump(path):
@@ -317,7 +326,7 @@ def test_upgrade_preserves_map_temporal_attachment_and_calendar_state(tmp_path):
     for table, rows in originals.items():
         assert [
             tuple(row) for row in service._connection.execute(f"SELECT * FROM {table}")
-        ] == rows
+        ] == with_event_links(table, rows)
     row = service._connection.execute("SELECT * FROM moving_features").fetchone()
     assert json.loads(row["trajectory"]) == {
         "type": "MovingPoint",
@@ -789,7 +798,9 @@ def test_mention_upgrade_preserves_rows_and_reopens(
     with closing(DatabaseService(str(path), read_only=True)) as service:
         service.connect()
         assert service.migration_status["pending_steps"] == [
-            "011_strict_mention_guards"
+            "011_strict_mention_guards",
+            "012_region_multipart",
+            "013_event_bound_geometry",
         ]
     assert path.read_bytes() == before
     assert not recovery_directory.exists()
@@ -974,3 +985,183 @@ def test_attachment_undo_trash_is_verified_and_archived(tmp_path):
     ).read_bytes() == trash.read_bytes()
     assert service.migration_status["history_archived"] is True
     service.close()
+
+
+def test_multipart_gate_preserves_v11_and_blocks_older_builds(
+    mention_world_v10, monkeypatch
+):
+    path = mention_world_v10
+    outline = json.dumps(
+        [{"x": 0.1, "y": 0.1}, {"x": 0.4, "y": 0.4}, {"x": 0.4, "y": 0.1}]
+    )
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        runner._apply(conn, 11)
+        runner._stamp(conn, 11, steps.MIGRATION_IDS[10], "upgraded")
+        conn.execute(
+            "INSERT INTO maps (id,name,image_path) VALUES ('map','Map','map.png')"
+        )
+        conn.execute(
+            "INSERT INTO markers "
+            "(id,map_id,object_id,object_type,x,y,feature_type,geometry) "
+            "VALUES ('marker','map',?,'entity',0.1,0.2,'region',?)",
+            (SOURCE_ID, outline),
+        )
+        conn.commit()
+
+    def content(conn):
+        return [
+            [tuple(row) for row in conn.execute(f"SELECT * FROM {table}")]
+            for table in ("markers", "relations", "command_history")
+        ]
+
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        before = content(conn)
+        assert before[0] and before[2]
+        status = prepare_database(conn, str(path))
+        assert status["upgraded_from"] == 11
+        assert not status["history_archived"]
+        assert content(conn) == before
+    backup = Path(status["recovery_path"]) / "database.kraken"
+    with closing(sqlite3.connect(backup)) as conn:
+        assert content(conn) == before
+        assert conn.execute(
+            "SELECT value FROM system_meta WHERE key='schema_version'"
+        ).fetchone() == ("11",)
+
+    monkeypatch.setattr(steps, "MIGRATION_IDS", steps.MIGRATION_IDS[:11])
+    monkeypatch.setattr(steps, "CURRENT_VERSION", 11)
+    upgraded = path.read_bytes()
+    with closing(sqlite3.connect(path)) as conn:
+        with pytest.raises(MigrationError, match="version 13 is not supported"):
+            prepare_database(conn, str(path))
+    assert path.read_bytes() == upgraded
+
+
+@pytest.fixture
+def world_v12(mention_world_v10):
+    """A schema 12 world that holds a region with one dated outline."""
+    path = mention_world_v10
+    outline = json.dumps(
+        [{"x": 0.1, "y": 0.1}, {"x": 0.4, "y": 0.4}, {"x": 0.4, "y": 0.1}]
+    )
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        for version in (11, 12):
+            runner._apply(conn, version)
+            runner._stamp(conn, version, steps.MIGRATION_IDS[version - 1], "upgraded")
+        conn.execute(
+            "INSERT INTO maps (id,name,image_path) VALUES ('map','Map','map.png')"
+        )
+        conn.execute(
+            "INSERT INTO markers "
+            "(id,map_id,object_id,object_type,x,y,feature_type,geometry) "
+            "VALUES ('marker','map',?,'entity',0.1,0.2,'region',?)",
+            (SOURCE_ID, outline),
+        )
+        conn.execute(
+            "INSERT INTO feature_geometry_states VALUES "
+            "('state','marker',12.5,?,0.3,0.2,1.0,2.0)",
+            (outline,),
+        )
+        conn.commit()
+        conn.execute("PRAGMA journal_mode=DELETE")
+    return path
+
+
+def test_event_links_upgrade_v12_and_block_older_builds(world_v12, monkeypatch):
+    path = world_v12
+    original = path.read_bytes()
+
+    def states(conn):
+        return [
+            tuple(row) for row in conn.execute("SELECT * FROM feature_geometry_states")
+        ]
+
+    with closing(DatabaseService(str(path), read_only=True)) as service:
+        service.connect()
+        assert service.migration_status["pending_steps"] == ["013_event_bound_geometry"]
+        readable = service.feature_geometry_repo.snapshot_by_marker("marker")
+    assert path.read_bytes() == original
+
+    with closing(sqlite3.connect(path)) as conn:
+        history = conn.execute("SELECT * FROM command_history").fetchall()
+        before = states(conn)
+    with closing(DatabaseService(str(path))) as service:
+        service.connect()
+        status = service.migration_status
+        assert status["upgraded_from"] == 12
+        assert not status["history_archived"]
+        conn = service.get_connection()
+        assert states(conn) == with_event_links("feature_geometry_states", before)
+        assert [tuple(r) for r in conn.execute("SELECT * FROM command_history")] == (
+            history
+        )
+        upgraded_rows = service.feature_geometry_repo.snapshot_by_marker("marker")
+        assert upgraded_rows == readable
+        assert "event_binding" not in upgraded_rows[0]
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    backup = Path(status["recovery_path"]) / "database.kraken"
+    with closing(sqlite3.connect(backup)) as conn:
+        assert states(conn) == before
+        assert conn.execute(
+            "SELECT value FROM system_meta WHERE key='schema_version'"
+        ).fetchone() == ("12",)
+    with closing(DatabaseService(str(path))) as service:
+        service.connect()
+        assert service.migration_status["pending_steps"] == []
+
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("PRAGMA journal_mode=DELETE")
+    monkeypatch.setattr(steps, "MIGRATION_IDS", steps.MIGRATION_IDS[:12])
+    monkeypatch.setattr(steps, "CURRENT_VERSION", 12)
+    upgraded = path.read_bytes()
+    with closing(sqlite3.connect(path)) as conn:
+        with pytest.raises(MigrationError, match="version 13 is not supported"):
+            prepare_database(conn, str(path))
+    assert path.read_bytes() == upgraded
+
+
+def test_failed_event_link_upgrade_leaves_v12_untouched(world_v12, monkeypatch):
+    before = database_dump(world_v12)
+    original = steps.add_geometry_links
+
+    def fail(conn):
+        original(conn)
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(steps, "add_geometry_links", fail)
+    with pytest.raises(MigrationError, match="013_event_bound_geometry"):
+        DatabaseService(str(world_v12)).connect()
+    assert database_dump(world_v12) == before
+
+
+def test_schema_12_edit_history_replays_after_the_upgrade(world_v12):
+    from src.commands.feature_geometry_commands import (
+        ReplaceFeatureGeometryStatesCommand,
+    )
+
+    with closing(DatabaseService(str(world_v12), read_only=True)) as service:
+        service.connect()
+        after = service.feature_geometry_repo.snapshot_by_marker("marker")
+    # Exactly what a schema 12 build recorded for adding this state.
+    recorded = {
+        "map_id": "map",
+        "marker_id": "marker",
+        "before_snapshot": [],
+        "after_states": after,
+        "after_snapshot": after,
+        "description": "Create Geometry State",
+    }
+    command = ReplaceFeatureGeometryStatesCommand.from_dict(
+        json.loads(json.dumps(recorded))
+    )
+    command._is_executed = True
+    with closing(DatabaseService(str(world_v12))) as service:
+        service.connect()
+        states = service.feature_geometry_repo
+        assert command.undo(service).success
+        assert states.snapshot_by_marker("marker") == []
+        assert command.execute(service).success
+        assert states.snapshot_by_marker("marker") == after

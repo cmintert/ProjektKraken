@@ -6,22 +6,47 @@ import json
 import secrets
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 
-from src.app.coordinators.mcp_inbox_setup import InboxSetup
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
-from src.core.mcp_access import MEDIA_TOOLS, SHARING_SCOPES, McpFailure, failure
+from src.core.mcp_access import (
+    MEDIA_TOOLS,
+    SHARING_SCOPES,
+    McpFailure,
+    failure,
+    without_map_details,
+)
 from src.services.generation_experiments import GenerationExperiments
+from src.services.mcp_call_log import log_outcome
 from src.services.mcp_compact import record_ids
+from src.services.mcp_inbox import ApprovedParent
 from src.services.mcp_read_task import DatabaseProvider, McpReadTask
 from src.services.mcp_session import McpSession
 
 if TYPE_CHECKING:
     from src.integrations.mcp.server import LocalMcpServer
+
+_AUTHORING_TOOLS = (
+    *MEDIA_TOOLS,
+    "validate_changeset",
+    "get_authoring_baseline",
+    "submit_changeset",
+    "get_changeset_status",
+)
+
+
+def _log_review(answer: dict[str, Any]) -> None:
+    """Record applied proposals and refused review actions, not routine views."""
+    action = str(answer.get("native", ""))
+    data = answer.get("data")
+    if isinstance(data, dict) and data.get("outcome") == "conflicted":
+        answer = {**answer, "status": "CONFLICT", "reason_code": "CONFLICTED"}
+    if action == "apply" or answer.get("status") != "OK":
+        log_outcome(f"review_{action or 'apply'}", answer)
 
 
 class McpCoordinator(QObject):
@@ -53,8 +78,6 @@ class McpCoordinator(QObject):
         self._context = context
         self._db_thread = db_thread
         self._session: McpSession | None = None
-        self.inboxes = InboxSetup(lambda: self._session, self)
-        self.inboxes.changed.connect(self._emit)
         self._server: LocalMcpServer | None = None
         self._retiring: list[LocalMcpServer] = []
         self._state = "Off"
@@ -68,6 +91,9 @@ class McpCoordinator(QObject):
         self._experiment_verifications: dict[str, str] = {}
         self._experiment_preparations: dict[str, tuple[str, dict[str, Any]]] = {}
         self._scopes: tuple[str, ...] = ()
+        self._mode = "read"
+        self._groups: tuple[str, ...] = ()
+        self._image_folder: ApprovedParent | None = None
         self._local_model = local_model or (
             lambda: "sentence-transformers/all-MiniLM-L6-v2"
         )
@@ -100,6 +126,7 @@ class McpCoordinator(QObject):
                 else None
             )
 
+        self.review_result.connect(_log_review)
         self.author_task = AuthoringTask(database, authority)
         self.author_task.selection.connect(
             self._selection, Qt.ConnectionType.QueuedConnection
@@ -146,6 +173,7 @@ class McpCoordinator(QObject):
                     client=r["client"][:12],
                     queue=auth.media,
                     import_id=payload["import_id"],
+                    purpose=r["arguments"].get("purpose", "gallery_image"),
                 )
             )
 
@@ -220,6 +248,8 @@ class McpCoordinator(QObject):
                     }
                 )
                 self._emit()
+            if receipt and "maps" not in self._scopes:
+                receipt = without_map_details(receipt)
             self._answer(
                 r,
                 {"status": "OK", "data": receipt, "world_id": r["world_id"]}
@@ -229,7 +259,7 @@ class McpCoordinator(QObject):
 
     def _answer(self, r: dict[str, Any], answer: dict[str, Any]) -> None:
         if r.get("native"):
-            self.review_result.emit(answer)
+            self.review_result.emit({**answer, "native": r["native"]})
         elif self._session:
             self._requests.pop(r["request_id"], None)
             self._session.complete(dict(request_id=r["request_id"], result=answer))
@@ -245,7 +275,6 @@ class McpCoordinator(QObject):
     def snapshot(self) -> dict[str, Any]:
         """Return native presentation state without connection secrets."""
         world = self._context()
-        authors = self._session.authority.rows() if self._session else {}
         return {
             "state": self._state,
             "message": self._message,
@@ -254,36 +283,69 @@ class McpCoordinator(QObject):
             "activation": self._session.generation if self._session else "",
             "available": bool(world.get("database")) and self._db_thread.isRunning(),
             "activity": list(self._activity),
-            "authors": authors,
-            "inboxes": self.inboxes.snapshot(self._session) if self._session else {},
-            "connections": self._session.connections.snapshot(authors)
+            "connections": self._session.connections.snapshot(
+                self._session.authority.describe
+            )
             if self._session
             else [],
             "scopes": list(self._scopes),
             "semantic_state": self._semantic_state,
         }
 
-    def authorize(self, choice: dict[str, Any]) -> None:
-        """Accept only native controls belonging to this sharing activation."""
+    def set_access(
+        self,
+        scopes: Iterable[str],
+        mode: str = "read",
+        groups: Iterable[str] = (),
+    ) -> None:
+        """Apply the policy to current and future assistants without a restart."""
+        chosen = set(scopes)
+        selected = tuple(key for key in SHARING_SCOPES if key in chosen)
+        removed = set(self._scopes).difference(selected)
+        added = set(selected).difference(self._scopes)
+        self._scopes, self._mode, self._groups = selected, mode, tuple(groups)
+        # Applying a map proposal in Kraken still needs these permissions.
+        self.native_authority.set_policy(mode, self._groups)
+        self.native_authority.set_scopes(selected)
         session = self._session
-        if not session or choice["activation"] != session.generation:
+        if session is None:
             return
-        sid, decision = choice["sid"], choice["decision"]
-        if choice["mode"] in ("deny", "revoke"):
-            self.decide(sid, choice["mode"], decision)
-        else:
-            session.authority.configure(sid, decision, choice["mode"], choice["groups"])
-            self._emit()
+        session.authority.set_policy(mode, self._groups)
+        session.authority.set_scopes(selected)
+        session.scopes = selected
+        if removed:
+            self._withdraw_reads(session)
+        if "semantic" in removed:
+            self._semantic_refresh.stop()
+            self._semantic_state = "unprepared"
+            self._preparation_id = ""
+            self._reset.emit()
+        if "semantic" in added and self._state == "Active":
+            self.prepare_semantic()
+        self._emit()
 
-    def decide(self, sid: str, action: str, epoch: int) -> None:
-        """Apply a native permission decision."""
+    def _withdraw_reads(self, session: McpSession) -> None:
+        """Release queued reads without content once their access has narrowed."""
+        self._experiments.reset()
+        self._experiment_preparations.clear()
+        self._experiment_verifications.clear()
+        for identifier, (tool, _, _) in list(self._requests.items()):
+            # Authoring has its own recheck, and a saved change must be reported.
+            if tool not in _AUTHORING_TOOLS:
+                del self._requests[identifier]
+                session.complete(
+                    dict(request_id=identifier, result=failure("SCOPE_DISABLED"))
+                )
+
+    def set_image_folder(self, folder: ApprovedParent | None) -> None:
+        """Use one approved folder for every assistant's shared-folder transfers."""
+        self._image_folder = folder
         if self._session:
-            self._session.authority.decide(sid, action, epoch)
-            self._emit()
+            self._session.authority.media.set_parent(folder)
 
     @Slot()
     def enable(self) -> None:
-        """Enable only from deliberate local UI intent, never persisted settings."""
+        """Start sharing the open world under the current access policy."""
         if self._state != "Off":
             return
         world = self._context()
@@ -298,7 +360,10 @@ class McpCoordinator(QObject):
             self._poll.start()
             self._message = ""
             self._state = "Starting"
-            self._session = McpSession(world, self._admitted.emit, self._scopes)
+            self._session = McpSession(
+                world, self._admitted.emit, self._scopes, self._mode, self._groups
+            )
+            self._session.authority.media.set_parent(self._image_folder)
             generation = self._session.generation
             self._server = LocalMcpServer(
                 self._session,
@@ -311,7 +376,7 @@ class McpCoordinator(QObject):
                 self._session.revoke()
                 self._session = None
             self._state = "Off"
-            self._message = "Local MCP runtime could not be loaded securely."
+            self._message = "AI access could not be loaded. Kraken keeps trying."
             self._poll.stop()
             self._emit()
             return
@@ -336,7 +401,6 @@ class McpCoordinator(QObject):
             self._retiring.append(self._server)
             self._server = None
         self._session = None
-        self._scopes = ()
         self._semantic_state = "unprepared"
         self._preparation_id = ""
         self._reset.emit()
@@ -370,15 +434,6 @@ class McpCoordinator(QObject):
                 "timezone_label": local.tzname(),
             },
         }
-
-    @Slot(list)
-    def set_scopes(self, scopes: list[str]) -> None:
-        """Capture local consent while sharing is off; active changes revoke first."""
-        selected = tuple(key for key in SHARING_SCOPES if key in scopes)
-        if self._state != "Off":
-            self.stop()
-            return
-        self._scopes = selected
 
     @Slot()
     def prepare_semantic(self) -> None:
@@ -425,8 +480,8 @@ class McpCoordinator(QObject):
             return
         if "error" in result:
             self._message = (
-                "Local access could not start securely. Stop sharing in other "
-                "Kraken instances, then try again."
+                "AI access could not start. Another Kraken window may be using it. "
+                "Turn AI access off there. Kraken keeps trying."
             )
             self.stop()
         else:
@@ -446,24 +501,8 @@ class McpCoordinator(QObject):
             self._stop_changed_world()
             return
         if not session.expired(request["request_id"]):
-            if request["tool"] == "request_capabilities":
-                args = request["arguments"]
-                try:
-                    session.authority.request(
-                        request["client"], request["sid"], args["mode"], args["groups"]
-                    )
-                    self.inboxes.load(session, request["client"])
-                    answer = {
-                        "status": "OK",
-                        "data": session.authority.describe(
-                            request["client"], request["sid"]
-                        ),
-                    }
-                except McpFailure as exc:
-                    answer = exc.as_result()
-                session.complete(dict(request_id=request["request_id"], result=answer))
-                self._emit()
-                return
+            # The request may have waited here while the user narrowed access.
+            request["scopes"] = list(self._scopes)
             if request["tool"] in EXPERIMENT_TOOLS:
                 if self._dispatch_experiment(request):
                     return
@@ -484,13 +523,7 @@ class McpCoordinator(QObject):
                 self._lore_epoch,
             )
             request["semantic_state"] = self._semantic_state
-            if request["tool"] in (
-                *MEDIA_TOOLS,
-                "validate_changeset",
-                "get_authoring_baseline",
-                "submit_changeset",
-                "get_changeset_status",
-            ):
+            if request["tool"] in _AUTHORING_TOOLS:
                 request["creation_tags"] = self.creation_tags()
                 request.setdefault("deadline", time.monotonic() + 10)
                 self.authoring.emit(request)
@@ -530,6 +563,7 @@ class McpCoordinator(QObject):
                     arguments,
                     session.world["database"],
                     session.world["world_id"],
+                    maps="maps" in self._scopes,
                 )
                 result = self._experiment_result(
                     {
@@ -550,6 +584,7 @@ class McpCoordinator(QObject):
         if session.expired(response["request_id"]):
             result = failure("TIMEOUT")
             response["result"] = result
+        self._withhold_maps(request[0], result)
         self._activity.append(
             {
                 "tool": request[0],
@@ -567,6 +602,16 @@ class McpCoordinator(QObject):
         ):
             self.proposal_added.emit()
         self._emit()
+
+    def _withhold_maps(self, tool: str, result: dict[str, Any]) -> None:
+        """Recheck Maps access, which may have narrowed since the worker answered."""
+        data = result.get("data")
+        if (
+            tool in _AUTHORING_TOOLS
+            and "maps" not in self._scopes
+            and isinstance(data, dict)
+        ):
+            result["data"] = without_map_details(data)
 
     def invalidate(self, *_args: Any) -> None:
         """Reject queued results whose saved lore changed before delivery."""

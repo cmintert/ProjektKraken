@@ -86,7 +86,7 @@ def test_queued_generation_experiment(qtbot, db_service, monkeypatch, tmp_path):
             QMetaObject.invokeMethod(
                 worker, "initialize_db", Qt.ConnectionType.QueuedConnection
             )
-        coordinator.set_scopes(["generation"])
+        coordinator.set_access(["generation"])
         coordinator.enable()
         qtbot.waitUntil(
             lambda: coordinator.snapshot()["state"] == "Active", timeout=8000

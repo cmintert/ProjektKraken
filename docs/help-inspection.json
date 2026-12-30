@@ -1458,7 +1458,7 @@
       "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
       "symbol": "FeatureGeometryStatesDialog.__init__",
       "binding": "date_button",
-      "label": "Change Date",
+      "label": "Change timing…",
       "kind": "QPushButton"
     },
     {
@@ -1480,16 +1480,6 @@
       "binding": "close_button",
       "label": "Close",
       "kind": "QPushButton"
-    },
-    {
-      "id": "src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons",
-      "topic_id": "map.historical-geometry",
-      "target": "help-inspect-src-gui-dialogs-feature-geometry-states-dialog-featuregeometrystatesdialog-change-date-buttons",
-      "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
-      "symbol": "FeatureGeometryStatesDialog._change_date",
-      "binding": "buttons",
-      "label": "buttons",
-      "kind": "QDialogButtonBox"
     },
     {
       "id": "src-gui-dialogs-filter-dialog-filterdialog-init-self-buttons",
@@ -3269,6 +3259,16 @@
       "symbol": "CompactDateWidget._setup_ui",
       "binding": "self.spin_minute",
       "label": "spin_minute",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second",
+      "topic_id": "date.precision",
+      "target": "help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-spin-second",
+      "source": "src/gui/widgets/compact_date_widget.py",
+      "symbol": "CompactDateWidget._setup_ui",
+      "binding": "self.spin_second",
+      "label": "spin_second",
       "kind": "ScrollSafeSpinBox"
     },
     {
@@ -9902,6 +9902,16 @@
       "kind": "QComboBox"
     },
     {
+      "id": "region-piece",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-region-piece",
+      "source": "src/gui/widgets/map/region_parts_controls.py",
+      "symbol": "RegionPartsControls.__init__",
+      "binding": "self.pieces",
+      "label": "Part or hole to remove",
+      "kind": "QComboBox"
+    },
+    {
       "id": "feature.neighbor",
       "topic_id": "map.features",
       "target": "help-inspect-neighbor-region",
@@ -10230,6 +10240,106 @@
       "binding": "cancel",
       "label": "Cancel",
       "kind": "WrappingPushButton"
+    },
+    {
+      "id": "geometry-timing-on-date",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-mode",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "binding": "self.on_date",
+      "label": "On a date",
+      "kind": "QRadioButton"
+    },
+    {
+      "id": "geometry-timing-with-event",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-mode",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "binding": "self.with_event",
+      "label": "With an Event",
+      "kind": "QRadioButton"
+    },
+    {
+      "id": "geometry-timing-actions",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-actions",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "binding": "self.buttons",
+      "label": "Save and Cancel",
+      "kind": "QDialogButtonBox"
+    },
+    {
+      "id": "geometry-timing-event",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-event",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "self.event_picker",
+      "label": "Event",
+      "kind": "QComboBox"
+    },
+    {
+      "id": "geometry-timing-endpoint",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-event",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "self.endpoint",
+      "label": "Follow",
+      "kind": "QComboBox"
+    },
+    {
+      "id": "geometry-timing-direction",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "self.direction",
+      "label": "Offset direction",
+      "kind": "QComboBox"
+    },
+    {
+      "id": "geometry-timing-days",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Days",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "geometry-timing-hours",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Hours",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "geometry-timing-minutes",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Minutes",
+      "kind": "ScrollSafeSpinBox"
+    },
+    {
+      "id": "geometry-timing-seconds",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-geometry-timing-offset",
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "binding": "spin",
+      "label": "Seconds",
+      "kind": "ScrollSafeSpinBox"
     }
   ],
   "factory_exemptions": [
@@ -10556,14 +10666,14 @@
     {
       "source": "src/commands/event_commands.py",
       "symbol": "DeleteEventCommand.execute",
-      "sha256": "b8d81048b164e6e0ba9cfc2cffea8d91f1b3d677771833c251cc70dde75c06a6",
-      "review_note": "KRT-113: New deletion blocks every timing reference. Historical confirmed deletions remain replayable only with matching restored Event, relations and dependency list; this is not a new confirm-and-break route."
+      "sha256": "bcc910a29ff746414d8130b965908ef08456f65ed4dee7d1c2607042e43fdd55",
+      "review_note": "KRT-113: New deletion blocks every timing reference. Historical confirmed deletions remain replayable only with matching restored Event, relations and dependency list; this is not a new confirm-and-break route. KRT-288/289: borders that follow the Event keep their dates and lose the link in the same undo step; the screen lists them first and never refuses. Maps explains this."
     },
     {
       "source": "src/commands/event_commands.py",
       "symbol": "DeleteEventCommand.undo",
-      "sha256": "10dbe40b6a3eac02d6ff7a00b85bb0cc1d4f7acc696e90774a945d7122d121e6",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "f28866f1419a95339f06064d160f797038106f0504b85e053cae0c2e2ce511ae",
+      "review_note": "World command effect/undo contract used by interface task explanations. KRT-288: undo also restores the removed border links."
     },
     {
       "source": "src/commands/event_commands.py",
@@ -10580,26 +10690,26 @@
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "ReplaceFeatureGeometryStatesCommand.execute",
-      "sha256": "a2a29a83735929693bfdfccf71ffcf174190b7f4b154b6a90050d81e24586082",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "9276a6c662191e471be96f8dade9845dc040f4a3f983502147788b8f32583837",
+      "review_note": "KRT-280 validates only dated shapes that a new edit changes; redo replays the recorded shape. Border edits already refuse an invalid shape before saving and keep the edit open, so the task explanations remain accurate; the Map guide now states the outline rule. KRT-287 checks a new Event link against the Event before saving. No control creates such a link yet, so fixed dates behave as explained; the Map guide now says two states cannot fall in the same second."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "ReplaceFeatureGeometryStatesCommand.undo",
-      "sha256": "f69941fc44f9fe12ec71c6edcbdb2a5a25f9957ae7656d74e61c668e2342c7f1",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "1de68cd8e6667330dc94adb256e80e36cb283e849a280bd12486d40341d4d1ea",
+      "review_note": "KRT-280 restores the recorded shape exactly, including outlines saved before the stricter checks. Undo keeps its meaning, so the explanations remain accurate."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "UpdateFeatureBaseGeometryCommand.execute",
-      "sha256": "7bcf184bf8aaf213a5e88515cb35737b73aec5363ead144180d7408c870f3598",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "f5f19d71e04744c4209fe98463e5d99381dbb75fe489da54e848fcfa8aed12c4",
+      "review_note": "KRT-280 lets redo restore a border that was already saved, even one that newer outline rules refuse. A new border edit is still checked before saving, so the edit and undo explanations remain accurate."
     },
     {
       "source": "src/commands/feature_geometry_commands.py",
       "symbol": "UpdateFeatureBaseGeometryCommand.undo",
-      "sha256": "4feef7711bcb866b3561d97ded07d0b46d620795d0ef32dc7edfcd5e6fa4eea6",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "724cdf40982c00a9a18594000fb4ec2890871de16a9fe81061ff57c04f547d10",
+      "review_note": "KRT-280 restores the recorded shape exactly, including outlines saved before the stricter checks. Undo keeps its meaning, so the explanations remain accurate."
     },
     {
       "source": "src/commands/icon_library_commands.py",
@@ -10808,8 +10918,8 @@
     {
       "source": "src/commands/map_crud_commands.py",
       "symbol": "CreateMapCommand.execute",
-      "sha256": "40eb01cc9dec84c0c14a6d34d412b6cd08f17740d369359aa1fd2bcb5fa89985",
-      "review_note": "World command effect/undo contract used by interface task explanations."
+      "sha256": "b1b6493ade5ca06241190d6c2a14c698ff71b82d11db34004f7fc302ff5d9434",
+      "review_note": "KRT-305. An assistant's staged image can supply the bytes; creating a map and undoing it still mean the same."
     },
     {
       "source": "src/commands/map_crud_commands.py",
@@ -10880,8 +10990,8 @@
     {
       "source": "src/commands/marker_commands.py",
       "symbol": "CreateMarkerCommand.execute",
-      "sha256": "a2c2b08c636c7d60666fd1e0645c8087f0b04ec7a0fbce9e46d65af2f887c37c",
-      "review_note": "KRT-104 rejects nonfinite or out-of-range normalized positions before marker creation. Map clicks provide valid positions, so Add Marker Help remains accurate."
+      "sha256": "a82c6208cdd25f47c4025d6e092b12e37b053188b2465788aecf57361484a7c2",
+      "review_note": "KRT-104 rejects nonfinite or out-of-range normalized positions before marker creation. Map clicks provide valid positions, so Add Marker Help remains accurate. KRT-280 also rejects invalid region outlines. The drawing tool already refuses them and keeps the drawing, so drawing explanations remain accurate."
     },
     {
       "source": "src/commands/marker_commands.py",
@@ -10928,8 +11038,8 @@
     {
       "source": "src/commands/marker_commands.py",
       "symbol": "UpdateMarkerCommand.execute",
-      "sha256": "407fa38c698b9049b527c57ba1ac5f82313bcaf0b41da0469e43e9da45ab7284",
-      "review_note": "KRT-104 applies the same normalized position guard before updating a marker. Existing map move Help describes valid GUI movement and needs no wording change."
+      "sha256": "4950caac2043591ad666f4a66c5d06bbdf18ca2f87b71f019d49d62e647f021d",
+      "review_note": "KRT-104 applies the same normalized position guard before updating a marker. Existing map move Help describes valid GUI movement and needs no wording change. KRT-280 also rejects a changed region outline that is invalid; label, style and position changes are unaffected, so the explanations remain accurate. KRT-302. Redo replays the saved feature; editing and undo still mean the same, now also after a restart."
     },
     {
       "source": "src/commands/marker_commands.py",
@@ -11841,14 +11951,8 @@
     {
       "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
       "symbol": "FeatureGeometryStatesDialog.__init__",
-      "sha256": "8aaffbe7e44e4804966a229bda94582e44f68247d7e90a078a92cf5e3ebba39d",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
-    },
-    {
-      "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
-      "symbol": "FeatureGeometryStatesDialog._change_date",
-      "sha256": "e264dc215b348f4da05f6042b36c4705453dfbd1e59b91c9827f3544c8d3e474",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "c389f6393682e45ef04b0320ee48d8b6094dd84a11fab5a55cddebc81929205f",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. KRT-289: rows wrap and say what a followed state follows and why it is paused; Change Date is now Change timing. Maps explanation updated."
     },
     {
       "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
@@ -12991,8 +13095,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget._apply_styles",
-      "sha256": "b31fa8e6e47ed816b8dc901ffb3500baeddbcf8377e49e6afca2922edae88125",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "5fcc3740f9487655ab677e3492e33ed955e9387d8051b14edf433ed9da0f0f3d",
+      "review_note": "KRT-286: Styles the new seconds field like hour and minute; no Help text changes."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
@@ -13003,8 +13107,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget._entry_text",
-      "sha256": "87d7c99d6450cd4481fac1718ce9c3605954765b59ccf98da5e9ff1f6c6f3009",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "8ffdf1559762089799585be214737f0ba349f9852d63891b443c006ce7ddc7ef",
+      "review_note": "KRT-286: Shows seconds only when nonzero; date entry syntax in Help is unchanged."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
@@ -13057,8 +13161,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget._setup_ui",
-      "sha256": "c816b0d221e4101e6fc2d88535a53a5b3b8bb851c1d0c36a5905fe959497e0c3",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "cd8d6ed3c92aeb7b91d07183d1dd8a8c838f75637eb228c47b36a4832bb3a7ea",
+      "review_note": "KRT-286: Adds the seconds field with its own Help entry and moves the text box below the time fields."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
@@ -13093,20 +13197,20 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.get_value",
-      "sha256": "c52e97853d1404bda98ede06f3ba68f9b581ca9f66aff854d9dadd3542c69edf",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "99edfabf662be6eafc47e13f98a852a51afadcd797b813cef37de0a84ec1d5a8",
+      "review_note": "KRT-286: Returns an untouched loaded date exactly; no visible wording or action changes."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.set_expression",
-      "sha256": "6ea3690ad3b007290938376e155585be8e7c2ab42b3feaf049654e082fcb18e6",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "0d5302d2cba48e63cf0f8d3d06b233df66f94512c9d721b85f118af74b172768",
+      "review_note": "KRT-286: Loads seconds; Help now states that a date keeps its precision."
     },
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.set_value",
-      "sha256": "401175153ee93d77b4cd352a926221ea3e44c174c6182b74686d5edf0d176eab",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "f20dceba50db561145ae014b565a672de46bc2dad5b17970c1421e8cfc87dfac",
+      "review_note": "KRT-286: Shows the whole second and keeps the loaded value; Help now describes seconds and precision."
     },
     {
       "source": "src/gui/widgets/compact_duration_widget.py",
@@ -15535,14 +15639,14 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._build_feature_geometry_edit_strip",
-      "sha256": "e5c1a844175e7aa5ec696053a66eb962a9e24a3a7b926f56517c0179262525d9",
-      "review_note": "KRT-178 adds the path smoothing control to the geometry strip. Its own Help excerpt describes the new points. The region cutter and discard controls retain their existing behavior and explanations."
+      "sha256": "49996c5cdd78ab16cc474c376ff532828309d2f5bfa04487040d26460575f987",
+      "review_note": "KRT-282 hosts the cut and the new parts-and-holes controls together. The part or hole picker has its own Help excerpt. Smoothing and Discard and reload keep their behavior and explanations."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._build_smooth_path_button",
-      "sha256": "ee19ae1cb6950d2a416f4b97dcd45fabcdb7888b01e6837d2dd6095ccd66c5f3",
-      "review_note": "KRT-178 adds the Smooth Path task paragraph and inspection target. The focused button previews one pass in the working copy."
+      "sha256": "25082116a051a14d6b0c6e2cfa5fd8a9e2909fab74394539acbe64821a2afe8d",
+      "review_note": "KRT-282 replaces the button's own Enter shortcut with the shared rule that Enter uses the focused control. Enter on Smooth Path still smooths the draft without saving, so its explanation remains accurate."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15661,8 +15765,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._connect_view_signals",
-      "sha256": "1218d502995cf81003abbb479b223240eb49f9da5cdb0615748282078f0ccc80",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d40cd9f440e79f591a86d06400a19760c01c1753234465db6a4c2ac043c97d9a",
+      "review_note": "KRT-282 repositions Confirm and Cancel when a strip resizes the map. No action or wording changes, so existing explanations remain accurate."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15763,8 +15867,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._on_theme_changed",
-      "sha256": "6326793d1184a4b53098a26a3c01f4ca1a442879e4e04ddc34c91225973c9498",
-      "review_note": "KRT-164: retained drawing/result previews restyle without accepting, clearing or persisting geometry. Existing theme behavior remains accurate."
+      "sha256": "a86e87e4b3af37b8585499b8f3a2fb84855f1ab93b257f74e49c1f9c5687a591",
+      "review_note": "KRT-282 also restyles the parts-and-holes controls and their previews. A theme switch still accepts, clears and saves nothing."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15859,8 +15963,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._update_mode_indicator",
-      "sha256": "5bfd2e1d535cf22f32364055b16c7dd5d368966151bcc3754e77a3bc64feafd9",
-      "review_note": "KRT-178 refreshes path smoothing availability when edit mode changes. Existing mode wording, shared confirmation, and cancellation still match their explanations."
+      "sha256": "812be0e27d6e05ed60088f84a6c32b67b871cd0875bf72a49e7891567e585690",
+      "review_note": "KRT-282 hides the shared Confirm and Cancel while a new part is drawn, as it already did for a cut. The maps task names Use part and Cancel part for that step."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15889,14 +15993,14 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget.cancel_active_session",
-      "sha256": "d7a4eaa5b694521854b7b6641d0cfc71b257b68d6f54461154ef098b0cc64cd1",
-      "review_note": "KRT-164: Cancel neighbor discards the retained session only when not saving; Escape unwinds preview/acceptance first. New maps task explains both."
+      "sha256": "1569e8edef5d231b58415719ef5eb31849d5e6495bfc8a972d268f449b8c645e",
+      "review_note": "KRT-282 also discards an unfinished new part when the whole border edit is canceled. This matches the Cancel explanation; neighbor handling is unchanged."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget.confirm_active_session",
-      "sha256": "ecbacce5d07bacc6859663cb5f1f2758081ec5065f53e94f94425effaf7d21a2",
-      "review_note": "KRT-164: Enter confirms active Trace first, then neighbor preview/use/save steps. Existing geometry Cut path remains first. Canonical maps task distinguishes local acceptance from saving."
+      "sha256": "49c73426c4993909ce41fa67d98c3c5cb539f93ea08e1a2aa738a333120cc47a",
+      "review_note": "KRT-282 lets Enter use a drawn part before it can save the border edit, matching the cut order. The maps task separates Use part from Confirm."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15907,8 +16011,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget.is_active_map_session_valid",
-      "sha256": "4babb4d7e6b48108fd2b987e53c8759bd3e580f6c3dedc0ea9f8470bf6648cf4",
-      "review_note": "KRT-170: stale hierarchy disables footprint Apply while retaining the preview and Cancel. Existing validation for other session modes is preserved."
+      "sha256": "fe6b8e73215c28873a00c35989b405daa4e5e5c49d716e67cea6c592ad8bb78c",
+      "review_note": "KRT-282 keeps Confirm unavailable while a new part is drawn, as for a cut. Other session modes keep their validation."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -15961,8 +16065,8 @@
     {
       "source": "src/gui/widgets/overflow_toolbar.py",
       "symbol": "OverflowToolBar._rebalance",
-      "sha256": "d9b66b05a87921a9d0d16e9a43d9266f9cf2c464302a709753a0cd93a6ac1968",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "20d4b07cde52c5473968d8ec41c5257eba0df047be285c7f6fb1aa78b0400816",
+      "review_note": "KRT-316: the menu button's minimum size is now set once. Which actions show or overflow is unchanged, so the explanation remains accurate."
     },
     {
       "source": "src/gui/widgets/overflow_toolbar.py",
@@ -17996,8 +18100,8 @@
     {
       "source": "src/gui/widgets/compact_date_widget.py",
       "symbol": "CompactDateWidget.set_calendar_converter",
-      "sha256": "5d54faf2ccecca019e9e306a79b8d9ef6beb06a1d47aa95585b05415318a5461",
-      "review_note": "KRT-179: Calendar and draft recovery feedback remains visible when needed."
+      "sha256": "82e371b17f9100ffa9ff48e7ba7ac6eb4b45236cc7397126dae01e72c8731302",
+      "review_note": "KRT-286: Only remembers which calendar the fields belong to; recovery feedback is unchanged."
     },
     {
       "source": "src/gui/widgets/relation_form.py",
@@ -18092,8 +18196,8 @@
     {
       "source": "src/gui/dialogs/event_timing_review_dialog.py",
       "symbol": "EventTimingReviewDialog._card",
-      "sha256": "b8b315bb300726c48a5c431da17f3356d4f1a0822e0fddb17091667983144a2a",
-      "review_note": "KRT-129: Timing details is a visible keyboard-accessible disclosure, initially collapsed. Expansion reveals full source comparisons, exact references and complete payload values without applying any change. Existing review actions retain ownership of acceptance and cancellation. The shared DisclosureButton uses the quiet semantic action role; existing disclosure defaults remain secondary."
+      "sha256": "6fc2a5c9bed24731314e266188572f6a5039e7eabefa2cd1550710704c5f6940",
+      "review_note": "KRT-129: Timing details is a visible keyboard-accessible disclosure, initially collapsed. Expansion reveals full source comparisons, exact references and complete payload values without applying any change. Existing review actions retain ownership of acceptance and cancellation. The shared DisclosureButton uses the quiet semantic action role; existing disclosure defaults remain secondary. KRT-289: card construction moved to a shared helper; event, relationship and map cards read as before. Borders have their own cards, explained under Review date changes."
     },
     {
       "source": "src/gui/widgets/recurrence_widget.py",
@@ -18194,8 +18298,14 @@
     {
       "source": "src/gui/widgets/map/region_cut_controls.py",
       "symbol": "RegionCutControls.__init__",
-      "sha256": "6c0f118a9e9072ad13f780c77a1201b545c526a4b8f0e1741c25a7dea31ce5db",
-      "review_note": "KRT-165: reviewed Cut this region, Draw area to remove, Choose cutting region and Preview/Use/Cancel cut against Base and dated border edits. The named edited region is always cut; the chosen cutting region stays unchanged. Captions and canonical cutter Help explain both roles, local acceptance versus parent Confirm and Escape cancellation. Six-theme 320 px composed controls and both cutter routes passed persistence/undo/redo regressions. Native/human acceptance remains pending."
+      "sha256": "66a222eb0a6fd626596122a3e11c8ff73c4a3e05230cfa868a6d5ef8ecc3608c",
+      "review_note": "KRT-282 moved shared drawing behavior to a common base. Captions, cutter roles and cancellation are unchanged. The maps task now explains that a splitting cut is accepted and keeps every part in the region."
+    },
+    {
+      "source": "src/gui/widgets/map/region_parts_controls.py",
+      "symbol": "RegionPartsControls.__init__",
+      "sha256": "4df8c9bf26c254ed09db9d8ac737f778f22408dc1b6ed6b8a8fe37030bf1bd83",
+      "review_note": "KRT-282: reviewed the part or hole picker, Add/Remove part, Remove hole and Use/Cancel part against the maps task and picker excerpt, including working-copy effect, last-part limit, merge preview and Escape order. Enter uses the focused control through the shared map rule and opens the picker's list. Native/human acceptance remains pending."
     },
     {
       "source": "src/gui/widgets/map/neighbor_region_controls.py",
@@ -18218,20 +18328,20 @@
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.start",
-      "sha256": "3b663e7e8850e0c824b3165335a0c1c8445d678fce57618f597a80cf9f723795",
-      "review_note": "KRT-164: reviewed visible source and frozen displayed date; ordinary drawing stays separate against maps.md. Native/human acceptance is tracked separately."
+      "sha256": "641f5e327ecf010bb94b503a4cef13fd03c5dfdf4175a66f0c779b7e5ebdb37f",
+      "review_note": "KRT-282 accepts a source region with several parts. The visible source and frozen date still match maps.md. The session now also announces its start so assistant writes wait; nothing visible to the creator changes."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.preview",
-      "sha256": "9c79f0be86679704a804a320a89208a97df38cbf5f4a473de7ac38d23f6f230f",
-      "review_note": "KRT-164: reviewed drawing minus source, explicit source refresh, all-piece preview and rejected unchanged/empty/split/invalid output against maps.md. Native/human acceptance is tracked separately."
+      "sha256": "6ba650826eae3e7f7f745fef870726617b8fddd9b5e7ad35e23d617b453e3b47",
+      "review_note": "KRT-282 allows a split result and states its part count. maps.md now says all pieces are kept as one region and only empty or invalid results are refused."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
       "symbol": "NeighborRegionCoordinator.accept_result",
-      "sha256": "d1726d0eb4c14f445c178fac40c9c2845b423969b8ab32181ba4a2fb4e4e9cd9",
-      "review_note": "KRT-164: reviewed exact coordinates accepted locally without saving against maps.md. Native/human acceptance is tracked separately."
+      "sha256": "f3fa959b67cff51c6a5fb22b711a1a1a3c8942594c23286162345a9f3dafd1ec",
+      "review_note": "KRT-282 accepts every previewed piece as one local result. Use result still saves nothing, as maps.md explains."
     },
     {
       "source": "src/app/coordinators/neighbor_region_coordinator.py",
@@ -18418,6 +18528,24 @@
       "symbol": "HistoryPanel.present",
       "sha256": "945cbbbe636d9780aeae5145c225d1a67483fd8766081a4d9aca29554fcc8951",
       "review_note": "Same-time wording follows the exact instant even if calendar captions round to the same minute. Both actions still target the destinations described in Help."
+    },
+    {
+      "source": "src/gui/dialogs/feature_geometry_states_dialog.py",
+      "symbol": "FeatureGeometryStatesDialog._change_timing",
+      "sha256": "20b7fbcd7c47636ad0eb1c05df32dab7cd5299431eee1ba14a0681ef556f7b88",
+      "review_note": "KRT-289: opens the timing dialog; only an accepted choice leaves the manager, cancelling keeps it open. Covered by the Change timing explanation."
+    },
+    {
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog.__init__",
+      "sha256": "81011e50bac0e909c47c774cefcb4e8d95aa5a4092c74c18af4e59a195f6ec0c",
+      "review_note": "KRT-289: fixed date first, With an Event second; Save is unavailable until the date can be used. Explained in Maps."
+    },
+    {
+      "source": "src/gui/dialogs/geometry_timing_dialog.py",
+      "symbol": "GeometryTimingDialog._build_event_page",
+      "sha256": "99360209d34a7bae01ba2268cac5c21808280775d42c0d5abb7ebaca377bb90c",
+      "review_note": "KRT-289: Event, start or end, direction and fixed-length offsets only. Explained in Maps."
     }
   ],
   "review_status": {

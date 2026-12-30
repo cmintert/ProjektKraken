@@ -12,6 +12,7 @@ from src.core.image_attachment import ImageAttachment
 from src.core.mcp_access import McpFailure
 from src.services.asset_store import AssetStore
 from src.services.command_transactions import after_command
+from src.services.mcp_map_images import recover_maps
 from src.services.mcp_media import QUOTA, Picture
 from src.services.repositories.attachment_repository import AttachmentRepository
 
@@ -144,6 +145,7 @@ def recover(store: AssetStore, repo: AttachmentRepository) -> None:
                 draft.unlink()
         for entry in folder.glob("*.json"):
             _cleanup(entry, store, repo)
+        recover_maps(store.project_root, repo._require_connection())
 
 
 def publish(

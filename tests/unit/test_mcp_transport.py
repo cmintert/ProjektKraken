@@ -6,6 +6,7 @@ import os
 import stat
 import sys
 import threading
+import time
 
 import httpx
 import httpx2
@@ -14,7 +15,8 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.client.streamable_http import streamable_http_client
 
-from src.core.mcp_access import TOOLS, McpFailure, failure
+from src.core.mcp_access import OPERATION_GROUPS, TOOLS, McpFailure, failure
+from src.integrations.mcp import tools
 from src.integrations.mcp.discovery import SessionDiscovery
 from src.integrations.mcp.server import LocalMcpServer
 from src.services.mcp_session import McpSession
@@ -55,6 +57,41 @@ def server(tmp_path):
     transport.join(8)
     assert not transport.is_alive()
     assert not (discovery.directory / "session.bin").exists()
+
+
+def test_connector_wait_ends_during_a_slow_reply(server, monkeypatch):
+    """Cancelling a real request keeps the last state and a usable connector."""
+    from src.integrations.mcp import connector
+
+    _, discovery, session, _ = server
+    answer = session._dispatch
+    requests = []
+
+    def dispatch(request):
+        requests.append(request)
+        if len(requests) == 1:
+            result = {"status": "OK", "data": {"state": "selecting"}}
+            session.complete({"request_id": request["request_id"], "result": result})
+
+    monkeypatch.setattr(session, "_dispatch", dispatch)
+    monkeypatch.setattr(connector, "SessionDiscovery", lambda: discovery)
+    monkeypatch.setattr(tools, "_IMAGE_POLL_SECONDS", 0.25)
+
+    async def run():
+        catalogue = tools.create_catalogue(connector.forward, 2.0)
+        started = time.monotonic()
+        waited = await catalogue.call_tool(
+            "get_image_import_status", {"import_id": "i"}
+        )
+        elapsed = time.monotonic() - started
+        monkeypatch.setattr(session, "_dispatch", answer)
+        return waited, elapsed, await connector.forward("get_active_world", {})
+
+    waited, elapsed, after = asyncio.run(run())
+    assert len(requests) == 2
+    assert elapsed < 5  # Kraken's own deadline is ten seconds.
+    assert waited.structured_content["data"]["state"] == "selecting"
+    assert after["status"] == "OK"
 
 
 def test_discovery_encryption_ownership_and_revocation(server):
@@ -101,8 +138,9 @@ def test_sdk_discovery_and_real_tool_calls(server, mode):
                 for tool in tools.tools:
                     if tool.name in {"validate_changeset", "submit_changeset"}:
                         schema = tool.input_schema["properties"]["changeset"]
-                        variants = schema["properties"]["operations"]["items"]["oneOf"]
-                        assert len(variants) == 7
+                        item = schema["properties"]["operations"]["items"]
+                        names = item["properties"]["operation"]["enum"]
+                        assert set(names) == set(OPERATION_GROUPS)
                 result = await client.call_tool("get_active_world")
                 assert result.structured_content["data"]["id"] == "world-test"
                 for tool, arguments in (

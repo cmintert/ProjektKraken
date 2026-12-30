@@ -8,8 +8,14 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from src.core.mcp_access import DEADLINE_SECONDS, MAX_PENDING, TOOLS, failure
+from src.core.mcp_access import (
+    DEADLINE_SECONDS,
+    MAX_PENDING,
+    TOOLS,
+    failure,
+)
 from src.services.mcp_authority import Authority, principal
+from src.services.mcp_call_log import CallLog
 from src.services.mcp_connections import Connections, relay
 
 
@@ -21,12 +27,15 @@ class McpSession:
         world: dict[str, str],
         dispatch: Callable[[dict[str, Any]], None],
         scopes: tuple[str, ...] = (),
+        mode: str = "read",
+        groups: tuple[str, ...] = (),
     ) -> None:
-        """Capture immutable world context when the user explicitly enables access."""
-        self.authority = Authority()
+        """Capture immutable world context and the access policy in force."""
+        self.authority = Authority(mode, groups, scopes)
         self.connections = Connections()
         self.disconnected = threading.Event()
         self.world = dict(world)
+        self._calls = CallLog()
         self.scopes = tuple(scopes)
         self.generation = secrets.token_urlsafe(24)
         self.token = secrets.token_urlsafe(32)
@@ -52,6 +61,18 @@ class McpSession:
 
     async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Await a queued read without blocking either the GUI or network loop."""
+        started = time.monotonic()
+        name = tool if tool in TOOLS else "unknown"
+        try:
+            result = await self._call(tool, arguments)
+        except asyncio.CancelledError:
+            cancelled = {"status": "CANCELLED"}
+            self._calls.record(name, arguments, cancelled, time.monotonic() - started)
+            raise
+        self._calls.record(name, arguments, result, time.monotonic() - started)
+        return result
+
+    async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             if not self._active:
                 return dict(self._revoked_result)
@@ -71,7 +92,7 @@ class McpSession:
                 "deadline": self._pending[identifier][0],
                 "client": client,
                 "sid": sid,
-                "epoch": self.authority.describe(client, sid)["epoch"],
+                "epoch": self.authority.admit(client, sid),
                 **self.world,
                 "generation": self.generation,
                 "request_id": identifier,

@@ -10,6 +10,7 @@ import pytest
 from src.core.map import Map
 from src.services.db_service import DatabaseService
 from src.services.migrations import MigrationError, recovery, runner
+from tests.helpers.older_worlds import remove_event_links
 
 pytestmark = [pytest.mark.integration, pytest.mark.ci_fast]
 
@@ -32,6 +33,7 @@ def version_five_world(tmp_path, monkeypatch):
         }
     )
     with closing(sqlite3.connect(path)) as conn:
+        remove_event_links(conn)
         conn.execute("DELETE FROM migration_history WHERE version>=6")
         conn.execute("DROP INDEX IF EXISTS idx_ch_world_identity")
         runner._stamp(conn, 5, "created_current", "created")

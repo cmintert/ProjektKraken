@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication, QScrollArea
 
+from src.core.mcp_access import AccessPolicy
 from src.core.theme_manager import ThemeManager
 from src.gui.widgets.mcp_access_widget import McpAccessWidget
 from src.gui.widgets.settings_center import SettingsCenter
@@ -46,16 +47,18 @@ def main() -> None:
                     "world_name": "Northwatch",
                     "message": "",
                     "available": available,
-                    "scopes": ["maps", "longform", "attachments", "images", "semantic"]
-                    if state == "Active"
-                    else [],
+                    "policy": AccessPolicy(
+                        enabled=state == "Active",
+                        scopes=("longform", "maps", "semantic"),
+                        groups=("create", "modify", "media"),
+                    ).to_dict(),
                     "semantic_state": semantic_state,
                     "activity": [],
                 }
             )
             center.resize(width, 780)
             center.show()
-            form.stop_button.setFocus()
+            form.enabled.setFocus()
             app.processEvents()
             name = f"{theme}-{width}-{state}-{available}-{semantic_state}.png"
             center.grab().save(str(args.output / name))
@@ -69,8 +72,7 @@ def main() -> None:
                     "evidence": "offscreen",
                 }
             )
-            form.scope_details.setChecked(True)
-            if form.prepare_button.isEnabled():
+            if not form.prepare_button.isHidden():
                 form.prepare_button.setFocus()
             app.processEvents()
             for scroll in center.findChildren(QScrollArea):

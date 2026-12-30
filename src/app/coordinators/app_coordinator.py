@@ -280,6 +280,7 @@ class AppCoordinator(QObject):
             window.command_coordinator,
             self.navigation,
             window.worker,
+            window.worker_thread,
             lambda: str(getattr(window.current_world, "id", "")),
             window.timeline.get_playhead_time,
             lambda: window.calendar_converter,
@@ -308,6 +309,17 @@ class AppCoordinator(QObject):
             window.command_coordinator.try_execute_command,
         )
         window.command_coordinator.defer_command = self.event_timing.intercept
+        from src.app.coordinators.geometry_link_context import (
+            GeometryLinkContextLoader,
+        )
+
+        self.geometry_link_context = GeometryLinkContextLoader(
+            window,
+            thread,
+            lambda: window.worker.db_service,
+            lambda: str(window.db_path),
+        )
+        self.feature_geometry.load_link_context = self.geometry_link_context.load
         self.event_timing.failed.connect(self.editor.on_temporal_command_result)
         self.event_timing.resolution_prepared.connect(
             self.map_temporal.prime_resolution

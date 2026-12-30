@@ -354,7 +354,8 @@ def test_writing_options_keyboard_menu_closes_before_focus_writing(focus_setup, 
     button.setFocus()
     QTimer.singleShot(100, lambda: qtbot.keyClick(menu, Qt.Key.Key_Escape))
     qtbot.keyClick(button, Qt.Key.Key_Space)
-    assert opened and not menu.isVisible()
+    # The menu may open with or without blocking the key press.
+    qtbot.waitUntil(lambda: bool(opened) and not menu.isVisible())
     assert controller.active is editor
     qtbot.keyClick(button, Qt.Key.Key_Escape)
     assert controller.active is None

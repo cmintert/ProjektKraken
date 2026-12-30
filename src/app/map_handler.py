@@ -10,8 +10,9 @@ received through signals.
 """
 
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Optional, Set
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Set
 
 from PySide6.QtCore import (
     Q_ARG,
@@ -26,7 +27,10 @@ from src.app.coordinators.map_hierarchy_coordinator import (
 )
 from src.app.qt_invocation import invoke_queued
 from src.app.raster_controller import RasterController
-from src.commands.layer_commands import UpdateLayerTreeCommand
+from src.commands.layer_commands import (
+    SyncFeatureLayersCommand,
+    UpdateLayerTreeCommand,
+)
 from src.commands.map_commands import (
     ApplyMarkerAppearanceCommand,
     CreateMapCommand,
@@ -42,7 +46,7 @@ from src.commands.map_commands import (
     UpdateMarkerCommand,
 )
 from src.core.logging_config import get_logger
-from src.core.map import MapLayerNode
+from src.core.map import VECTOR_LAYER_TYPES, MapLayerNode
 from src.core.region_geometry import Geometry, feature_anchor, geometry_rings
 from src.services.marker_icon_catalog import MarkerIconCatalog
 
@@ -139,6 +143,9 @@ class MapHandler(QObject):
         # Set after maps_data reload until the next marker refresh synchronizes
         # the complete layer model, including raster nodes.
         self._pending_layer_node_sync = False
+        self._refreshing_markers = False
+        # A mismatch already sent for syncing, so a failed sync cannot repeat.
+        self._requested_rows: Optional[tuple[str, frozenset[str]]] = None
         self._raster_controller = RasterController(
             map_widget=map_widget,
             db_path_accessor=db_path_accessor,
@@ -436,13 +443,22 @@ class MapHandler(QObject):
             logger.warning(f"No marker mapping found for object_id: {marker_id}")
             return
 
+        # One command removes the feature and its layer row, so one Undo puts
+        # both back. Read the rows before the panel drops this one.
+        map_id = self._map_widget.get_selected_map_id()
+        rows = set(self._saved_feature_rows(map_id)) if map_id else set()
         # Remove marker from UI immediately for instant feedback
-        self._map_widget.remove_marker(marker_id)
+        with self._marker_refresh():
+            self._map_widget.remove_marker(marker_id)
         # Also remove from mapping
         del self._marker_object_to_id[marker_id]
         # Then execute the database command
-        cmd = DeleteMarkerCommand(actual_marker_id)
-        self.command_requested.emit(cmd)
+        if map_id and marker_id in rows:
+            from src.commands.layer_commands import DeleteLayerSubtreeCommand
+
+            self.command_requested.emit(DeleteLayerSubtreeCommand(map_id, marker_id))
+        else:
+            self.command_requested.emit(DeleteMarkerCommand(actual_marker_id))
 
     @Slot(str, str)
     def on_marker_clicked(self, marker_id: str, object_type: str) -> None:
@@ -571,8 +587,11 @@ class MapHandler(QObject):
         if current_map_id != map_id:
             return
 
+        ids = {marker["object_id"] for marker in processed_markers}
         if map_id == self._loaded_markers_map_id:
-            self._incremental_marker_update(map_id, processed_markers)
+            rows_changed = ids != set(self._loaded_marker_data)
+            with self._marker_refresh():
+                self._incremental_marker_update(map_id, processed_markers)
             # If a command (e.g. CreateRasterLayerCommand) injected new nodes
             # into maps_data since the last reload, sync them into the model
             # now that maps_data is guaranteed fresh.
@@ -604,7 +623,12 @@ class MapHandler(QObject):
         else:
             # Full rebuild already resynchronises the model from fresh maps_data.
             self._pending_layer_node_sync = False
-            self._full_marker_rebuild(map_id, processed_markers)
+            rows_changed = False
+            with self._marker_refresh():
+                self._full_marker_rebuild(map_id, processed_markers)
+
+        if self._rows_need_sync(map_id, ids) or rows_changed:
+            self.command_requested.emit(SyncFeatureLayersCommand(map_id))
 
         # Rebind independent working copies after scene-item replacement.
         self._map_widget.marker_scene_updated.emit(map_id)
@@ -613,6 +637,39 @@ class MapHandler(QObject):
         self.load_raster_layers(map_id)
 
     # -- Layer tree helpers --------------------------------------------
+
+    def _rows_need_sync(self, map_id: str, ids: Set[str]) -> bool:
+        """Report a new difference between the features and the saved rows."""
+        saved = self._saved_feature_rows(map_id)
+        if len(saved) == len(ids) and set(saved) == ids:
+            self._requested_rows = None
+            return False
+        requested = (map_id, frozenset(ids))
+        if requested == self._requested_rows:
+            return False
+        self._requested_rows = requested
+        return True
+
+    def _saved_feature_rows(self, map_id: str) -> list[str]:
+        """Return every feature row, repeats included, in the loaded layer tree of ``map_id``."""
+        saved = next((m for m in self._map_widget.maps_data if m.id == map_id), None)
+        ids: list[str] = []
+        pending = [saved.layers] if saved and saved.layers else []
+        while pending:
+            node = pending.pop()
+            if node.layer_type in VECTOR_LAYER_TYPES:
+                ids.append(node.id)
+            pending.extend(node.children)
+        return ids
+
+    @contextmanager
+    def _marker_refresh(self) -> Iterator[None]:
+        """Keep rows that follow saved features from being saved as edits."""
+        self._refreshing_markers = True
+        try:
+            yield
+        finally:
+            self._refreshing_markers = False
 
     @staticmethod
     def _collect_node_ids(node: Optional[MapLayerNode]) -> Set[str]:
@@ -662,18 +719,19 @@ class MapHandler(QObject):
             self._map_widget.remove_marker(mid)
             self._marker_object_to_id.pop(mid, None)
 
-        # Add newcomers
-        for mid in to_add:
-            self._add_single_marker(view, incoming[mid])
-
-        # Update changed markers (position, label, etc.)
-        for mid in to_check:
-            old = self._marker_diff_keys(self._loaded_marker_data[mid])
-            new = self._marker_diff_keys(incoming[mid])
-            if old != new:
-                # Re-add (handles icon/label/feature_type changes cleanly)
-                self._map_widget.view.remove_marker(mid)
+        with self._map_widget.batched_marker_load():
+            # Add newcomers
+            for mid in to_add:
                 self._add_single_marker(view, incoming[mid])
+
+            # Update changed markers (position, label, etc.)
+            for mid in to_check:
+                old = self._marker_diff_keys(self._loaded_marker_data[mid])
+                new = self._marker_diff_keys(incoming[mid])
+                if old != new:
+                    # Re-add (handles icon/label/feature_type changes cleanly)
+                    self._map_widget.view.remove_marker(mid)
+                    self._add_single_marker(view, incoming[mid])
 
         # Update snapshot
         self._loaded_marker_data = {m["object_id"]: m for m in processed_markers}
@@ -715,8 +773,9 @@ class MapHandler(QObject):
         else:
             self._map_widget.rebuild_layer_model()
 
-        for marker_data in processed_markers:
-            self._add_single_marker(view, marker_data)
+        with self._map_widget.batched_marker_load():
+            for marker_data in processed_markers:
+                self._add_single_marker(view, marker_data)
 
         # Restore the view transform after rebuilding
         view.setTransform(saved_transform)
@@ -875,6 +934,10 @@ class MapHandler(QObject):
         Queues an ``UpdateLayerTreeCommand`` whenever the in-memory layer tree
         is mutated so the change is durable on the worker thread.
         """
+        # A refresh only follows saved features, and the view may be behind the
+        # database. The worker syncs those rows instead of saving this tree.
+        if self._refreshing_markers:
+            return
         map_id = self._map_widget.get_selected_map_id()
         model = self._map_widget.get_layer_model()
         if not map_id or not model:

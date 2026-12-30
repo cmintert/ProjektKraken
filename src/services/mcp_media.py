@@ -2,11 +2,14 @@
 
 import hashlib
 import json
+import logging
 import os
+import re
 import stat
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,24 +17,14 @@ from threading import RLock
 from typing import Any
 from uuid import uuid4
 
-from src.core.mcp_access import McpFailure
-from src.core.paths import get_user_data_path
+from src.core.mcp_access import McpFailure, failure
 from src.services.mcp_inbox import MAX_BYTES as MAX_BYTES
 from src.services.mcp_inbox import ApprovedParent, InboxFile, McpImageInbox, Transfer
 
-
-def import_root() -> Path:
-    """Keep local imports outside worlds and roaming profiles."""
-    if os.name == "nt":
-        # The packaged pywin32 shell module ships without type stubs.
-        from win32com.shell import shell  # type: ignore[import-untyped]
-
-        return Path(shell.SHGetFolderPath(0, 28, 0, 0)) / "ProjektKraken"
-    return Path(get_user_data_path())
-
-
 QUOTA = 256 * 1024 * 1024
 MAX_BATCH = 10
+logger = logging.getLogger(__name__)
+GALLERY, MAP = IMAGE_PURPOSES = ("gallery_image", "map_background")
 TTL = 3600
 MAX_JOBS = 64
 CLIENT_JOBS = 20
@@ -42,7 +35,7 @@ LIMITS = dict(
     max_images=MAX_BATCH,
     quota_bytes=QUOTA,
     expires_seconds=TTL,
-    sources=["reserved_file", "native_picker", "workspace_inbox"],
+    sources=["native_picker", "workspace_inbox"],
 )
 _POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="KrakenMedia")
 
@@ -56,6 +49,7 @@ class Picture:
     preview: bytes
     width: int
     height: int
+    format: str = ""
 
     @property
     def size(self) -> int:
@@ -64,12 +58,15 @@ class Picture:
 
     def metadata(self) -> dict[str, Any]:
         """Return bounded public image facts."""
-        return dict(
+        facts: dict[str, Any] = dict(
             width=self.width,
             height=self.height,
             bytes=len(self.image),
             digest=hashlib.sha256(self.image + self.thumb + self.preview).hexdigest(),
         )
+        if self.format:
+            facts["format"] = self.format
+        return facts
 
 
 def _plain(path: Path) -> bool:
@@ -97,22 +94,54 @@ def _read(path: Path) -> bytes:
     return data
 
 
-def normalize(path: Path | InboxFile) -> Picture:
+def check_reservation(args: dict[str, Any]) -> str:
+    """Validate a declared image and return its purpose."""
+    size, digest = args.get("byte_count"), args.get("sha256")
+    purpose = args.get("purpose", GALLERY)
+    if type(size) is not int or not 0 < size <= MAX_BYTES:
+        raise McpFailure("INVALID_ARGUMENT", "IMAGE_LIMIT")
+    if purpose not in IMAGE_PURPOSES:
+        raise McpFailure("INVALID_ARGUMENT", "IMAGE_PURPOSE")
+    # A map keeps its bytes, so nothing later would reveal a damaged copy.
+    if (digest is not None or purpose == MAP) and not (
+        isinstance(digest, str) and re.fullmatch("[0-9a-fA-F]{64}", digest)
+    ):
+        raise McpFailure("INVALID_ARGUMENT", "IMAGE_DIGEST_FORMAT")
+    return str(purpose)
+
+
+def _helper(flag: str, data: bytes) -> bytes:
     """Isolate untrusted decoding using the packaged connector helper."""
     command = (
-        [str(Path(sys.executable).with_name("KrakenMCP.exe")), "--media-helper"]
+        [str(Path(sys.executable).with_name("KrakenMCP.exe")), flag]
         if getattr(sys, "frozen", False)
-        else [sys.executable, "-m", "src.services.mcp_image_helper", "--media-helper"]
+        else [sys.executable, "-m", "src.services.mcp_image_helper", flag]
     )
-    raw = subprocess.run(
+    return subprocess.run(
         command,
-        input=path.read() if isinstance(path, InboxFile) else _read(path),
+        input=data,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         timeout=45,
         check=True,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     ).stdout
+
+
+def map_background(data: bytes) -> Picture:
+    """Validate a map image and keep its bytes exactly as received."""
+    facts = json.loads(_helper("--map-helper", data))
+    if "reason" in facts:
+        raise McpFailure("INVALID_ARGUMENT", facts["reason"])
+    width, height = facts["size"]
+    return Picture(data, b"", b"", width, height, facts["format"])
+
+
+def normalize(path: Path | InboxFile) -> Picture:
+    """Convert one raster file to gallery images without its metadata."""
+    raw = _helper(
+        "--media-helper", _read(path) if isinstance(path, Path) else path.read()
+    )
     header, body = raw.split(b"\n", 1)
     w, h, a, b = json.loads(header)
     if not (0 < a < b < len(body) and a <= MAX_BYTES):
@@ -126,11 +155,12 @@ class Job:
 
     owner: tuple[str, str, int]
     state: str
-    path: Path | None = None
     expires: float = field(default_factory=lambda: time.monotonic() + TTL)
     images: dict[str, Picture] = field(default_factory=dict)
     pending_bytes: int = 0
     inbox_file: InboxFile | None = None
+    purpose: str = GALLERY
+    reason: str = "IMAGE_REJECTED"
 
 
 class MediaQueue:
@@ -152,19 +182,14 @@ class MediaQueue:
                 if job.owner[1] == sid and job.inbox_file and job.state != "ready":
                     self._drop(key, retire=True)
 
-    def set_parent(self, client: str, parent: ApprovedParent | None) -> None:
-        """Only native setup can change the profile's approved root."""
+    def set_parent(self, parent: ApprovedParent | None) -> None:
+        """Only native setup can change the approved root."""
         with self.lock, self.inbox.lock:
-            old = self.inbox.parents.get(client)
-            if old == parent:
+            if self.inbox.parent == parent:
                 return
-            for sid, item in list(self.inbox.sessions.items()):
-                if item.client == client:
-                    self.reset_transfer(sid)
-            if parent:
-                self.inbox.parents[client] = parent
-            else:
-                self.inbox.parents.pop(client, None)
+            for sid in list(self.inbox.sessions):
+                self.reset_transfer(sid)
+            self.inbox.parent = parent
 
     def admit_transfer(
         self,
@@ -173,11 +198,12 @@ class MediaQueue:
         item: Transfer,
         reserved: InboxFile | None,
         pending_bytes: int,
+        purpose: str = GALLERY,
     ) -> dict[str, Any]:
-        """Publish only after a second authority check under the grant lock."""
+        """Publish only after a second authority check under its lock."""
         client, sid, _ = owner
         with self.lock, self.inbox.lock:
-            if self.inbox.parents.get(client) != item.parent:
+            if self.inbox.parent != item.parent:
                 raise McpFailure("UNAVAILABLE", "INBOX_PARENT_CHANGED")
             if tool == "prepare_image_transfer":
                 self.reset_transfer(sid)
@@ -197,7 +223,11 @@ class MediaQueue:
             self._capacity(client)
             key = uuid4().hex
             self.jobs[key] = Job(
-                owner, "reserved", pending_bytes=pending_bytes, inbox_file=reserved
+                owner,
+                "reserved",
+                pending_bytes=pending_bytes,
+                inbox_file=reserved,
+                purpose=purpose,
             )
             return dict(import_id=key, state="reserved", destination=str(reserved.path))
 
@@ -208,15 +238,19 @@ class MediaQueue:
         ):
             raise McpFailure("BUSY")
 
+    def _used(self, client: str, skip: Job | None = None) -> int:
+        """Count staged images against one client."""
+        return sum(
+            image.size
+            for job in self.jobs.values()
+            if job.owner[0] == client and job is not skip
+            for image in job.images.values()
+        )
+
     def _drop(self, key: str, *, retire: bool = False) -> None:
         job = self.jobs.pop(key)
         if job.inbox_file:
             _POOL.submit(job.inbox_file.discard, retire=retire)
-        if job.path and all(_plain(p) for p in job.path.parents):
-            try:
-                job.path.unlink(missing_ok=True)
-            except OSError:
-                pass
 
     def purge(self, sid: str | None = None, *, expired_only: bool = False) -> None:
         """Forget expired jobs or invalidate a session."""
@@ -254,44 +288,29 @@ class MediaQueue:
         args: dict[str, Any],
         pending_bytes: int = 0,
     ) -> dict[str, Any]:
-        """Handle reservation, status and discard."""
+        """Handle picker selections, staging, status and discard."""
         with self.lock:
             self.purge(expired_only=True)
-            if tool in ("prepare_image_import", "request_image_selection"):
+            if tool == "request_image_selection":
                 self._capacity(owner[0])
+                if any(j.state == "selecting" for j in self.jobs.values()):
+                    raise McpFailure("BUSY")
+                purpose = args.get("purpose", GALLERY)
+                if purpose not in IMAGE_PURPOSES:
+                    raise McpFailure("INVALID_ARGUMENT", "IMAGE_PURPOSE")
                 key = uuid4().hex
-                if tool == "request_image_selection":
-                    if any(j.state == "selecting" for j in self.jobs.values()):
-                        raise McpFailure("BUSY")
-                    self.jobs[key] = Job(
-                        owner, "selecting", pending_bytes=pending_bytes
-                    )
-                    return dict(import_id=key, state="selecting")
-                folder = (
-                    import_root()
-                    / "mcp-imports"
-                    / hashlib.sha256(owner[0].encode()).hexdigest()
-                )
-                if not all(_plain(p) for p in (folder, *folder.parents)):
-                    raise McpFailure("INVALID_ARGUMENT")
-                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-                self._expire_files(folder)
-                path = folder / (key + ".image")
                 self.jobs[key] = Job(
-                    owner, "reserved", path, pending_bytes=pending_bytes
+                    owner, "selecting", pending_bytes=pending_bytes, purpose=purpose
                 )
-                return dict(import_id=key, destination=str(path), state="reserved")
+                return dict(import_id=key, state="selecting")
             key = args["import_id"]
             job = self._job(owner, key)
             if tool == "discard_staged_image":
                 self._drop(key)
                 return dict(state="discarded")
-            if tool == "stage_image" and job.state == "reserved":
-                if job.inbox_file:
-                    self.start(key, [job.inbox_file.path])
-                elif job.path:
-                    self.start(key, [job.path])
-            return dict(
+            if tool == "stage_image" and job.state == "reserved" and job.inbox_file:
+                self.start(key, [job.inbox_file.path])
+            result = dict(
                 import_id=key,
                 state=job.state,
                 images=[
@@ -299,22 +318,11 @@ class MediaQueue:
                     for k, v in job.images.items()
                 ],
             )
-
-    @staticmethod
-    def _expire_files(folder: Path) -> None:
-        """Remove abandoned reserved destinations after an interrupted session."""
-        import re
-
-        for path in folder.glob("*.image"):
-            try:
-                if (
-                    re.fullmatch("[a-f0-9]{32}", path.stem)
-                    and _plain(path)
-                    and time.time() - path.stat().st_mtime > TTL
-                ):
-                    path.unlink()
-            except OSError:
-                continue
+            if job.state == "failed":
+                known = failure("INVALID_ARGUMENT", job.reason)
+                for name in ("reason_code", "suggested_action"):
+                    result[name] = known[name]
+            return result
 
     def start(self, key: str, paths: list[Path]) -> None:
         """Queue image processing outside GUI and database threads."""
@@ -324,50 +332,61 @@ class MediaQueue:
                 return
             if not paths or len(paths) > MAX_BATCH:
                 job.state = "failed" if paths else "cancelled"
+                job.reason = "IMAGE_LIMIT"
                 return
             job.state = "processing"
-            _POOL.submit(self._process, key, job, paths)
+            sources = [job.inbox_file] if job.inbox_file else paths
+            _POOL.submit(self._process, key, job, sources)
 
-    def _process(self, key: str, job: Job, paths: list[Path]) -> None:
+    def _process(self, key: str, job: Job, sources: Sequence[Path | InboxFile]) -> None:
         try:
             images = {}
-            for path in paths:
+            for source in sources:
                 with self.lock:
                     self._job(job.owner, key)
-                images[uuid4().hex] = normalize(job.inbox_file or path)
+                images[uuid4().hex] = (
+                    map_background(
+                        _read(source) if isinstance(source, Path) else source.read()
+                    )
+                    if job.purpose == MAP
+                    else normalize(source)
+                )
                 if sum(im.size for im in images.values()) > QUOTA:
                     raise ValueError
             with self.lock:
                 self._job(job.owner, key)
-                used = sum(
-                    im.size
-                    for j in self.jobs.values()
-                    if j.owner[0] == job.owner[0]
-                    for im in j.images.values()
-                )
+                used = self._used(job.owner[0], job)
                 if (
                     used + job.pending_bytes + sum(im.size for im in images.values())
                     > QUOTA
                 ):
-                    raise ValueError
+                    raise McpFailure("BUSY", "IMAGE_QUOTA")
                 job.images = images
                 job.state = "ready"
-        except Exception:
+        except Exception as error:
             with self.lock:
+                if isinstance(error, McpFailure) and error.reason_code:
+                    job.reason = error.reason_code
                 job.state = "failed"
+                logger.info("MCP image staging failed reason=%s", job.reason)
         finally:
             if job.inbox_file:
                 job.inbox_file.discard()
-            if job.path and all(_plain(p) for p in job.path.parents):
-                try:
-                    job.path.unlink(missing_ok=True)
-                except OSError:
-                    pass
 
     def resolve(
-        self, owner: tuple[str, str, int], keys: set[str]
+        self,
+        owner: tuple[str, str, int],
+        keys: set[str],
+        backgrounds: set[str] | None = None,
     ) -> dict[str, Picture]:
-        """Resolve images only within the granting session."""
+        """Resolve images only within the granting session and for their purpose.
+
+        Args:
+            owner: The assistant process that staged them.
+            keys: Every image to resolve.
+            backgrounds: Those of them that become map backgrounds.
+        """
+        backgrounds = backgrounds or set()
         with self.lock:
             self.purge(expired_only=True)
             images = {
@@ -375,7 +394,7 @@ class MediaQueue:
                 for j in self.jobs.values()
                 if j.owner == owner
                 for k, v in j.images.items()
-                if k in keys
+                if k in keys and (j.purpose == MAP) == (k in backgrounds)
             }
             if images.keys() != keys:
                 raise McpFailure("NOT_FOUND", "STAGED_IMAGE")

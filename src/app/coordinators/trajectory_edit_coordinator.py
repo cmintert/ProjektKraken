@@ -33,6 +33,7 @@ class TrajectoryEditCoordinator(QObject):
 
     command_requested = Signal(object)
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(self, main_window: "MainWindow") -> None:
         """Initialize direct trajectory-edit coordination."""
@@ -309,6 +310,7 @@ class TrajectoryEditCoordinator(QObject):
             self._before_snapshot = None
             self._active_record_at_start = None
             self._latest_deferred = None
+            self.draft_started.emit(map_id)
             self._render()
             return
 
@@ -348,6 +350,7 @@ class TrajectoryEditCoordinator(QObject):
         self._before_snapshot = copy.deepcopy(record.get("row_snapshot"))
         self._active_record_at_start = copy.deepcopy(record)
         self._latest_deferred = None
+        self.draft_started.emit(map_id)
         self._render()
 
     @Slot(str)

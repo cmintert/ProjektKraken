@@ -271,15 +271,16 @@ class OverflowToolBar(QWidget):
         active_items = [item for item in self._items if item.available]
         available = max(0, self.contentsRect().width())
         menu_size = _allocated_size(self.overflow_button, available)
-        self.overflow_button.setMinimumSize(menu_size)
+        # Set once: a second value in the same pass posts another LayoutRequest,
+        # which schedules another pass, forever.
+        self.overflow_button.setMinimumSize(
+            self.overflow_button.minimumSizeHint().width(), menu_size.height()
+        )
         for item in active_items:
             size = _allocated_size(item.button, available)
             if callable(getattr(item.button, "label_geometry", None)):
                 size.setWidth(item.button.minimumSizeHint().width())
             item.button.setMinimumSize(size)
-        self.overflow_button.setMinimumWidth(
-            self.overflow_button.minimumSizeHint().width()
-        )
 
         spacing = self._layout.spacing()
         widths = {

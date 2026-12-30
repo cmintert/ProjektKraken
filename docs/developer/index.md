@@ -19,6 +19,8 @@ database-migrations
 testing
 inspector-ui-verification
 temporal-acceptance
+milestone-v-prompts
+milestone-v-acceptance
 wiki-editor-beta-release-gate
 action-label-release-gate
 performance-measurement

@@ -1,4 +1,4 @@
-"""Observations are neither session grants nor a source of identity."""
+"""Observations are neither permissions nor a source of identity."""
 
 import asyncio
 
@@ -6,7 +6,7 @@ import pytest
 
 from src.core.mcp_access import failure
 from src.services import mcp_connections as connections
-from src.services.mcp_authority import principal
+from src.services.mcp_authority import Authority, principal
 from src.services.mcp_session import McpSession
 
 
@@ -28,21 +28,21 @@ def test_observations_and_grants_are_separate(monkeypatch):
         principal.reset(identity)
     assert result["data"]["connection"]["identity"] == "identified"
     assert not session.authority.sessions
-    session.authority.request(client, sid, "reviewed", ["create"])
     registry = session.connections
-    assert registry.snapshot(session.authority.rows())[0]["pending"]
-    session.authority.decide(sid, "allow", 0)
+    describe = session.authority.describe
+    assert registry.snapshot(describe)[0]["mode"] == "read"
+    session.authority.set_policy("reviewed", ["create"])
     registry.observe(client, "c" * 64, info)
     registry.observe("", "", connections.Relay())
-    rows = registry.snapshot(session.authority.rows())
-    assert [r["mode"] for r in rows] == ["read", "read", "reviewed"]
+    rows = registry.snapshot(describe)
+    assert [r["mode"] for r in rows] == ["read", "reviewed", "reviewed"]
     assert sid not in repr(rows)
     registry.disconnect("c" * 64, info)
     monkeypatch.setattr(connections, "_IDLE_SECONDS", 0)
-    assert all(r["stale"] for r in registry.snapshot({}))
+    assert all(r["stale"] for r in registry.snapshot(describe))
     assert session.authority.describe(client, sid)["mode"] == "reviewed"
     session.revoke()
-    assert registry.snapshot({}) == []
+    assert registry.snapshot(describe) == []
 
 
 @pytest.mark.parametrize(
@@ -67,7 +67,7 @@ def test_actionable_recovery(state, expected):
     session = McpSession({}, deny)
     token = connections.relay.set(connections.Relay(state, 1))
     try:
-        result = asyncio.run(session.call("request_capabilities", {}))
+        result = asyncio.run(session.call("submit_changeset", {}))
     finally:
         connections.relay.reset(token)
     assert result["reason_code"] == expected
@@ -87,4 +87,4 @@ def test_no_spoofing_and_bounded_history():
         )
         assert info.state == "rejected"
         registry.observe("", "", info)
-    assert len(registry.snapshot({})) == 32
+    assert len(registry.snapshot(Authority().describe)) == 32

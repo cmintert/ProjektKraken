@@ -98,6 +98,7 @@ class EventTimingReviewDialog(HelpAwareDialog):
             "Relationships",
             "Changes taking effect",
             "Maps and features",
+            "Borders and paths",
             "Affected items",
         )
         for section in order:
@@ -105,6 +106,9 @@ class EventTimingReviewDialog(HelpAwareDialog):
             if not items:
                 continue
             rows.addWidget(self._label(f"{section} ({len(items)})", heading=True))
+            if section == "Borders and paths":
+                self._border_cards(rows, items)
+                continue
             groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
             for item in items:
                 review = item.get("review", item)
@@ -122,13 +126,51 @@ class EventTimingReviewDialog(HelpAwareDialog):
                 for item in group:
                     rows.addWidget(self._card(item, shared))
 
-    def _card(self, item: dict[str, Any], shared: bool) -> QFrame:
-        """Keep consequences readable with advanced detail available on demand."""
+    def _border_cards(self, rows: QVBoxLayout, items: list[dict[str, Any]]) -> None:
+        """One card for each border or path, listing what happens to its states."""
+        rows.addWidget(
+            self._label(
+                "Borders and paths that follow an event. Any that cannot follow "
+                "keep their dates; the event change still applies."
+            )
+        )
+        features: dict[str, list[dict[str, Any]]] = {}
+        for item in items:
+            features.setdefault(item["border"]["marker_id"], []).append(item)
+        outcomes = {
+            "moves": "Moves",
+            "stays": "Stays",
+            "paused": "Stays, link paused",
+            "unlinked": "Keeps its date, link removed",
+        }
+        for group in features.values():
+            card, row = self._new_card()
+            row.addWidget(self._label(group[0]["review"]["heading"], heading=True))
+            order: list[str] = []
+            for item in group:
+                border = item["border"]
+                dates = item["before_text"]
+                if border["outcome"] == "moves":
+                    dates += f" → {item['after_text']}"
+                row.addWidget(self._label(f"{outcomes[border['outcome']]}: {dates}"))
+                row.addWidget(self._label(item["review"]["explanation"]))
+                order = border["new_order"] or order
+            if order:
+                row.addWidget(self._label("New order of states:\n" + "\n".join(order)))
+            rows.addWidget(card)
+
+    def _new_card(self) -> tuple[QFrame, QVBoxLayout]:
         card = QFrame()
         card.setObjectName("temporal_card")
         card.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row = QVBoxLayout(card)
         StyleHelper.apply_standard_list_spacing(row)
+        self._cards.append(card)
+        return card, row
+
+    def _card(self, item: dict[str, Any], shared: bool) -> QFrame:
+        """Keep consequences readable with advanced detail available on demand."""
+        card, row = self._new_card()
         review = item.get("review")
         heading = (
             review["heading"]
@@ -154,7 +196,6 @@ class EventTimingReviewDialog(HelpAwareDialog):
             details.hide()
             disclosure.toggled.connect(details.setVisible)
             row.addWidget(details)
-        self._cards.append(card)
         return card
 
     def _comparison(self, layout: QVBoxLayout, item: dict[str, Any]) -> None:

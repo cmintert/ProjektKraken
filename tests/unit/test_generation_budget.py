@@ -29,6 +29,7 @@ def prepare(store, case, path, arm, window):
         dict(case["args"], grounding_variant=arm, model_context_window=window),
         str(path),
         {"_embedding": {"provider": "offline"}},
+        maps=True,
     )
 
 

@@ -21,6 +21,7 @@ pytestmark = pytest.mark.ci_fast
 
 class Owner(QObject):
     transition_finished = Signal(dict)
+    draft_started = Signal(str)
 
     def __init__(self, *, dirty=True, new=False, can_apply=True):
         super().__init__()

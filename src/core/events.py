@@ -100,6 +100,8 @@ class Event:
         d = data.copy()
         # Extract fields that might be in 'attributes' if using a flat structure,
         # but here we expect the DB Service to provide them structured.
+        if "attributes" in d and not d["attributes"]:
+            d["attributes"] = {}  # Older worlds may store no attributes at all.
         return cls(**d)
 
     @property

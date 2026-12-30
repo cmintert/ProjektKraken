@@ -533,7 +533,10 @@ class DataHandler(QObject):
             return False
         if result.success:
             return True
-        if "temporal_dependencies" in result.data:
+        if (
+            "temporal_dependencies" in result.data
+            or "linked_borders_review" in result.data
+        ):
             # CommandCoordinator owns this preflight confirmation.
             return False
         logger.warning("[DataHandler] Command failed: %s", result.message)

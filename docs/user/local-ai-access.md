@@ -2,23 +2,25 @@
 
 # Discuss your world with a local AI connector
 
-Use **Settings Center → Kraken → Integrations → Local AI access (MCP)** to let
-a compatible desktop assistant read saved facts from your current world.
-Sharing starts off. It needs no Kraken API key, cloud account or local model.
-Your assistant has its own account and availability requirements.
+Use **Settings Center → Kraken → Integrations** to let AI assistants on this
+computer read your worlds and, if you allow it, change them. Everything starts
+off. You need no Kraken API key, cloud account or local model. Your assistant has
+its own account and availability requirements.
 
-## Connect and enable sharing
+You set permissions once. They apply to every assistant you connect, in every
+world, until you change them. An assistant cannot ask Kraken for more access.
 
-1. In **Settings Center → Kraken → Integrations → Connect an assistant**, select
-   **Codex** or **Claude Desktop**. Choose **Connect Codex** or **Connect
-   Claude Desktop**. Check the destination and choose **Save**. Each new
-   connector has a profile and starts with read-only access.
-   This updates the client file immediately. Reconnect or restart the client.
+## Connect an assistant
+
+1. In **Settings Center → Kraken → Integrations**, find **Connect an assistant**.
+   Select **Codex** or **Claude Desktop**, then choose **Connect Codex** or
+   **Connect Claude Desktop**. Check the destination and choose **Save**.
+   This updates the client file immediately. Restart the client.
    For other clients, use the manual examples below.
-2. Open the world you want to discuss in Kraken.
-3. Open **Settings Center → Kraken → Integrations**. Read the sharing disclosure.
-4. Choose **Enable for this session**. Wait for **Active** and the persistent
-   **MCP sharing on** control in Kraken's status bar.
+2. Turn on **Let AI assistants use Kraken**.
+3. Select what assistants can read and change.
+4. Open a world. The page shows **On** and the world's name. The status bar shows
+   **AI access on**.
 5. In your assistant, ask it to identify the shared world, then retrieve a known
    Entity or Event. Check the returned record IDs and dates against Kraken.
 
@@ -27,117 +29,115 @@ Your assistant has its own account and availability requirements.
 Under **Connect an assistant**, select the client to inspect its saved configuration.
 Open **Connection details**. **Refresh configuration and activity** reads the
 file again and displays calls Kraken has seen since
-sharing started. It does not launch a test client. Ask the assistant to check
+AI access last started. It does not launch a test client. Ask the assistant to check
 Kraken capabilities to produce a fresh observation.
 
 Activity covers all clients. Use **Connection details** to compare the session
 code with the one returned to your assistant. An unidentified call cannot be
 assigned to a named client. Two minutes without a call marks the observation
-inactive. This does not revoke a grant.
+inactive. This does not change permissions.
 
-If Kraken has no active session, open the world and enable sharing first.
+If Kraken has no active session, open a world and turn on AI access first.
 If the assistant reports an unidentified connection, check the selected
 configuration, upgrade a legacy profile and restart the **client application**
 once. Restarting Kraken alone does not reload the client configuration.
 
-If the session has an identity but the assistant cannot call
-`request_capabilities`, compare its available tools with the server list from
-`get_capabilities`. Refresh the host's tool list or check its tool restrictions.
-A host may cache or filter tools. The server list alone cannot confirm that
-the assistant can call them. Use `authoring.mode` to check permissions.
-Only `direct` permits immediate saved changes.
+If the assistant is identified but cannot call a tool, compare its available
+tools with the server list from `get_capabilities`. Refresh the host's tool list
+or check its tool restrictions. A host may cache or filter tools.
 
-## Authorise an editing session
+## Choose what assistants can change
 
-If your client already has a read-only connector, select it under **Connect an assistant**
-and choose **Upgrade configuration**. Older profiles keep their identity. If the names differ,
-**Resolve configuration** replaces the launch name with the environment name
-after confirmation. Save and reconnect the client before
-requesting authoring. **Copy connector configuration** copies just the launch
-entry for the current setup, excluding credentials and unrelated settings.
-Kraken leaves unfamiliar commands and unreadable files alone.
+Under **What assistants can change**, select any of these:
+
+- **Create records** adds Entities, Events and relationships.
+- **Modify records** changes existing ones.
+- **Import images** attaches pictures to Entities and Events.
+
+Then choose how changes are applied:
+
+- **Apply changes directly** saves them at once. Kraken does not ask again. Your
+  assistant may have its own prompts. Undo reverses a whole batch.
+- **Hold changes for my review** collects them as proposals on this page. Edit
+  fields or remove operations, save the revision and check timing consequences
+  before applying. Rejecting removes the proposal from the list. Earlier revisions
+  remain in the world database. You can review proposals while AI access is off.
+
+Changes on this page apply immediately, also to assistants that are already
+connected. If you withdraw a permission, unfinished work that relied on it is
+discarded.
+
+If an assistant tries something you have not allowed, Kraken refuses and tells it
+to point you to this page.
+
+Only an assistant that Kraken can identify may change a world. If the page shows an
+older read-only connector, choose **Upgrade configuration**. Older profiles keep
+their identity. If the names differ, **Resolve configuration** replaces the launch
+name with the environment name after confirmation. **Copy connector configuration**
+copies just the launch entry for the current setup, excluding credentials and
+unrelated settings. Kraken leaves unfamiliar commands and unreadable files alone.
 
 For manual setup, append `"--profile", "writing-desk"` to the launch arguments,
 after the launcher script for a source installation. The existing
 `KRAKEN_MCP_PROFILE` environment variable also works. If both are set, the
 names must match. Use 1–48 letters (A–Z or a–z), digits, underscores or hyphens.
 Use a different profile for each client. The connector keeps its profile
-credential in your operating system's keyring. Omit both profile settings for anonymous read-only access. A profile identifies a client across restarts but grants no permission.
-
-Ask the assistant to request **reviewed** or **direct** authoring and specify
-whether it needs to create records, modify records, or both. Compare the
-session and client codes from `get_capabilities` with the request in
-**Access by assistant session**. Deny unfamiliar requests.
-
-Choose **Review changes** for proposals or **Allow editing** for direct changes.
-Check the listed permissions. **Advanced permissions** lets you limit creation
-and modification separately. Both authoring presets include **Import images**
-by default. Leave it checked to preapprove image attachments with the same
-confirmation. Clear it for text-only authoring.
-Read **After confirmation**, then choose **Confirm access for this session**.
-A request in the same mode adds to existing access. Switching modes replaces
-the grant. Denying a request leaves previous access and staged images intact.
-
-Use **Read only** and confirm, or choose **Revoke editing** immediately.
-Other clients keep their access. **Stop sharing** ends access for all clients.
-
-- Reviewed access lets the assistant submit drafts. Choose **Review proposals**
-  even when sharing is off. Edit fields or remove operations, save the revision
-  and check timing consequences before applying. Reject discards the proposal
-  from the pending list. Earlier revisions remain in the world database.
-- Direct access lets the assistant commit changes within the grant immediately.
-  Kraken does not ask a second time. Your assistant may have its own prompts.
-  Use Kraken's Undo to reverse the whole batch.
+credential in your operating system's keyring. Omit both profile settings for anonymous read-only access. A profile identifies a client across restarts.
 
 Save or resolve conflicting local drafts first. If records changed, reread them
 and prepare a fresh change. After a lost response, use the same profile and
 request key to check status before retrying. The connector can recover a brief
-interruption for up to 30 seconds in the same authenticated session. If the
-session code changes, verify the new request and authorise again. After restart,
-enable sharing and authorise again.
+interruption for up to 30 seconds in the same authenticated session.
 A proposal is never proof that the world changed. Undo preserves the original
 receipt, so retrying the same request will not reapply an undone edit.
 
 ### Attach images to Entities and Events
 
-With **Allow editing** and **Import images** confirmed, your assistant can
-stage and attach generated artwork without another Kraken prompt. If editing
-is already active without images, select **Import images** for that session
-and confirm once. This permission does not share saved image previews.
+With **Import images** selected, your assistant can stage and attach generated
+artwork without a Kraken prompt. This permission does not share saved image
+previews.
 
 The assistant can check for `media` in `get_capabilities` → `authoring.groups`.
-Media alone can append images to existing records. Add **create** to create
-the owner in the same batch. With **Review changes**, open
-**Review proposals**, check the target and preview, edit the caption or remove
+**Import images** alone can add images to existing records. Also select **Create
+records** to create the owner in the same batch. When changes are held for review,
+open **Review proposals**, check the target and preview, edit the caption or remove
 an image, then save revisions before applying. **Discard unsaved edits** restores
 the saved proposal. Undo reverses the batch. Redo uses Kraken's copy.
 
-For generated art, you can give Codex a local inbox inside its writable
-workspace. Under **Settings → Integrations → Local AI access**, find the
-assistant session and expand **Image transfer settings**.
+The assistant hands pictures to Kraken through a folder on this computer:
 
-1. Select **Choose parent folder**. Pick the smallest local folder containing
-   your assistant workspaces, for example `Documents\Codex`. Avoid synced
-   folders and shared repositories. Anyone with access to the folder may see
-   the temporary images.
-2. Confirm session access with image permission enabled. Ask Codex to verify
-   its workspace and attach the artwork. It writes a short test file in
-   `.kraken-inbox` before copying a PNG, JPEG or WebP into a reserved file.
-3. Check for **Image transfer ready**. A new workspace under the same parent
-   needs a fresh test file. Kraken remembers the parent for this connector
-   across worlds, including new worlds. Each session still needs approval.
+1. Under **Image folder (optional)**, select **Choose folder**. Pick the smallest
+   local folder containing your assistant workspaces, for example
+   `Documents\Codex`. Avoid synced folders and shared repositories. Anyone with
+   access to the folder may see the temporary images.
+2. Ask the assistant to verify its workspace and attach the artwork. It writes a
+   short test file in `.kraken-inbox` before copying a PNG, JPEG or WebP into a
+   reserved file. A new workspace under the same folder needs a fresh test file.
 
-If verification stalls, select **Reset verification** and ask Codex to try
-again. If you moved or replaced the parent, choose it again. **Forget parent
-folder** stops new transfers through that location for this connector.
+The assistant needs a saved file. A picture that it generates, or that you paste
+or attach to the chat, may reach it only as something to look at. Save the picture
+yourself, then choose it in Kraken's picker as described below or give the
+assistant its full path. Do not ask the assistant to extract or save the data of a
+picture shown in the chat. That can fill the conversation and end it.
+
+The assistant can also hand over a map background. It must be a static PNG, JPEG
+or WebP image without a camera rotation tag. Kraken keeps it unchanged. See
+[Let an assistant change maps](#let-an-assistant-change-maps).
+
+Kraken uses this folder for every assistant and world. If verification stalls, ask
+the assistant to try again. If you moved or replaced the folder, choose it again.
+**Forget folder** stops new transfers through it.
 Already staged images and saved attachments remain available within their
 usual limits. The assistant may have its own rules for generating or copying
-files. A client with access to Kraken’s private import folder can still use
-`prepare_image_import` without arguments and then `stage_image`.
+files.
 
-If the client cannot copy files, save the artwork locally and ask the client
-to call `request_image_selection`. Select the images in Kraken. The picker
-does not send your original paths to the assistant.
+For a picture without a file, or if the client cannot copy files, save the
+picture on this computer and ask the client to call `request_image_selection`.
+For a map background, the client must ask for one. The window title then says so,
+and Kraken keeps the file unchanged, including any details stored inside it.
+Select the images in Kraken. The picker does not send your original paths to the
+assistant. The assistant waits up to 40 seconds for your choice. If it stops
+waiting, write to it after picking.
 
 Poll `get_image_import_status` until ready. For each image use `attach_image`
 in a changeset with its `staged_image_id`, optional caption, and an owner
@@ -145,7 +145,7 @@ with kind and ID. Supply the owner's `gallery_revision` from
 `get_authoring_baseline` as `expected_revision`. For an earlier create
 operation use kind and `temp_id` instead and omit the revision. Refresh stale
 gallery baselines before making a new proposal. Reading existing captions or
-previews still needs the separate sharing options.
+previews still needs the matching choices under **What assistants can read**.
 
 Static images only, up to 32 MiB and 64 million pixels each. A batch accepts
 up to ten images. Staging and pending proposals share a 256 MiB budget per
@@ -160,9 +160,9 @@ This optional development workflow needs a configured LM Studio server on this
 computer. It sends selected prompts and generated responses to the connected
 assistant for evaluation. It does not save descriptions or change task templates.
 
-1. Stop sharing if it is active. Expand **Advanced sharing options** and select
-   **Allow local generation experiments**.
-2. Choose **Enable for this session**. Wait for **Active**.
+1. Under **Developer experiments**, select **Run local generation experiments**.
+   The choice stays on until you clear it.
+2. Check that the page shows **On** and the world's name.
 3. Ask your assistant to prepare an experiment for a saved Entity or Event and a
    specific writing task. Unsaved editor drafts are excluded. For a date-scoped
    Entity context, supply the viewing date; map context also requires map sharing.
@@ -174,8 +174,9 @@ assistant for evaluation. It does not save descriptions or change task templates
    development change to Kraken's prompts.
 
 There are no run or experiment-count quotas. One experiment job runs at a time.
-Preparation does not generate text. Results remain in memory: **Stop sharing**, changing the
-world, restoring a backup or closing Kraken removes access and cancels active work.
+Preparation does not generate text. Results remain in memory. Turning AI access
+off, withdrawing a read choice, changing the world, restoring a backup or closing
+Kraken removes them and cancels active work.
 An assistant can also cancel an individual experiment. Cancellation may take time
 to reach the local server; completed content already sent to an assistant cannot
 be recalled.
@@ -229,10 +230,10 @@ automatically written to the AI audit log.
 
 The default shares the current world's saved Entity/Event facts, calendar rules
 and relationship inventory. Time-context reads also observe world Now and the live
-playhead. Separate session options add Longform structure, map
+playhead. **What assistants can read** adds Longform structure, map
 facts, attachment captions, image previews and local semantic search. Unsaved
 drafts, arbitrary file browsing, credentials and other registered worlds remain
-excluded. Authoring requires a separate native session grant.
+excluded. Changes need the choices under **What assistants can change**.
 Whole-world sharing can include sensitive information you wrote into ordinary
 prose; Kraken cannot recognize every secret in authored text.
 
@@ -240,6 +241,69 @@ The endpoint is local to your computer. The assistant may send returned excerpts
 to its AI provider. This is not an offline AI processing guarantee. Configured
 clients under your operating-system account share the same authorization; this
 does not defend against malicious software already running as that user.
+
+## Let an assistant change maps
+
+**Change maps** under **What assistants can change** is off by default. To use it,
+also select **Maps** under **What assistants can read**, and **Create records**,
+**Modify records** or both. A new map also needs **Import images**.
+
+**Change maps** covers changes that name a map. A dated border or path that
+follows an Event moves when the Event's date changes, and **Modify records** is
+enough for that. Without **Maps** read access, the assistant is told that maps are
+affected but not which ones. Your review in Kraken still shows them.
+
+An assistant can then:
+
+- Create a map from an image, and create, rename, move and adjust layers.
+- Place an Entity or Event as a marker, path or region. Each has one place per map.
+- Correct a label, position, shape or marker icon.
+- Give a path or region a new shape from a date on, or from the start or end of an
+  Event. It can also correct or remove such a dated shape.
+
+Assistants give every position and shape as coordinates from 0 to 1, as fractions
+of the map image's width and height. They cannot give positions in pixels.
+
+It cannot delete maps, layers or features, replace a map's background, unlock a
+layer, change trajectories or see icon files. It also does not read or change how
+detail maps are registered to a parent map.
+
+One request is limited to 128 KiB, which holds an outline of about 3,400 points.
+Draw or edit a larger outline in Kraken. A request has ten seconds. A region with
+500 holes took between 7 and 12 seconds to save, and one with 100 holes took less
+than half a second.
+
+In tests on one Windows computer, opening a map and moving the playhead each took
+less than a fifth of a second with up to 1,000 features, and about twice that
+with 2,000. Placing the labels afterwards took about 0.3 seconds with 1,000 and
+a second with 2,000. 10,000 dated shapes on 100 features caused no pause longer
+than a fifth of a second, and 50,000 paused slightly longer.
+
+One request is one step in Kraken's history, so a single **Undo** reverses all of
+it. Finish or cancel your own map edit first: Kraken refuses a change to a map that
+you are editing or painting.
+
+### Review a proposed map change
+
+With **Hold changes for my review**, open **Review proposals**. Kraken shows each
+map change as a picture:
+
+- **Before** and **After** appear side by side, or one below the other in a narrow
+  window. The dashed line is the old shape.
+- The heading tells you if it is a **Correction from the start**, a **Dated change**
+  or another kind of change. The text names the map, the feature and the date.
+- **After** is the shape that Kraken will save. Kraken says if it combined
+  overlapping parts.
+- **Show whole map** shows the place on the map. **Enlarge comparison** opens a
+  larger view.
+
+Kraken checks everything again when you apply the proposal. If something it depends
+on has changed, nothing is applied, and you can ask for a new proposal. If you turn
+off a permission that it needs, the proposal stays but cannot be applied until you
+turn the permission on again.
+
+If moving an Event would give two shapes of a border the same second, the Event
+still moves. The border keeps its date, and the review says so.
 
 ## Client setup reference
 
@@ -266,7 +330,7 @@ args = []
 ```
 
 No credential belongs in either configuration. The connector discovers each
-explicitly enabled Kraken session through protected local storage.
+active Kraken session through protected local storage.
 
 Maintainers can generate a Claude desktop extension and a ChatGPT desktop-only
 plugin from a built Windows package with `python -m scripts.package_mcp_clients`.
@@ -287,18 +351,19 @@ the frozen connector can make the active session undiscoverable.
 
 (help-mcp-stop)=
 
-Choose **MCP sharing on → Stop sharing**, or **Stop sharing** in Integrations.
-Kraken revokes the credential first, discards unfinished results and closes the
-endpoint. Already returned content cannot be retracted. Settings Apply/Cancel
-does not control these immediate actions; closing Settings leaves sharing on.
+Choose **AI access on → Turn off AI access** in the status bar, or clear **Let AI
+assistants use Kraken** in Integrations. Kraken revokes the credential first,
+discards unfinished results and closes the endpoint. Already returned content
+cannot be retracted. Settings Apply/Cancel does not control these immediate
+actions. Your other choices are kept for the next time you turn AI access on.
 
-Restarting Kraken, changing worlds, restoring a database or closing the app
-requires enabling access again. A close attempt also stops sharing even if you
-cancel closing to keep editing a draft.
+AI access stays on until you turn it off. It resumes after you restart Kraken,
+change worlds or restore a database. An assistant must start a new investigation
+after a world change.
 
-If access cannot start securely, stop sharing in another Kraken instance and try
-again. Only one session can be published per user. If the assistant reports
-**UNAVAILABLE**, confirm that Kraken shows **Active**; never fix this by adding
+If access cannot start, another Kraken window may be using it. Turn AI access off
+there. Only one session can be published per user, and Kraken keeps trying. If the
+assistant reports **UNAVAILABLE**, confirm that Kraken shows **On**; never fix this by adding
 credentials to the chat or exposing the endpoint to the internet.
 
 ## Results and limits
@@ -325,13 +390,16 @@ snapshot.
 | `get_objects` | Between 1 and 25 selected Entity/Event reads, in request order, under one world/revision envelope. Missing IDs have individual `NOT_FOUND` results. |
 | `get_context` | Bounded Entity/Event context, including available historical sources, qualified timing and omissions. |
 | `list_connections` | Relationships touching one selected Entity, with endpoint identities and temporal evidence; not a world-wide edge inventory. |
-| `get_capabilities` | Enabled scopes, server tools, limits, relay identity status, session permissions and semantic preparation state. |
+| `get_capabilities` | Enabled scopes, server tools, limits, relay identity status, permissions and semantic preparation state. |
+| `describe_operations` | The exact fields of each kind of change. Contains nothing from your world. |
 | `get_object_summary` | Identity, timing and sizes of saved sections, without full prose. |
 | `read_object_section` | Exact description pages or whole public attributes/tags. |
 | `read_context_section` | Historical context sections before the presentation budget, retaining sources and omissions. |
 | `browse_facets` | Saved types and reconciled tags for filtering. |
 | `read_longform` | Saved reading order, hierarchy, title overrides and underlying object IDs. |
-| `browse_maps`, `read_map` | Map identities, descriptions, layers and features; optional date evaluation retains validity and geometry sources. |
+| `browse_maps`, `read_map` | Map identities, descriptions, layers and features; optional date evaluation retains validity and geometry sources. A region is returned as an outline, an outline with holes, or a `polygons` list when it has several separate parts. |
+| `read_map_geometry` | The complete saved shape of one path or region, or of one dated state, in pages. If the shape changes between pages, the read ends with a conflict and must start again. |
+| `list_marker_icons` | Marker icons with their stable IDs, names and categories; no artwork or paths. |
 | `list_attachments` | Saved captions, IDs, order and dimensions; original filenames and paths are excluded. |
 | `search_shared_content` | Lexical search in enabled Longform text, map descriptions and attachment captions. |
 | `get_image_preview` | A bounded raster preview or map crop with its saved variant identity. |
@@ -466,17 +534,17 @@ investigation/page state must be re-established.
 
 For `UNAVAILABLE`, `NO_ACTIVE_SESSION` means discovery could not find a current
 session. It cannot establish whether Kraken is closed, sharing is off or no world
-is open: open Kraken, select a world and enable sharing. When trusted local state
+is open: open Kraken, select a world and turn on AI access. When trusted local state
 identifies `SHARING_DISABLED`, `SESSION_ENDED` or `NO_WORLD_SELECTED`, the recovery
 names that action directly. `APP_UNREACHABLE` means a protected session descriptor
 exists but its endpoint cannot be reached; check Kraken and rediscover before
 retrying. It does not prove the app is closed.
 `WORLD_NOT_READY` identifies a selected world whose database is still loading;
-wait for it to finish before enabling sharing again.
+wait for it to finish. Sharing then resumes by itself.
 
 `AUTH_REQUIRED` calls for rediscovery of the local session.
 `UNSAFE_DISCOVERY`, `INVALID_DISCOVERY` and `LOCAL_RUNTIME_UNAVAILABLE` call for
-checking local permissions, restarting local sharing or checking the connector
+checking local permissions, turning AI access off and on or checking the connector
 installation respectively. Never put credentials in chat, weaken permission
 checks or expose the endpoint to the internet to repair these errors.
 
@@ -588,17 +656,9 @@ lexical matches. Its `done: true` means that top-K request has finished.
 
 ### Share additional saved content
 
-Open **Advanced sharing options** and select only the optional scopes you need
-before enabling sharing. Stop sharing
-before changing those choices, then enable a new session. Stopping clears
-the options by default.
-
-To reuse your selections, check **Remember options for this world**. Kraken
-stores defaults locally when you enable sharing or confirm access. Check the
-additional sharing summary before enabling. On a new request, **Preview
-remembered permissions** loads the previous choices for you to review.
-You must still enable sharing and confirm each grant. Local generation
-experiments always start unchecked. Clear the preference to forget the defaults.
+Under **What assistants can read**, select only the content you want to share. A
+change applies immediately, also to connected assistants, and stays until you
+change it again.
 
 `search_shared_content` searches the enabled scopes by default. Explicitly asking
 for a disabled content kind returns **SCOPE_DISABLED**.
@@ -626,15 +686,15 @@ AI provider just like text already returned.
 
 ### Prepare optional local semantic search
 
-1. Open **Advanced sharing options**, select **Enable local semantic search**,
-   then choose **Enable for this session**.
-2. Preparation starts automatically once sharing is active. Wait for
+1. Under **What assistants can read**, select **Semantic search, using the local
+   model**.
+2. Preparation starts automatically while a world is open. Wait for
    **Semantic search: ready**, then request `semantic_search`.
 
 Preparation uses the configured sentence-transformers model only when already
 installed locally. It never downloads a model or uses an external embedding
 provider. If preparation is unavailable, check the configured local model and
-choose **Retry semantic preparation**. Lexical search remains available meanwhile.
+choose **Retry semantic search**. Lexical search remains available meanwhile.
 
 Preparation copies public Entity/Event fields in bounded background steps. The
 prepared index and local model stay in memory for this session so queries reuse
@@ -642,7 +702,7 @@ the loaded model. It supports up to 50,000 objects and
 64 MiB of public text. Map notes, captions and document structure are not
 semantically indexed. Saved changes trigger automatic preparation again after
 edits settle; results use labelled lexical fallback until the updated index is ready.
-Stop sharing to cancel preparation and release the index and model.
+Clear the choice to cancel preparation and release the index and model.
 
 If the model is unavailable, the scope is disabled or the index is unprepared or
 stale, results say `effective_search: "lexical"` and include a fallback reason.
@@ -652,13 +712,13 @@ acceptance are recorded separately from mocked inference and protocol tests.
 
 (help-mcp-enable)=
 
-**Enable for this session** shares the current saved world with configured local
-clients. Access lasts until you stop it or Kraken's world/session ends. It never
-persists as an enabled preference. You can remember options for this world
-without granting access. Selecting semantic search opts into automatic local
-preparation and refresh for that session. Tool calls cannot enable it or install
-models. **Connect an assistant** separates saved setup from observed calls. Review proposals lets you select a pending change, revise its fields,
-and apply or reject the revision after inspecting it.
+**Let AI assistants use Kraken** shares the open world with every assistant set up
+on this computer. It stays on across restarts and worlds until you turn it off.
+The choices below it set what assistants can read and change, once for all
+assistants and worlds. They apply immediately. Assistants cannot change them, ask
+for more access or install models. **Connect an assistant** only changes the
+assistant's own configuration. **Review proposals** appears when a held change
+needs your decision.
 
 (help-mcp-activity)=
 

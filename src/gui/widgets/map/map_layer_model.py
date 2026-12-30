@@ -32,6 +32,7 @@ from src.core.map import (
     TemporalValidityStatus,
     resolve_layer_temporal_validity,
 )
+from src.core.map_layer_tree import LayerTreeIndex
 from src.core.temporal_context import TemporalResolutionContext
 from src.core.theme_manager import ThemeManager
 from src.gui.constants import (
@@ -113,6 +114,7 @@ class MapLayerModel(QAbstractItemModel):
         self._root: MapLayerNode = root or MapLayerNode(
             name="Root", layer_type=MAP_LAYER_TYPE_GROUP
         )
+        self._tree_index = LayerTreeIndex(self._root)
         self._zoom_cache: Dict[str, bool] = {}
         self._last_zoom: Optional[float] = None
         self._last_fit_zoom: Optional[float] = None
@@ -174,7 +176,7 @@ class MapLayerModel(QAbstractItemModel):
             Optional[MapLayerNode]: The matching node, or ``None``.
 
         """
-        return self._find_by_id(self._root, node_id)
+        return self._tree_index.find(node_id)
 
     # ------------------------------------------------------------------
     # QAbstractItemModel interface
@@ -798,6 +800,8 @@ class MapLayerModel(QAbstractItemModel):
                 valid=True,
                 status=TemporalValidityStatus.VALID,
             )
+        # A repeated ID means its first node, as in the other evaluators.
+        found = self._tree_index.find(node.id)
         return resolve_layer_temporal_validity(
             self._root,
             node.id,
@@ -805,6 +809,7 @@ class MapLayerModel(QAbstractItemModel):
             self.calendar_converter,
             anchors=self._temporal_anchors,
             constraints=self._temporal_constraints,
+            path=self._tree_index.path(found) if found else None,
         )
 
     def set_temporal_context(self, context: TemporalResolutionContext) -> None:
@@ -1016,47 +1021,9 @@ class MapLayerModel(QAbstractItemModel):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _find_parent(
-        self, node: MapLayerNode, current: Optional[MapLayerNode] = None
-    ) -> Optional[MapLayerNode]:
-        """Find the parent of *node* by walking from *current* (default: root).
-
-        Args:
-            node: The child node to locate.
-            current: Starting node for the search.
-
-        Returns:
-            Optional[MapLayerNode]: Parent node, or ``None`` if not found.
-
-        """
-        if current is None:
-            current = self._root
-        for child in current.children:
-            if child is node:
-                return current
-            found = self._find_parent(node, child)
-            if found is not None:
-                return found
-        return None
-
-    def _find_by_id(self, node: MapLayerNode, node_id: str) -> Optional[MapLayerNode]:
-        """Recursively search for a node by id.
-
-        Args:
-            node: Current node.
-            node_id: Target id.
-
-        Returns:
-            Optional[MapLayerNode]: The matching node, or ``None``.
-
-        """
-        if node.id == node_id:
-            return node
-        for child in node.children:
-            found = self._find_by_id(child, node_id)
-            if found is not None:
-                return found
-        return None
+    def _find_parent(self, node: MapLayerNode) -> Optional[MapLayerNode]:
+        """Return the parent of *node*, or ``None`` if the tree lacks it."""
+        return self._tree_index.parent(node)
 
     def _is_descendant(self, ancestor: MapLayerNode, candidate: MapLayerNode) -> bool:
         """Return ``True`` if *candidate* is *ancestor* or a descendant of it.
@@ -1248,14 +1215,7 @@ class MapLayerModel(QAbstractItemModel):
                 and current_time is not None
                 and node.layer_type in VECTOR_LAYER_TYPES
             ):
-                vis = resolve_layer_temporal_validity(
-                    self._root,
-                    node.id,
-                    current_time,
-                    self.calendar_converter,
-                    anchors=self._temporal_anchors,
-                    constraints=self._temporal_constraints,
-                ).valid
+                vis = self.temporal_validity(node, at_date=current_time).valid
             result[node.id] = vis
             # Group temporal bounds affect vector descendants through the
             # resolver above, but never suppress raster/basemap descendants.

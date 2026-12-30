@@ -287,6 +287,8 @@ def test_contextual_completion_preserves_live_writing(
                 widget.feature_created.connect(main_window.map_handler.on_feature_drawn)
                 geometry = [{"x": 0.1, "y": 0.2}, {"x": 0.3, "y": 0.4}]
                 feature_type = "region" if object_type == "entity" else "path"
+                if feature_type == "region":
+                    geometry.append({"x": 0.3, "y": 0.2})
                 widget._on_drawing_finished(feature_type, geometry)
                 assert len(features) == 1
                 assert features[0][-1] == geometry

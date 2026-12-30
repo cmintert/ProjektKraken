@@ -8,12 +8,14 @@ Requires QT_QPA_PLATFORM=offscreen.
 
 from unittest.mock import MagicMock
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt
-from PySide6.QtGui import QImage, QPixmap, QWheelEvent
-from PySide6.QtWidgets import QGraphicsPixmapItem
+import pytest
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt
+from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QWheelEvent
+from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem
 from pytestqt.qtbot import QtBot
 
 from src.app.map_handler import MapHandler
+from src.core.mcp_access import McpFailure
 from src.gui.widgets.map.map_data_buffer import (
     ColorEntry,
     ColorMap,
@@ -158,6 +160,62 @@ class TestBrushStrokeUpdatesBuffer:
         assert buf.get_value_at(0.1, 0.5) == 7
         # Right pixel should be painted
         assert buf.get_value_at(0.9, 0.5) == 7
+
+
+@pytest.mark.parametrize("mode", [RasterEditMode.BRUSH, RasterEditMode.GRADIENT])
+def test_held_painting_blocks_assistant_map_changes(qtbot, mode) -> None:
+    """A stroke counts as unsaved map work from the press, not from the release."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QObject, Signal
+
+    from src.app.mcp_composition import _connect_map_drafts, map_draft_blocks
+    from src.commands.mcp_authoring import DraftGuard
+
+    class Edits(QObject):
+        draft_started = Signal(str)
+        raster_save_state_changed = Signal(str, str, str)
+
+        def drafts(self) -> list:
+            return []
+
+        def has_pending_raster_strokes(self) -> bool:
+            return False
+
+    view = _make_view(qtbot)
+    _item, buf = _make_raster_item(view, node_id="held")
+    tool = view._raster_edit_tool
+    tool.mode = mode
+    tool.paint_value = 99
+    view.start_raster_editing("held")
+    edits = Edits()
+    window = SimpleNamespace(
+        app_coordinator=SimpleNamespace(map_edits=edits),
+        map_handler=edits,
+        map_widget=SimpleNamespace(view=view),
+    )
+    guard = DraftGuard()
+    _connect_map_drafts(
+        window, SimpleNamespace(author_task=SimpleNamespace(drafts=guard))
+    )
+    before = buf.data.copy()
+    painted_at_notice = []
+    view.raster_edit_started.connect(
+        lambda: painted_at_notice.append(bool((buf.data != before).any()))
+    )
+    version = guard.version()
+    assert not map_draft_blocks(window, ["map:m"])
+
+    tool.handle_mouse_press(QPointF(100.0, 100.0))
+
+    assert painted_at_notice == [False]
+    assert map_draft_blocks(window, ["map:m"])
+    with pytest.raises(McpFailure):
+        guard.check(version, {"map:m"})
+
+    tool.handle_mouse_release(QPointF(150.0, 100.0))
+
+    assert not map_draft_blocks(window, ["map:m"])
 
 
 # ── Fill tool ─────────────────────────────────────────────────────────
@@ -2867,3 +2925,31 @@ class TestFocusTransferOnEditStart:
             fw is not None and widget.view.isAncestorOf(fw)
         )
         assert is_view_focused, f"Expected view to have focus, got {fw}"
+
+
+def test_a_held_marker_drag_blocks_assistant_map_changes(qtbot) -> None:
+    """A moved but unreleased marker is unsaved work on the map."""
+    view = _make_view(qtbot)
+    view.add_marker("m", "entity", "Marker", 0.5, 0.5)
+    marker = view.markers["m"]
+    started: list[bool] = []
+    view.marker_drag_started.connect(lambda: started.append(True))
+    start = view.mapFromScene(marker.scenePos())
+    assert not view.has_active_marker_drag()
+
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=start)
+    end = start + QPoint(40, 0)
+    move = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(end),
+        QPointF(view.viewport().mapToGlobal(end)),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(view.viewport(), move)
+
+    assert started == [True]
+    assert view.has_active_marker_drag()
+    qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=end)
+    assert not view.has_active_marker_drag()

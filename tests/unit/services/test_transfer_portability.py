@@ -11,6 +11,7 @@ import pytest
 from src.commands.transfer_commands import ApplyTransferCommand
 from src.core.calendar import CalendarConfig
 from src.core.entities import Entity
+from src.core.events import Event
 from src.core.map import Map, MapLayerNode
 from src.services.db_service import DatabaseService
 from src.services.import_service import ImportService
@@ -333,6 +334,8 @@ def test_portable_world_preserves_all_tables_and_full_world_controls(
             )
         ],
     )
+    followed = Event(id=uid(), name="Border treaty", lore_date=3.0)
+    db_service.insert_event(followed)
     world_map = Map(name="Control map", image_path="assets/raster.png", layers=layer)
     db_service.insert_map(world_map)
     connection = db_service.get_connection()
@@ -353,8 +356,20 @@ def test_portable_world_preserves_all_tables_and_full_world_controls(
             ),
         )
         connection.execute(
-            "INSERT INTO feature_geometry_states VALUES (?,?,?,?,?,?,?,?)",
-            (uid(), marker, 3.0, "[[0.1,0.2],[0.8,0.9]]", 0.1, 0.2, 1.0, 1.0),
+            "INSERT INTO feature_geometry_states VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                uid(),
+                marker,
+                3.0,
+                "[[0.1,0.2],[0.8,0.9]]",
+                0.1,
+                0.2,
+                1.0,
+                1.0,
+                followed.id,
+                "start",
+                0,
+            ),
         )
         connection.execute(
             "INSERT INTO moving_features (id,marker_id,t_start,t_end,trajectory,properties,created_at) "

@@ -162,10 +162,12 @@ class GenerationRequest:
     grounding_variant: str = "A"
     model_context_window: int | None = None
     authoring_timing: str = ""
+    include_maps: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         """Return a serialization-safe snapshot for queued boundaries."""
         return {
+            "include_maps": self.include_maps,
             "prompt": dict(self.prompt),
             "max_tokens": self.max_tokens,
             "temperature": self.temperature,

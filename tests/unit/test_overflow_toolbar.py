@@ -3,8 +3,9 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QPushButton,
 )
@@ -14,6 +15,16 @@ from src.core.theme_manager import ThemeManager
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.widgets.attribute_editor import AttributeEditorWidget
 from src.gui.widgets.overflow_toolbar import OverflowToolBar
+from src.gui.widgets.standard_buttons import StandardButton
+
+
+class _LayoutRequests(QObject):
+    count = 0
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.LayoutRequest:
+            self.count += 1
+        return False
 
 
 @pytest.mark.ci_fast
@@ -44,6 +55,27 @@ def test_narrow_visible_menu_keyboard_invokes_original_action(qtbot):
     qtbot.waitUntil(lambda: bool(calls))
     assert calls == ["refine"]
     assert primary.isVisible()
+
+
+@pytest.mark.ci_fast
+def test_idle_narrow_toolbar_stops_requesting_layout(qtbot) -> None:
+    """A visible overflow menu must not keep re-laying out the row (KRT-316)."""
+    toolbar = OverflowToolBar()
+    toolbar.add_button(StandardButton("Create"), pinned=True)
+    toolbar.add_button(StandardButton("Refine connection"))
+    qtbot.addWidget(toolbar)
+    toolbar.resize(180, 64)
+    toolbar.show()
+    qtbot.waitUntil(toolbar.overflow_button.isVisible)
+    qtbot.wait(200)
+    requests = _LayoutRequests()
+    QApplication.instance().installEventFilter(requests)
+    try:
+        qtbot.wait(200)
+    finally:
+        QApplication.instance().removeEventFilter(requests)
+
+    assert requests.count == 0
 
 
 def test_narrow_toolbar_overflows_low_priority_without_clipping(qtbot) -> None:

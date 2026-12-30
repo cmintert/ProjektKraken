@@ -6,7 +6,8 @@ from typing import Any
 from src.commands.base_command import CommandResult
 from src.commands.marker_commands import CreateMarkerCommand
 from src.core.feature_geometry_state import resolve_feature_geometry
-from src.core.region_geometry import Geometry, RegionPolygon
+from src.core.region_geometry import Geometry
+from src.core.region_multipart import RegionGeometry
 from src.services.db_service import DatabaseService
 
 
@@ -49,7 +50,7 @@ class CreateNeighborRegionCommand(CreateMarkerCommand):
         try:
             if self._marker.geometry is None:
                 raise ValueError("The new region has no geometry.")
-            RegionPolygon.from_geometry(self._marker.geometry).validated()
+            RegionGeometry.from_geometry(self._marker.geometry).validated()
         except ValueError as exc:
             return CommandResult(False, str(exc))
         result = super().execute(db_service)

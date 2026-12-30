@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,6 +13,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QLabel
 
 from src.app.help_package_probe import probe_help
+from src.app.image_package_probe import probe_images
 from src.app.markdown_package_probe import probe_markdown
 from src.cli.region_package_probe import probe_region_geometry
 from src.core.logging_config import get_logger
@@ -51,6 +53,7 @@ class PackageSmokeReport:
     help_evidence: dict[str, object] = field(default_factory=dict)
     markdown_evidence: dict[str, object] = field(default_factory=dict)
     region_geometry_evidence: dict[str, object] = field(default_factory=dict)
+    image_evidence: dict[str, object] = field(default_factory=dict)
 
 
 def parse_package_smoke_options(argv: list[str]) -> PackageSmokeOptions | None:
@@ -217,6 +220,12 @@ class PackageSmokeController:
 
         region_geometry_evidence = probe_region_geometry()
 
+        image_evidence: dict[str, object] = {}
+        try:
+            image_evidence = probe_images()
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            errors.append(f"Packaged image validation failed: {exc}")
+
         logger.info("Constructing About dialog for version evidence")
         about = AboutDialog(self._window)
         about_text = {label.text() for label in about.findChildren(QLabel)}
@@ -240,6 +249,7 @@ class PackageSmokeController:
             help_evidence=help_evidence,
             markdown_evidence=markdown_evidence,
             region_geometry_evidence=region_geometry_evidence,
+            image_evidence=image_evidence,
         )
 
     def _finish(self, report: PackageSmokeReport, exit_code: int) -> None:

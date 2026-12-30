@@ -1,21 +1,18 @@
 """Controls and canvas preview for a single cut in a region edit session."""
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
 from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QPainterPath
 from PySide6.QtWidgets import QComboBox, QLabel, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
-from src.core.region_geometry import MIN_REGION_VERTICES, CutResult, Geometry, Point
+from src.core.region_cut import CutResult
+from src.core.region_geometry import Geometry
 from src.gui.utils.help_context import declare_inspection
 from src.gui.utils.style_helper import StyleHelper
 from src.gui.widgets.action_flow_layout import ActionFlowLayout
 from src.gui.widgets.map.feature_items import RegionItem
-from src.gui.widgets.map.region_paths import region_path
-from src.gui.widgets.map.region_preview import RegionPreview
-from src.gui.widgets.standard_buttons import StandardButton
+from src.gui.widgets.map.region_subtool import RegionSubtool
 
 if TYPE_CHECKING:
     from src.gui.widgets.map.map_graphics_view import MapGraphicsView
@@ -23,26 +20,22 @@ if TYPE_CHECKING:
 CutMode = Literal["closed", "choose", "draw", "pick", "result"]
 
 
-class RegionCutControls(QWidget):
+class RegionCutControls(RegionSubtool):
     """Collect a cutter and show the calculated replacement before acceptance."""
 
     pick_requested = Signal()
     preview_requested = Signal(object)
     accepted = Signal(object)
-    mode_changed = Signal()
 
     def __init__(self, view: "MapGraphicsView", parent: QWidget) -> None:
         """Build the actions, candidate picker, and feedback for Cut."""
-        super().__init__(parent)
-        self._view = view
+        super().__init__(view, parent)
         self._mode: CutMode = "closed"
         self._target_id: str | None = None
         self._target_label = "this region"
         self._cutter_label = "the drawn area"
-        self._points: list[Point] = []
         self._result: CutResult | None = None
         self._original: Geometry | None = None
-        self._overlay: RegionPreview | None = None
         self._suppressed: RegionItem | None = None
 
         layout = QVBoxLayout(self)
@@ -90,17 +83,6 @@ class RegionCutControls(QWidget):
         layout.addLayout(actions)
         self.set_target(None)
         self.restyle()
-
-    def _button(
-        self,
-        label: str,
-        callback: Callable[[], object],
-        layout: QVBoxLayout | ActionFlowLayout,
-    ) -> StandardButton:
-        button = StandardButton(label, self)
-        button.clicked.connect(callback)
-        layout.addWidget(button)
-        return button
 
     @property
     def active(self) -> bool:
@@ -176,23 +158,10 @@ class RegionCutControls(QWidget):
         """Collect a cutter vertex while leaving navigation to the map."""
         if not self.active:
             return False
-        pixmap = self._view.pixmap_item
-        if self._mode != "draw" or pixmap is None:
-            return True
-        if not pixmap.contains(pixmap.mapFromScene(pos)):
-            return True
-        snap = self._view._snapping_manager.snap_point(pos, self._view.transform())
-        x, y = self._view.coord_system.to_normalized(snap.pos if snap.snapped else pos)
-        point = self._view.coord_system.clamp_normalized(x, y)
-        if not self._points or self._points[-1] != point:
-            self._points.append(point)
-        if len(self._points) > 1:
-            self._show_geometry((self._drawing_geometry(),))
-        self._refresh()
+        if self._mode == "draw":
+            self._add_vertex(pos)
+            self._refresh()
         return True
-
-    def _drawing_geometry(self) -> Geometry:
-        return [{"x": x, "y": y} for x, y in self._points]
 
     def confirm_step(self) -> bool:
         """Handle Enter within the current Cut step."""
@@ -205,7 +174,7 @@ class RegionCutControls(QWidget):
         return True
 
     def _request_preview(self) -> None:
-        if self._mode == "draw" and len(self._points) >= MIN_REGION_VERTICES:
+        if self._mode == "draw" and self._outline_ready:
             self._cutter_label = "the drawn area"
             self.preview_requested.emit(self._drawing_geometry())
         elif self._mode == "pick" and self.regions.currentIndex() >= 0:
@@ -219,9 +188,12 @@ class RegionCutControls(QWidget):
         self._render_result(result, original)
         message = (
             f"Preview: {self._target_label} after removing the overlap with "
-            f"{self._cutter_label}. Other regions stay unchanged. "
-            + (result.explanation or "Use cut to keep this preview; Confirm saves it.")
+            f"{self._cutter_label}. Other regions stay unchanged. " + result.explanation
         )
+        if result.usable:
+            message = (
+                f"{message.rstrip()} Use cut to keep this preview; Confirm saves it."
+            )
         if result.status == "empty":
             message = (
                 f"Cannot use cut: {self._cutter_label} covers all of "
@@ -231,7 +203,7 @@ class RegionCutControls(QWidget):
                 "Other regions stay unchanged."
             )
         self._set_mode("result", message)
-        (self.use if result.status == "ready" else self.cancel).setFocus(
+        (self.use if result.usable else self.cancel).setFocus(
             Qt.FocusReason.OtherFocusReason
         )
 
@@ -274,33 +246,21 @@ class RegionCutControls(QWidget):
             self._clear_preview()
 
     def _accept(self) -> None:
-        if self._result is None or self._result.status != "ready":
+        if self._result is None or not self._result.usable:
             return
-        geometry = self._result.polygons[0].to_geometry()
+        geometry = self._result.to_geometry()
         self.close_cut()
         self.accepted.emit(geometry)
 
-    def _show_geometry(
-        self, geometries: tuple[Geometry, ...], *, filled: bool = False
-    ) -> None:
-        pixmap = self._view.pixmap_item
-        if pixmap is None:
-            return
-        path = QPainterPath()
-        path.setFillRule(Qt.FillRule.OddEvenFill)
-        for geometry in geometries:
-            path.addPath(region_path(geometry, pixmap.sceneBoundingRect()))
-        if self._overlay is None:
-            self._overlay = RegionPreview(self._view.graphics_scene)
-        self._overlay.show_path(path, filled=filled)
-
     def _clear_preview(self) -> None:
-        if self._overlay is not None:
-            self._overlay.clear()
-            self._overlay = None
+        self._clear_overlay()
         if self._suppressed is not None and isValid(self._suppressed):
             self._suppressed.set_preview_suppressed(False)
         self._suppressed = None
+
+    def close_step(self) -> bool:
+        """Discard the cut only."""
+        return self.close_cut()
 
     def close_cut(self) -> bool:
         """Discard the cutter and restore the unchanged edit draft."""
@@ -331,10 +291,10 @@ class RegionCutControls(QWidget):
         self.message.setVisible(self.active)
         self.preview.setVisible(self._mode in ("draw", "pick"))
         self.preview.setEnabled(
-            len(self._points) >= MIN_REGION_VERTICES
+            self._outline_ready
             if self._mode == "draw"
             else self.regions.currentIndex() >= 0
         )
         self.use.setVisible(self._mode == "result")
-        self.use.setEnabled(self._result is not None and self._result.status == "ready")
+        self.use.setEnabled(self._result is not None and self._result.usable)
         self.cancel.setVisible(self.active)

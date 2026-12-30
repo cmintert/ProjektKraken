@@ -4,9 +4,10 @@ import hashlib
 import json
 from typing import Any
 
-from src.core.mcp_access import McpFailure
+from src.core.mcp_access import SPATIAL_KINDS, McpFailure
 from src.services.db_service import DatabaseService
 from src.services.mcp_facts import saved_tags
+from src.services.mcp_spatial_baselines import spatial_revision
 
 
 def digest(value: Any) -> str:
@@ -31,6 +32,9 @@ def baseline(
     db: DatabaseService, world: str, kind: str, identifier: str
 ) -> dict[str, Any]:
     """Capture normalized tags and implicit relation endpoints in the same read."""
+    if kind in SPATIAL_KINDS:
+        revision = spatial_revision(db, world, kind, identifier)
+        return dict(kind=kind, id=identifier, expected_revision=revision)
     if kind == "relation":
         row = db.get_relation(identifier)
         if not row:
