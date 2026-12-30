@@ -73,6 +73,14 @@ def stop_authoring(
             feature.shutdown()
 
 
+def restore_normal_presentation(window: object) -> None:
+    """Leave temporary presentations before any window state is saved."""
+    focus = getattr(getattr(window, "ui_manager", None), "focus_writing", None)
+    if focus is not None and focus.active is not None:
+        focus.exit(restore_focus=False)
+    getattr(window, "capture_coordinator").exit()
+
+
 def save_shutdown_state(
     geometry: QByteArray,
     save_workspace: Callable[[], None],

@@ -52,6 +52,7 @@ from src.app.constants import (
 from src.app.coordinators.app_coordinator import AppCoordinator
 from src.app.coordinators.shutdown_coordinator import (
     ShutdownCoordinator,
+    restore_normal_presentation,
     save_shutdown_state,
     stop_authoring,
     stop_background_work,
@@ -1116,11 +1117,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
 
-        focus = getattr(getattr(self, "ui_manager", None), "focus_writing", None)
-        if focus is not None and focus.active is not None:
-            focus.exit(restore_focus=False)
-        # Restore the normal window before any of its state is saved.
-        self.capture_coordinator.exit()
+        restore_normal_presentation(self)
         save_shutdown_state(
             self.saveGeometry(),
             self.workspace_coordinator.flush,

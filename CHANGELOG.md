@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 58baf921
+**Commit:** 8460dffa
 ---
 
 # Changelog
@@ -17,6 +17,12 @@ All notable changes to this project will be documented in this file.
   version 0.30.0.
 
 ## [0.30.0]
+
+### Maintenance
+
+- *(2026-12-30)* **Main window size limit**. Moved the steps that restore the
+  normal window before shutdown out of the main window, so the release
+  regression's size guard passes again.
 
 ### Changed - 2026-12-30: Edit Base Geometry from the context menu
 
