@@ -36,6 +36,7 @@ def test_preparation(tmp_path, i, added, arms):
             dict(case["args"], grounding_variant=arm),
             str(path),
             {"_embedding": {"provider": "offline"}},
+            maps=True,
         )
         prompt = entry["baseline"]
         assert (added in prompt["user"]) == (arm in arms)
@@ -54,6 +55,7 @@ def test_condense_mcp_and_frozen_restoration(tmp_path):
         dict(case["args"], grounding_variant="E"),
         str(path),
         {"_embedding": {"provider": "offline"}},
+        maps=True,
     )
     assert entry["parameters"]["operation"] == "condense"
     assert set(entry["blocks"]) == {"task", "subject"}

@@ -563,6 +563,7 @@ class McpCoordinator(QObject):
                     arguments,
                     session.world["database"],
                     session.world["world_id"],
+                    maps="maps" in self._scopes,
                 )
                 result = self._experiment_result(
                     {
@@ -583,6 +584,7 @@ class McpCoordinator(QObject):
         if session.expired(response["request_id"]):
             result = failure("TIMEOUT")
             response["result"] = result
+        self._withhold_maps(request[0], result)
         self._activity.append(
             {
                 "tool": request[0],
@@ -600,6 +602,16 @@ class McpCoordinator(QObject):
         ):
             self.proposal_added.emit()
         self._emit()
+
+    def _withhold_maps(self, tool: str, result: dict[str, Any]) -> None:
+        """Recheck Maps access, which may have narrowed since the worker answered."""
+        data = result.get("data")
+        if (
+            tool in _AUTHORING_TOOLS
+            and "maps" not in self._scopes
+            and isinstance(data, dict)
+        ):
+            result["data"] = without_map_details(data)
 
     def invalidate(self, *_args: Any) -> None:
         """Reject queued results whose saved lore changed before delivery."""

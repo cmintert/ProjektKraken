@@ -130,3 +130,29 @@ def test_exclusion_keeps_every_other_prompt_byte():
         "system": "policy",
         "user": f"[Subject]\n{duplicate}\n\n\n\n[Task]\nedit\n",
     }
+
+
+def test_generation_evidence_omits_maps_without_maps_read_access() -> None:
+    from src.core.authoring_context import (
+        ContextMapAppearance,
+        EntityAuthoringContext,
+    )
+    from src.services.generation_context_policy import select_entity_evidence
+
+    appearance = ContextMapAppearance(
+        map_id="m",
+        map_name="Secret Coast",
+        feature_type="point",
+        marker_label=None,
+        parent_maps=(),
+    )
+    context = EntityAuthoringContext(
+        entity_id="e",
+        map_appearances=(appearance,),
+    )
+
+    kept = select_entity_evidence(context, include_undated=True)
+    hidden = select_entity_evidence(context, include_undated=True, include_maps=False)
+
+    assert kept.map_appearances == (appearance,)
+    assert hidden.map_appearances == ()

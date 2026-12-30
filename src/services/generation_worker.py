@@ -127,6 +127,7 @@ class GenerationWorker(QThread):
             request.entity_context_mode if request else "all_history"
         )
         self.include_undated = request.include_undated if request else True
+        self.include_maps = request.include_maps if request else True
         self.provider = provider
         raw_prompt: object = request.prompt if request is not None else prompt
         self.prompt = _normalize_generation_prompt(raw_prompt)
@@ -364,6 +365,7 @@ class GenerationWorker(QThread):
                     entity_context = select_entity_evidence(
                         entity_context,
                         include_undated=self.include_undated,
+                        include_maps=self.include_maps,
                     )
                     if (
                         entity_context.mode != "all_history"

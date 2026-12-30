@@ -10,12 +10,18 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from typing import Any
 
 from src.core.authoring_context import EntityAuthoringContext, EventAuthoringContext
 from src.core.entity_context_mode import EntityContextMode
 from src.core.events import Event
-from src.core.mcp_access import MAX_RESULT_BYTES, PAGE_SIZE, McpFailure
+from src.core.mcp_access import (
+    MAX_RESULT_BYTES,
+    PAGE_SIZE,
+    McpFailure,
+    without_map_context,
+)
 from src.services.authoring_context_builder import AuthoringContextBuilder
 from src.services.context_read_inputs import relevant_inputs, timing_component_ids
 from src.services.db_service import DatabaseService
@@ -241,10 +247,9 @@ class McpReadService:
         if tool == "get_image_preview":
             # Kept outside public data; only the worker task consumes this job.
             return {"image_job": image_job(db, request)}
+        context = partial(self._context, maps="maps" in request.get("scopes", []))
         if self._sections.supports(tool):
-            return self._sections.execute(
-                db, request, revision, self._context, self._expired
-            )
+            return self._sections.execute(db, request, revision, context, self._expired)
         if self._world_reads.supports(tool):
             return self._world_reads.execute(db, request, revision, self._expired)
         if tool == "get_active_world":
@@ -277,7 +282,7 @@ class McpReadService:
         reader = McpTemporalReader(db, self._expired)
         if tool == "get_object":
             return saved_object(db, kind, identifier, reader)
-        return self._context(db, args)
+        return context(db, args)
 
     def _audit_read(
         self, db: DatabaseService, request: dict[str, Any], revision: str
@@ -293,7 +298,9 @@ class McpReadService:
             )
         return time_context(db, request)
 
-    def _context(self, db: DatabaseService, args: dict[str, Any]) -> dict[str, Any]:
+    def _context(
+        self, db: DatabaseService, args: dict[str, Any], *, maps: bool
+    ) -> dict[str, Any]:
         kind, identifier = object_key(args)
         reader = McpTemporalReader(db, self._expired)
         item = (
@@ -336,6 +343,8 @@ class McpReadService:
             raise McpFailure("INVALID_DATE")
         data = context.to_dict()
         enrich_context(db, data, kind, identifier, reader)
+        if not maps:
+            without_map_context(data)
         data.pop("attachments", None)
         data["omitted_counts"] = dict(data.get("omitted_counts", {}))
         data["omitted_counts"]["attachment_access_disabled"] = 1

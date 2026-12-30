@@ -113,6 +113,13 @@ _HIDDEN_BORDERS = (
 )
 
 
+def without_map_context(data: dict[str, Any]) -> None:
+    """Drop map names and marker labels from an entry's context."""
+    for key in ("map_appearances", "shared_maps"):
+        data.pop(key, None)
+        data.get("omitted_counts", {}).pop(key, None)
+
+
 def without_map_details(data: dict[str, Any]) -> dict[str, Any]:
     """Keep map and feature names from an assistant that may not read maps.
 
@@ -120,6 +127,7 @@ def without_map_details(data: dict[str, Any]) -> dict[str, Any]:
     the assistant still learns that maps are affected.
     """
     result = dict(data)
+    result.pop("map_changes", None)
     timing = result.get("timing")
     if isinstance(timing, dict):
         consequences = timing.get("consequences", [])

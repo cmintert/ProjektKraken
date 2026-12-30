@@ -3,6 +3,7 @@
 import io
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -806,6 +807,18 @@ def test_without_maps_read_access_no_map_or_feature_is_named(ai):
     replay["arguments"] = dict(world_id="w", idempotency_key="k3")
     text = json.dumps(answer(replay))
     assert "border_notices" in text and "Hidden Realm" not in text
+
+
+def test_delivery_rechecks_maps_read_access():
+    """Access can narrow after the worker has already answered."""
+    from src.app.coordinators.mcp_coordinator import McpCoordinator
+
+    data = {"map_changes": [{"name": "Hidden Realm"}], "border_notices": ["Coast"]}
+    result = {"status": "OK", "data": data}
+    narrowed = SimpleNamespace(_scopes=())
+    McpCoordinator._withhold_maps(narrowed, "submit_changeset", result)
+    text = json.dumps(result)
+    assert "Hidden Realm" not in text and "Coast" not in text
 
 
 def test_taken_time_names_the_other_state(ai):

@@ -69,6 +69,7 @@ def test_freeze_relationship_trials_use_one_search(experiments, tmp_path):
             args,
             path,
             {"_embedding": {"provider": "offline", "st_model": "test"}},
+            maps=True,
         )
         assert _trial_prompt(entry, {"relationships": "none"}) == entry["baseline"]
         legacy = _trial_prompt(entry, {"relationships": "legacy"})["user"]
@@ -90,6 +91,7 @@ def test_freeze_relationship_trials_use_one_search(experiments, tmp_path):
                 {**args, "include_undated": False},
                 path,
                 {},
+                maps=True,
             )
 
 

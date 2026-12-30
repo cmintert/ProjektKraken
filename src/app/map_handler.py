@@ -446,7 +446,7 @@ class MapHandler(QObject):
         # One command removes the feature and its layer row, so one Undo puts
         # both back. Read the rows before the panel drops this one.
         map_id = self._map_widget.get_selected_map_id()
-        rows = self._saved_feature_ids(map_id) if map_id else set()
+        rows = set(self._saved_feature_rows(map_id)) if map_id else set()
         # Remove marker from UI immediately for instant feedback
         with self._marker_refresh():
             self._map_widget.remove_marker(marker_id)
@@ -640,7 +640,8 @@ class MapHandler(QObject):
 
     def _rows_need_sync(self, map_id: str, ids: Set[str]) -> bool:
         """Report a new difference between the features and the saved rows."""
-        if ids == self._saved_feature_ids(map_id):
+        saved = self._saved_feature_rows(map_id)
+        if len(saved) == len(ids) and set(saved) == ids:
             self._requested_rows = None
             return False
         requested = (map_id, frozenset(ids))
@@ -649,15 +650,15 @@ class MapHandler(QObject):
         self._requested_rows = requested
         return True
 
-    def _saved_feature_ids(self, map_id: str) -> Set[str]:
-        """Return the feature rows in the loaded layer tree of ``map_id``."""
+    def _saved_feature_rows(self, map_id: str) -> list[str]:
+        """Return every feature row, repeats included, in the loaded layer tree of ``map_id``."""
         saved = next((m for m in self._map_widget.maps_data if m.id == map_id), None)
-        ids: Set[str] = set()
+        ids: list[str] = []
         pending = [saved.layers] if saved and saved.layers else []
         while pending:
             node = pending.pop()
             if node.layer_type in VECTOR_LAYER_TYPES:
-                ids.add(node.id)
+                ids.append(node.id)
             pending.extend(node.children)
         return ids
 

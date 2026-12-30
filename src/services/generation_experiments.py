@@ -9,6 +9,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
+from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -183,6 +184,8 @@ class GenerationExperiments(QObject):
         args: dict[str, Any],
         database: str,
         world_id: str,
+        *,
+        maps: bool,
     ) -> None:
         """Capture private provider configuration and schedule source preparation."""
         entry = self.entries[identifier]
@@ -193,9 +196,8 @@ class GenerationExperiments(QObject):
             if url.hostname not in {"localhost", "127.0.0.1", "::1"}:
                 raise McpFailure("UNAVAILABLE", "LOCAL_PROVIDER_REQUIRED")
         entry["snapshot_revision"] = snapshot["revision"]
-        self._launch(
-            identifier, None, self._prepare, snapshot, args, database, settings
-        )
+        prepare = partial(self._prepare, maps=maps)
+        self._launch(identifier, None, prepare, snapshot, args, database, settings)
 
     def _prepare(
         self,
@@ -203,6 +205,8 @@ class GenerationExperiments(QObject):
         args: dict[str, Any],
         database: str,
         settings: dict[str, Any],
+        *,
+        maps: bool,
     ) -> dict[str, Any]:
         prefs = AIGenerationPreferences.from_dict(snapshot["preferences"])
         subject = snapshot["subject"]
@@ -304,6 +308,7 @@ class GenerationExperiments(QObject):
             active_map_id=args.get("active_map_id"),
             spatial_enabled=bool(args.get("active_map_id")) and prefs.spatial_enabled,
             playhead_date=args.get("lore_day"),
+            include_maps=maps,
         )
         prepared, comparison = self._prepare_evidence(
             request, settings, args.get("freeze_relationships", False), database

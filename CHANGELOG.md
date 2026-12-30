@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** efdb3fee
+**Commit:** 6eaa5514
 ---
 
 # Changelog
@@ -17,6 +17,12 @@ All notable changes to this project will be documented in this file.
   source. The release gate keeps its Windows package check.
 
 ### Fixed
+
+- *(2026-12-30)* **Entry context no longer names maps without permission**. An assistant without Maps read access still received map names and marker labels with an entry's context and with generation experiments. It now receives neither. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Map names withheld when Maps is switched off mid-request**. Kraken now checks the permission again when it delivers the answer. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Repeated layer rows repaired**. A map that had already saved two rows for one feature now keeps the first, and a row is no longer dropped when its feature and object share an ID. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
 
 - *(2026-12-30)* **Strict documentation build**. The workload measurement record is now listed in the documentation index, so the release build no longer fails on it. [KRT-311](https://linear.app/projektkraken/issue/KRT-311)
 

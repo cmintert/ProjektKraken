@@ -6,10 +6,15 @@ from src.core.authoring_context import EntityAuthoringContext
 
 
 def select_entity_evidence(
-    context: EntityAuthoringContext, *, include_undated: bool
+    context: EntityAuthoringContext,
+    *,
+    include_undated: bool,
+    include_maps: bool = True,
 ) -> EntityAuthoringContext:
     """Keep directed facts; never promote co-placement into a relationship."""
     selected = replace(context, shared_tags=(), shared_maps=(), co_appearances=())
+    if not include_maps:
+        selected = replace(selected, map_appearances=())
     if context.mode == "all_history" or include_undated:
         return selected
     description = context.effective_description

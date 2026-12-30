@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+from PySide6.QtGui import QColor, QImage
 
 from src.app.command_coordinator import CommandCoordinator
 from src.app.map_handler import MapHandler
@@ -15,6 +16,8 @@ from src.core.entities import Entity
 from src.core.map import Map, MapLayerNode
 from src.core.marker import Marker
 from src.gui.widgets.map_widget import MapWidget
+
+pytestmark = pytest.mark.ci_fast
 
 
 @pytest.fixture
@@ -168,6 +171,43 @@ def test_sync_keeps_one_row_when_old_and_new_rows_exist(db_service) -> None:
     assert [(n.id, n.name, n.visible) for n in kept.children] == [("city", "new", True)]
 
 
+def test_sync_repairs_repeated_rows(db_service) -> None:
+    """Two saved rows for one feature become the first one."""
+    rows = [
+        MapLayerNode(name="first", layer_type="marker", id="city", visible=False),
+        MapLayerNode(name="second", layer_type="marker", id="city"),
+    ]
+    tree = MapLayerNode(name="Root", children=rows)
+    db_service.insert_map(
+        Map("Map", "map.png", id="map", attributes={"layers": tree.to_dict()})
+    )
+    db_service.insert_marker(Marker("map", "city", "entity", 0.5, 0.5, id="row-city"))
+
+    assert SyncFeatureLayersCommand("map").execute(db_service).success
+
+    (kept,) = db_service.get_map("map").layers.children
+    assert (kept.name, kept.visible) == ("first", False)
+
+
+def test_sync_keeps_a_row_whose_feature_shares_its_object_id(db_service) -> None:
+    """Such a row is already keyed correctly and keeps its settings."""
+    row = MapLayerNode(name="city", layer_type="marker", id="city", visible=False)
+    db_service.insert_map(
+        Map(
+            "Map",
+            "map.png",
+            id="map",
+            attributes={"layers": MapLayerNode(name="Root", children=[row]).to_dict()},
+        )
+    )
+    db_service.insert_marker(Marker("map", "city", "entity", 0.5, 0.5, id="city"))
+
+    assert SyncFeatureLayersCommand("map").execute(db_service).success
+
+    (kept,) = db_service.get_map("map").layers.children
+    assert (kept.id, kept.visible) == ("city", False)
+
+
 def test_sync_of_a_removed_map_is_not_an_error(db_service) -> None:
     """Undo can remove the open map before its last marker refresh."""
     assert SyncFeatureLayersCommand("gone").execute(db_service).success
@@ -184,7 +224,7 @@ def test_layer_edit_after_refresh_is_still_undoable(screen) -> None:
     assert [type(command) for command in history.undo_stack] == [UpdateLayerTreeCommand]
 
 
-def test_loading_markers_applies_layer_state_once(screen) -> None:
+def test_loading_markers_applies_layer_state_once(screen, tmp_path) -> None:
     """One pass per marker made loading a map quadratic."""
     widget, handler, _history, _sent = screen
     ids = [f"e{i}" for i in range(30)]
@@ -200,13 +240,18 @@ def test_loading_markers_applies_layer_state_once(screen) -> None:
         )
     ]
     view = widget.view
+    image = QImage(64, 48, QImage.Format.Format_RGB32)
+    image.fill(QColor("teal"))
+    assert image.save(str(tmp_path / "map.png"))
+    view.load_map(str(tmp_path / "map.png"))
     passes: list[None] = []
     view.effective_visibility_changed.connect(lambda: passes.append(None))
 
     handler._full_marker_rebuild("map", [marker(key) for key in ids])
 
-    # One pass for the rebuilt layer model and one after the markers.
-    assert len(passes) <= 2
+    # Two passes for the rebuilt layer model and one after all the markers.
+    assert len(passes) == 3
+    assert len(view.markers) == len(ids)
     assert not view.markers["e0"].isVisible()
     assert view.markers["e2"].isVisible()
     assert view.markers["e1"].is_locked

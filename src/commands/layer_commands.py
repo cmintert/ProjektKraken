@@ -553,7 +553,8 @@ class SyncFeatureLayersCommand(BaseCommand):
                 {marker.id: key for key, marker in features.items()},
                 {node.id for node, _ in walk(root)},
             )
-            present, dropped = self._drop_removed(root, set(features))
+            present: set[str] = set()
+            dropped = self._drop_removed(root, set(features), present)
             missing = [features[key] for key in features if key not in present]
             if missing:
                 self._add(db_service, root, missing)
@@ -587,8 +588,9 @@ class SyncFeatureLayersCommand(BaseCommand):
         """
         changed = False
         for child in list(node.children):
-            if child.layer_type in VECTOR_LAYER_TYPES and child.id in ids:
-                if ids[child.id] in taken:
+            old = ids.get(child.id)
+            if child.layer_type in VECTOR_LAYER_TYPES and old not in (None, child.id):
+                if old in taken:
                     node.children.remove(child)
                 else:
                     child.id = ids[child.id]
@@ -599,21 +601,24 @@ class SyncFeatureLayersCommand(BaseCommand):
 
     @classmethod
     def _drop_removed(
-        cls, node: MapLayerNode, features: set[str]
-    ) -> tuple[set[str], bool]:
-        """Remove rows without a feature; report the rows kept and any change."""
-        present: set[str] = set()
+        cls, node: MapLayerNode, features: set[str], present: set[str]
+    ) -> bool:
+        """Remove rows without a feature and repeated rows; report any change.
+
+        ``present`` collects the rows kept, in display order, so the first of
+        two rows for one feature is the one that stays.
+        """
         changed = False
         for child in list(node.children):
-            if child.layer_type in VECTOR_LAYER_TYPES and child.id not in features:
+            if child.layer_type in VECTOR_LAYER_TYPES and (
+                child.id not in features or child.id in present
+            ):
                 node.children.remove(child)
                 changed = True
                 continue
             present.add(child.id)
-            below, below_changed = cls._drop_removed(child, features)
-            present |= below
-            changed = changed or below_changed
-        return present, changed
+            changed = cls._drop_removed(child, features, present) or changed
+        return changed
 
     @staticmethod
     def _add(
