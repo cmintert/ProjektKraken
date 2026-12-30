@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 85e9f66b
+**Commit:** 58baf921
 ---
 
 # Changelog
@@ -10,6 +10,13 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Changed
+
+- *(2026-12-30)* **Release**: Bumped project and application metadata to
+  version 0.30.0.
+
+## [0.30.0]
 
 ### Changed - 2026-12-30: Edit Base Geometry from the context menu
 
