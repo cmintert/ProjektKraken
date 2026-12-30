@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 6eaa5514
+**Commit:** c0cce094
 ---
 
 # Changelog
@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
   source. The release gate keeps its Windows package check.
 
 ### Fixed
+
+- *(2026-12-30)* **Kraken no longer keeps a processor core busy while idle**. A button row narrow enough to show "More actions" kept re-arranging itself without end. [KRT-316](https://linear.app/projektkraken/issue/KRT-316)
 
 - *(2026-12-30)* **Entry context no longer names maps without permission**. An assistant without Maps read access still received map names and marker labels with an entry's context and with generation experiments. It now receives neither. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
 
