@@ -182,3 +182,31 @@ def test_layer_edit_after_refresh_is_still_undoable(screen) -> None:
     model.set_node_visible(model.find_node_by_id("volcano"), False)
 
     assert [type(command) for command in history.undo_stack] == [UpdateLayerTreeCommand]
+
+
+def test_loading_markers_applies_layer_state_once(screen) -> None:
+    """One pass per marker made loading a map quadratic."""
+    widget, handler, _history, _sent = screen
+    ids = [f"e{i}" for i in range(30)]
+    rows = [MapLayerNode(id=key, name=key, layer_type="marker") for key in ids]
+    rows[0].visible = False
+    rows[1].locked = True
+    widget._maps_data = [
+        Map(
+            id="map",
+            name="Map",
+            image_path="map.png",
+            layers=MapLayerNode(name="Root", layer_type="group", children=rows),
+        )
+    ]
+    view = widget.view
+    passes: list[None] = []
+    view.effective_visibility_changed.connect(lambda: passes.append(None))
+
+    handler._full_marker_rebuild("map", [marker(key) for key in ids])
+
+    # One pass for the rebuilt layer model and one after the markers.
+    assert len(passes) <= 2
+    assert not view.markers["e0"].isVisible()
+    assert view.markers["e2"].isVisible()
+    assert view.markers["e1"].is_locked

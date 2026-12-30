@@ -273,12 +273,11 @@ Draw or edit a larger outline in Kraken. A request has ten seconds. A region wit
 500 holes took between 7 and 12 seconds to save, and one with 100 holes took less
 than half a second.
 
-In tests on one Windows computer, opening a map paused Kraken for about half a
-second with 100 features, 9 seconds with 500 and 40 seconds with 1,000. Once a
-map was open, moving the playhead took less than a fifth of a second with up to
-1,000 features. Placing the labels afterwards took about 0.3 seconds with 1,000.
-10,000 dated shapes on 100 features caused no pause longer than a fifth of a
-second, and 50,000 paused for a quarter of a second.
+In tests on one Windows computer, opening a map and moving the playhead each took
+less than a fifth of a second with up to 1,000 features, and about twice that
+with 2,000. Placing the labels afterwards took about 0.3 seconds with 1,000 and
+a second with 2,000. 10,000 dated shapes on 100 features caused no pause longer
+than a fifth of a second, and 50,000 paused slightly longer.
 
 One request is one step in Kraken's history, so a single **Undo** reverses all of
 it. Finish or cancel your own map edit first: Kraken refuses a change to a map that

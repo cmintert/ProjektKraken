@@ -19,6 +19,7 @@ Behaviour is composed from focused mixins:
 
 import logging
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from html import escape
 from typing import Optional, cast
 
@@ -2192,6 +2193,10 @@ class MapWidget(
         self.cancel_active_session()
         if self.view._raster_edit_tool.is_active:
             self.view.stop_raster_editing()
+
+    def batched_marker_load(self) -> AbstractContextManager[None]:
+        """Apply layer state once for all markers added inside the block."""
+        return self.view.batched_layer_state()
 
     def clear_markers(self) -> None:
         """Removes all markers from the map and resets the layer model."""

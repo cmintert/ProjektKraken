@@ -718,18 +718,19 @@ class MapHandler(QObject):
             self._map_widget.remove_marker(mid)
             self._marker_object_to_id.pop(mid, None)
 
-        # Add newcomers
-        for mid in to_add:
-            self._add_single_marker(view, incoming[mid])
-
-        # Update changed markers (position, label, etc.)
-        for mid in to_check:
-            old = self._marker_diff_keys(self._loaded_marker_data[mid])
-            new = self._marker_diff_keys(incoming[mid])
-            if old != new:
-                # Re-add (handles icon/label/feature_type changes cleanly)
-                self._map_widget.view.remove_marker(mid)
+        with self._map_widget.batched_marker_load():
+            # Add newcomers
+            for mid in to_add:
                 self._add_single_marker(view, incoming[mid])
+
+            # Update changed markers (position, label, etc.)
+            for mid in to_check:
+                old = self._marker_diff_keys(self._loaded_marker_data[mid])
+                new = self._marker_diff_keys(incoming[mid])
+                if old != new:
+                    # Re-add (handles icon/label/feature_type changes cleanly)
+                    self._map_widget.view.remove_marker(mid)
+                    self._add_single_marker(view, incoming[mid])
 
         # Update snapshot
         self._loaded_marker_data = {m["object_id"]: m for m in processed_markers}
@@ -771,8 +772,9 @@ class MapHandler(QObject):
         else:
             self._map_widget.rebuild_layer_model()
 
-        for marker_data in processed_markers:
-            self._add_single_marker(view, marker_data)
+        with self._map_widget.batched_marker_load():
+            for marker_data in processed_markers:
+                self._add_single_marker(view, marker_data)
 
         # Restore the view transform after rebuilding
         view.setTransform(saved_transform)

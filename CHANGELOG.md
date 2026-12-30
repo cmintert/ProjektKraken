@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** cd7060fa
+**Commit:** 702136a1
 ---
 
 # Changelog
@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
   source. The release gate keeps its Windows package check.
 
 ### Fixed
+
+- *(2026-12-30)* **Maps with many features open quickly**. Kraken recalculated the visibility of every layer after each feature it loaded, so a map with 500 features took about 9 seconds to open and one with 1,000 about 40. It now does this once. [KRT-309](https://linear.app/projektkraken/issue/KRT-309)
 
 - *(2026-12-30)* **Faster timeline scrubbing on maps with many layers**. With the layer panel open, moving the playhead searched the whole layer tree once for each layer, so a map with 1,000 features paused for over a second. Kraken now keeps an index of the tree. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
 

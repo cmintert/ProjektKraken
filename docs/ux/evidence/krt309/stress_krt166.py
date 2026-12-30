@@ -48,8 +48,9 @@ def load(widget: MapWidget, rng: random.Random) -> list[str]:
     """Replace the layer tree and give every row its marker on the map."""
     widget.rebuild_layer_model(tree(rng))
     ids = [f"f{g}-{i}" for g in range(GROUPS) for i in range(SITES)]
-    for key in ids:
-        widget.add_marker(key, "entity", key, rng.random(), rng.random())
+    with widget.batched_marker_load():
+        for key in ids:
+            widget.add_marker(key, "entity", key, rng.random(), rng.random())
     return ids
 
 

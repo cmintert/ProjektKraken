@@ -285,16 +285,17 @@ def view_row(
     widget.view.load_map(str(world.image))
     with timed(row, "view_load_features_ms"):
         widget.rebuild_layer_model(item.layers)
-        for feature in features:
-            widget.add_marker(
-                feature.object_id,
-                "entity",
-                feature.label,
-                feature.x,
-                feature.y,
-                feature_type=feature.feature_type,
-                geometry=feature.geometry,
-            )
+        with widget.batched_marker_load():
+            for feature in features:
+                widget.add_marker(
+                    feature.object_id,
+                    "entity",
+                    feature.label,
+                    feature.x,
+                    feature.y,
+                    feature_type=feature.feature_type,
+                    geometry=feature.geometry,
+                )
     widget.layer_panel._tree.expandAll()
     with timed(row, "first_paint_ms"):
         widget.grab()

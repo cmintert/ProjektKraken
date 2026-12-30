@@ -13,6 +13,8 @@ focused sub-components:
 
 import logging
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Dict, Optional, cast
 
 from PySide6.QtCore import (
@@ -403,6 +405,7 @@ class MapGraphicsView(QGraphicsView):
 
         # Hierarchical Layer Model
         self._layer_model: Optional["MapLayerModel"] = None
+        self._layer_state_batch = 0
 
         # Raster overlay items (node_id → RasterLayerItem)
         self._raster_items: dict[str, Any] = {}
@@ -1018,10 +1021,30 @@ class MapGraphicsView(QGraphicsView):
             style,
             visual_attributes,
         )
+        if not self._layer_state_batch:
+            self._apply_layer_state()
+        self._schedule_label_layout()
+
+    @contextmanager
+    def batched_layer_state(self) -> Iterator[None]:
+        """Apply layer state once after adding many features.
+
+        Each pass covers the whole layer tree, so one per feature makes loading
+        a map quadratic.
+        """
+        self._layer_state_batch += 1
+        try:
+            yield
+        finally:
+            self._layer_state_batch -= 1
+            if not self._layer_state_batch:
+                self._apply_layer_state()
+
+    def _apply_layer_state(self) -> None:
+        """Apply layer opacity, visibility and locks to the loaded items."""
         self._apply_effective_layer_opacity()
         self._apply_effective_layer_visibility()
         self._apply_layer_locks()
-        self._schedule_label_layout()
 
     def update_marker_position(self, marker_id: str, x: float, y: float) -> None:
         """Update a marker's position to new normalized coordinates.
@@ -2002,7 +2025,7 @@ class MapGraphicsView(QGraphicsView):
 
     def _apply_effective_layer_visibility(self) -> None:
         """Apply manual, ancestor, zoom, and temporal visibility together."""
-        if self._layer_model is None:
+        if self._layer_model is None or self._layer_state_batch:
             return
         zoom = self._get_current_zoom_level()
         base_visibility = dict(

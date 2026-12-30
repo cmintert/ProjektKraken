@@ -25,27 +25,27 @@ milliseconds.
 
 | Shape | Request size | Assistant save | Undo | Reopen | Playhead change |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1,000 vertices | 38 KiB | 144 | 70 | 31 | 7 |
-| 5,000 vertices | 185 KiB, over the cap | 729 | 341 | 118 | 16 |
-| 10,000 vertices | 369 KiB, over the cap | 1,444 | 694 | 282 | 28 |
-| 100 parts | 13 KiB | 297 | 43 | 25 | 18 |
-| 500 parts | 86 KiB | 4,375 | 235 | 76 | 45 |
-| 100 holes | 11 KiB | 366 | 32 | 19 | 17 |
-| 500 holes | 74 KiB | 7,465 | 169 | 81 | 39 |
+| 1,000 vertices | 38 KiB | 132 | 64 | 29 | 6 |
+| 5,000 vertices | 185 KiB, over the cap | 684 | 320 | 125 | 16 |
+| 10,000 vertices | 369 KiB, over the cap | 1,366 | 670 | 259 | 28 |
+| 100 parts | 13 KiB | 275 | 41 | 22 | 16 |
+| 500 parts | 86 KiB | 4,218 | 218 | 74 | 39 |
+| 100 holes | 11 KiB | 355 | 31 | 20 | 16 |
+| 500 holes | 74 KiB | 7,220 | 158 | 80 | 38 |
 
 | Map content | Assistant save | Undo | View load | Playhead change | Label placement |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 100 features | 9 | 6 | 409 | 32 | 3 |
-| 500 features | 31 | 25 | 9,358 | 102 | 121 |
-| 1,000 features | 61 | 48 | 38,050 | 178 | 284 |
-| 2,000 features | 120 | 126 | 194,233 | 444 | 1,365 |
-| 1,000 dated states | 9 | 5 | 438 | 47 | 10 |
-| 10,000 dated states | 48 | 28 | 450 | 48 | 9 |
-| 50,000 dated states | 217 | 145 | 444 | 49 | 9 |
+| 100 features | 8 | 7 | 23 | 31 | 3 |
+| 500 features | 30 | 24 | 109 | 106 | 120 |
+| 1,000 features | 58 | 46 | 194 | 172 | 285 |
+| 2,000 features | 125 | 127 | 394 | 326 | 1,034 |
+| 1,000 dated states | 8 | 5 | 23 | 38 | 9 |
+| 10,000 dated states | 45 | 26 | 23 | 39 | 9 |
+| 50,000 dated states | 189 | 137 | 23 | 41 | 9 |
 
 Label placement runs shortly after a playhead change. The dated states are spread
-over 100 features. Reading them takes 171 ms at 10,000 and 964 ms at 50,000, on
-the worker thread. Decoding them takes 75 ms and **246 ms**, on the interface
+over 100 features. Reading them takes 155 ms at 10,000 and 876 ms at 50,000, on
+the worker thread. Decoding them takes 76 ms and **218 ms**, on the interface
 thread (`FeatureGeometryCoordinator.on_states_ready`).
 
 ## Against the marks
@@ -54,16 +54,19 @@ thread (`FeatureGeometryCoordinator.on_states_ready`).
 | --- | --- | --- |
 | Vertices in one shape | 10,000 | Not reached. Assistants are stopped by the 128 KiB cap at about 3,400 |
 | Parts in one region | 500 | Not reached |
-| Holes in one region | 100 | 500: saved in 7.5 s here and 11.9 s on 29 December, against a 10 s deadline |
-| Opening a map | Below 100 features | 100: view load takes 409 ms |
-| Playhead change on one map | 1,000 features | 2,000: 444 ms |
-| Label placement on one map | 500 features | 1,000: 284 ms |
-| Dated states on one map | 10,000 | 50,000: decoding freezes the interface for 246 ms |
+| Holes in one region | 100 | 500: saved in 7.2 s here and 11.9 s on 29 December, against a 10 s deadline |
+| Opening a map | 1,000 features | 2,000: 394 ms |
+| Playhead change on one map | 1,000 features | 2,000: 326 ms |
+| Label placement on one map | 500 features | 1,000: 285 ms |
+| Dated states on one map | 10,000 | 50,000: decoding freezes the interface for 218 ms |
 
-**View load does not meet the freeze mark on a map of any real size.**
-`MapGraphicsView.add_marker` recalculates the visibility of the whole layer tree
-for every feature it adds, so the time grows with the square of the count. The
-code is already on `main`. It was not changed here.
+Opening a map was first measured here at 9 seconds with 500 features and 38
+seconds with 1,000, because `MapGraphicsView.add_marker` recalculated the whole
+layer tree for every feature. Markers are now loaded in one batch.
+
+A map whose layer rows are not saved yet is slower until Kraken saves them: adding
+its features took 0.55 s at 500 and 1.9 s at 1,000, because each row is added to
+the layer tree one at a time.
 
 The saves above were run without the deadline and without the transport's size
 cap, to see where the time goes. A real assistant request past either limit is
