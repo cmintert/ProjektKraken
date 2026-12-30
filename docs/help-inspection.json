@@ -16065,8 +16065,8 @@
     {
       "source": "src/gui/widgets/overflow_toolbar.py",
       "symbol": "OverflowToolBar._rebalance",
-      "sha256": "d9b66b05a87921a9d0d16e9a43d9266f9cf2c464302a709753a0cd93a6ac1968",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "20d4b07cde52c5473968d8ec41c5257eba0df047be285c7f6fb1aa78b0400816",
+      "review_note": "KRT-316: the menu button's minimum size is now set once. Which actions show or overflow is unchanged, so the explanation remains accurate."
     },
     {
       "source": "src/gui/widgets/overflow_toolbar.py",
