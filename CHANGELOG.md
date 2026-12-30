@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 8403bc9c
+**Commit:** 913a006c
 ---
 
 # Changelog
@@ -12,6 +12,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+
+- *(2026-12-30)* **Faster timeline scrubbing on maps with many layers**. With the layer panel open, moving the playhead searched the whole layer tree once for each layer, so a map with 1,000 features paused for over a second. Kraken now keeps an index of the tree. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Map names sent without permission to read maps**. Changing the date of an Event that a border follows returned map and feature names to an assistant that may not read maps. It now learns only that maps are affected. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Duplicate layer rows**. A map that had both an old and a new row for one feature kept both under one ID. The old row is now removed. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
 
 - *(2026-12-30)* **Spatial workload measurements**. Added a benchmark for large map content and documented the sizes tested. [KRT-309](https://linear.app/projektkraken/issue/KRT-309)
 

@@ -158,6 +158,10 @@ operation. The revision is `expected_revision` for a map, object or state,
   map are protected.
 - A second shape at the same second fails with `STATE_TIME_TAKEN`. An Event change
   is never refused because of a border.
+- An Event change that moves borders needs only `modify`. Without the `maps` read
+  scope, `without_map_details` removes border, map and map feature consequences
+  and border notices from the answer. Stored proposals and receipts stay
+  complete, so native review and a later permission show them.
 - The background is written from the staged bytes. `.mcp-recovery` holds a record
   until the change is complete. If Kraken ends in between, the next start removes
   the file unless a saved map uses it.

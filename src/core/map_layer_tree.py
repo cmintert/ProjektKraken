@@ -19,6 +19,73 @@ from src.core.marker import MapFeature
 _FEATURE_LAYERS = {"path": MAP_LAYER_TYPE_PATH, "region": MAP_LAYER_TYPE_REGION}
 
 
+class LayerTreeIndex:
+    """Find nodes of a tree without searching it for every lookup.
+
+    The tree may be edited directly, so each cached step up to the root is
+    checked before it is used, and the index is rebuilt when one is outdated.
+    """
+
+    def __init__(self, root: MapLayerNode) -> None:
+        """Index the tree below ``root`` on first use."""
+        self.root = root
+        self.rebuilds = 0
+        self._places: dict[int, tuple[MapLayerNode, MapLayerNode, int]] = {}
+        self._ids: dict[str, MapLayerNode] = {}
+
+    def _rebuild(self) -> None:
+        self.rebuilds += 1
+        self._places = {}
+        self._ids = {self.root.id: self.root}
+        pending = [(self.root, child, row) for row, child in _rows(self.root)]
+        while pending:
+            parent, node, row = pending.pop()
+            self._places[id(node)] = (node, parent, row)
+            # The first node in display order owns a repeated ID.
+            self._ids.setdefault(node.id, node)
+            pending.extend((node, child, index) for index, child in _rows(node))
+
+    def _path(self, node: MapLayerNode) -> list[MapLayerNode] | None:
+        path = [node]
+        while node is not self.root:
+            place = self._places.get(id(node))
+            if place is None:
+                return None
+            found, parent, row = place
+            siblings = parent.children
+            if found is not node or row >= len(siblings) or siblings[row] is not node:
+                return None
+            path.append(parent)
+            node = parent
+        return path[::-1]
+
+    def path(self, node: MapLayerNode) -> list[MapLayerNode] | None:
+        """Return the nodes from the root to ``node``, if the tree holds it."""
+        found = self._path(node)
+        if found is None:
+            self._rebuild()
+            found = self._path(node)
+        return found
+
+    def parent(self, node: MapLayerNode) -> MapLayerNode | None:
+        """Return the parent of ``node``; the root and strangers have none."""
+        found = self.path(node)
+        return found[-2] if found and len(found) > 1 else None
+
+    def find(self, node_id: str) -> MapLayerNode | None:
+        """Return the node with this ID, if the tree holds one."""
+        node = self._ids.get(node_id)
+        if node is None or node.id != node_id or self._path(node) is None:
+            self._rebuild()
+            node = self._ids.get(node_id)
+        return node
+
+
+def _rows(node: MapLayerNode) -> Iterator[tuple[int, MapLayerNode]]:
+    """Number the children, last first, so that a stack visits them in order."""
+    return reversed(list(enumerate(node.children)))
+
+
 def new_layer_tree() -> MapLayerNode:
     """Build the tree that the map view creates for a map without one."""
     return MapLayerNode(

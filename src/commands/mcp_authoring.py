@@ -20,6 +20,7 @@ from src.core.mcp_access import (
     OPERATION_GROUPS,
     McpFailure,
     failure,
+    without_map_details,
 )
 from src.services import mcp_gallery
 from src.services.db_service import DatabaseService
@@ -90,6 +91,8 @@ class AuthoringTask(QObject):
             }
             if result["data"].get("_queued"):
                 return
+            if not r.get("native"):
+                result["data"] = self._readable(r, result["data"])
             if (
                 not r.get("native")
                 and len(json.dumps(result).encode()) > MAX_RESULT_BYTES
@@ -109,6 +112,13 @@ class AuthoringTask(QObject):
             self.reviewed.emit(dict(request=r, result=result))
         else:
             self.finished.emit(dict(request_id=r["request_id"], result=result))
+
+    def _readable(self, r: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+        """Apply the read permissions of the moment to an assistant's answer."""
+        auth = self.authority(r["generation"])
+        if auth and "maps" in auth.scopes:
+            return data
+        return without_map_details(data)
 
     def dispatch(self, r: dict[str, Any]) -> dict[str, Any]:
         """Resolve the current activation before touching the world."""

@@ -43,7 +43,7 @@ from src.core.map import Map
 from src.core.map_layer_tree import feature_node, new_layer_tree
 from src.core.marker import MapFeature
 from src.core.mcp_access import AUTHORING_GROUPS, MAX_REQUEST_BYTES, McpFailure
-from src.gui.widgets.map.map_graphics_view import MapGraphicsView
+from src.gui.widgets.map_widget import MapWidget
 from src.services.command_execution import execute_with_history
 from src.services.db_service import DatabaseService
 from src.services.history_service import HistoryService
@@ -271,15 +271,22 @@ def view_row(
     features: list[Any],
     states: dict[str, list[FeatureGeometryState]],
 ) -> dict[str, Any]:
-    """Time the interface-thread work: load, paint and one playhead change."""
+    """Time the interface-thread work of the whole map widget.
+
+    The layer panel is open, as in the app. Label placement runs shortly after a
+    playhead change, so it is timed on its own.
+    """
     row: dict[str, Any] = {}
-    view = MapGraphicsView()
-    view.resize(1280, 800)
-    view.show()
-    view.load_map(str(world.image))
+    item = world.db.get_map("m")
+    assert item is not None
+    widget = MapWidget()
+    widget.resize(1600, 900)
+    widget.show()
+    widget.view.load_map(str(world.image))
     with timed(row, "view_load_features_ms"):
+        widget.rebuild_layer_model(item.layers)
         for feature in features:
-            view.add_marker(
+            widget.add_marker(
                 feature.object_id,
                 "entity",
                 feature.label,
@@ -288,23 +295,28 @@ def view_row(
                 feature_type=feature.feature_type,
                 geometry=feature.geometry,
             )
+    widget.layer_panel._tree.expandAll()
     with timed(row, "first_paint_ms"):
-        view.grab()
+        widget.grab()
+    widget.view._layout_debounce_timer.stop()
     with timed(row, "playhead_change_ms"):
         for feature in features:
             resolved = resolve_feature_geometry(
                 feature, states.get(feature.id, []), 1e9
             )
-            view.update_feature_geometry(
+            widget.view.update_feature_geometry(
                 feature.object_id,
                 resolved.geometry,
                 resolved.anchor_x,
                 resolved.anchor_y,
             )
-        view.set_playhead_time(1e9)
-        view.grab()
-    view.close()
-    view.deleteLater()
+        widget.on_time_changed(1e9)
+        widget.grab()
+    widget.view._layout_debounce_timer.stop()
+    with timed(row, "label_layout_ms"):
+        widget.view._execute_label_layout()
+    widget.close()
+    widget.deleteLater()
     QApplication.processEvents()
     return row
 

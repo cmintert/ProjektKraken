@@ -248,6 +248,11 @@ does not defend against malicious software already running as that user.
 also select **Maps** under **What assistants can read**, and **Create records**,
 **Modify records** or both. A new map also needs **Import images**.
 
+**Change maps** covers changes that name a map. A dated border or path that
+follows an Event moves when the Event's date changes, and **Modify records** is
+enough for that. Without **Maps** read access, the assistant is told that maps are
+affected but not which ones. Your review in Kraken still shows them.
+
 An assistant can then:
 
 - Create a map from an image, and create, rename, move and adjust layers.
@@ -264,13 +269,16 @@ layer, change trajectories or see icon files. It also does not read or change ho
 detail maps are registered to a parent map.
 
 One request is limited to 128 KiB, which holds an outline of about 3,400 points.
-Draw or edit a larger outline in Kraken. A region with several hundred holes can
-take longer to save than the ten seconds a request has; 100 holes saved in under
-a second.
+Draw or edit a larger outline in Kraken. A request has ten seconds. A region with
+500 holes took between 7 and 12 seconds to save, and one with 100 holes took less
+than half a second.
 
-In tests on one Windows computer, a map stayed responsive with 1,000 features
-and 10,000 dated shapes. It paused for more than a fifth of a second with 2,000
-features or 50,000 dated shapes.
+In tests on one Windows computer, opening a map paused Kraken for about half a
+second with 100 features, 9 seconds with 500 and 40 seconds with 1,000. Once a
+map was open, moving the playhead took less than a fifth of a second with up to
+1,000 features. Placing the labels afterwards took about 0.3 seconds with 1,000.
+10,000 dated shapes on 100 features caused no pause longer than a fifth of a
+second, and 50,000 paused for a quarter of a second.
 
 One request is one step in Kraken's history, so a single **Undo** reverses all of
 it. Finish or cancel your own map edit first: Kraken refuses a change to a map that

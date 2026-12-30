@@ -14,19 +14,18 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from src.core.map import MapLayerNode
-from src.gui.widgets.map.map_graphics_view import MapGraphicsView
-from src.gui.widgets.map.map_layer_model import MapLayerModel
-from src.gui.widgets.map.map_layer_panel import MapLayerPanel
+from src.gui.widgets.map_widget import MapWidget
 
 ROUNDS = 4_000
+GROUPS, SITES = 8, 60
 
 
 def tree(rng: random.Random) -> MapLayerNode:
     """Build nested groups whose features appear and vanish at many dates."""
     groups = []
-    for g in range(8):
+    for g in range(GROUPS):
         children = []
-        for i in range(60):
+        for i in range(SITES):
             start = rng.uniform(0, 900)
             children.append(
                 MapLayerNode(
@@ -45,40 +44,48 @@ def tree(rng: random.Random) -> MapLayerNode:
     return MapLayerNode(name="Root", layer_type="group", children=groups)
 
 
+def load(widget: MapWidget, rng: random.Random) -> list[str]:
+    """Replace the layer tree and give every row its marker on the map."""
+    widget.rebuild_layer_model(tree(rng))
+    ids = [f"f{g}-{i}" for g in range(GROUPS) for i in range(SITES)]
+    for key in ids:
+        widget.add_marker(key, "entity", key, rng.random(), rng.random())
+    return ids
+
+
 def main() -> None:
     """Scrub across boundaries while filtering, selecting and editing the tree."""
     app = QApplication.instance() or QApplication([])
     rng = random.Random(166)
-    model = MapLayerModel(tree(rng))
-    view, panel = MapGraphicsView(), MapLayerPanel()
-    for widget in (view, panel):
-        widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        widget.resize(600, 800)
-        widget.show()
-    view.set_layer_model(model)
-    panel.set_model(model)
+    widget = MapWidget()
+    widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    widget.resize(1200, 800)
+    widget.show()
+    ids = load(widget, rng)
+    panel = widget.layer_panel
     panel._tree.expandAll()
-    ids = [f"f{g}-{i}" for g in range(8) for i in range(60)]
+    filtered = 0
     for step in range(ROUNDS):
-        time = rng.uniform(0, 1_100)
-        view.set_playhead_time(time)
-        panel.set_playhead_time(time)
-        if step % 7 == 0:
-            panel.set_temporal_filter_enabled(bool(rng.getrandbits(1)))
+        # The same call that dragging the Timeline playhead makes.
+        widget.on_time_changed(rng.uniform(0, 1_100))
         if step % 11 == 0:
             panel.select_node(rng.choice(ids))
+        # Selecting a hidden layer turns the filter off, so turn it back on.
+        if step % 7 == 0:
+            panel.set_temporal_filter_enabled(step % 140 != 0)
         if step % 53 == 0:
             panel._tree.expandAll() if rng.getrandbits(1) else panel._tree.collapseAll()
         if step % 97 == 0:
-            model = MapLayerModel(tree(rng))
-            view.set_layer_model(model)
-            panel.set_model(model)
+            ids = load(widget, rng)
         app.processEvents()
+        filtered += panel._temporal_count_button.isChecked()
         if step % 500 == 0:
-            panel.grab()
-            sys.stdout.write(f"step {step}\n")
+            widget.grab()
+            sys.stdout.write(f"step {step}, filter on in {filtered}\n")
             sys.stdout.flush()
-    sys.stdout.write(f"completed {ROUNDS} steps on {app.platformName()}\n")
+    sys.stdout.write(
+        f"completed {ROUNDS} steps on {app.platformName()}, filter on in {filtered}\n"
+    )
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from src.core.map import Map, MapLayerNode
 from src.core.map_layer_tree import feature_node, new_layer_tree, walk
 from src.core.marker import MapFeature
 from src.core.marker_appearance import MARKER_ICON_ID_ATTRIBUTE
-from src.core.mcp_access import AUTHORING_GROUPS, McpFailure
+from src.core.mcp_access import AUTHORING_GROUPS, McpFailure, without_map_details
 from src.services.command_execution import execute_with_history
 from src.services.db_service import DatabaseService
 from src.services.history_service import HistoryService
@@ -756,6 +756,56 @@ def test_colliding_retime_keeps_the_border_date(ai):
     assert result.success and result.data["receipt"]["border_notices"]
     assert ai.db.get_event(event.id).lore_date == 20.0
     assert [r["effective_date"] for r in states(ai, feature.id)] == [10.0, 20.0]
+
+
+def test_without_maps_read_access_no_map_or_feature_is_named(ai):
+    """A border still follows its Event, but its map stays private."""
+    feature = realm(ai, name="Hidden Realm")
+    event = Event("Treaty", 10.0)
+    ai.db.insert_event(event)
+    link = EventBinding(event.id, "start", 0)
+    ai.dated(
+        FeatureGeometryState(
+            feature.id, 10.0, box(0.3, 0.3), 0.4, 0.4, event_binding=link
+        )
+    )
+    ai.auth.set_policy("direct", ["modify"])
+    ai.auth.set_scopes(())
+    op = dict(operation="update_event", **ai.ref("event", event.id), lore_date=20.0)
+
+    def answer(request):
+        found = []
+        # Validation and status calls are spaced apart, as from a real client.
+        caller = ai.auth.sessions["sid"]
+        caller.last_validation = caller.last_status = 0
+        ai.task.finished.connect(found.append)
+        ai.task.run(dict(request, request_id="r"))
+        ai.task.finished.disconnect(found.append)
+        return found[0]["result"]["data"]
+
+    check = ai.request([op])
+    check["tool"] = "validate_changeset"
+    checked = answer(check)
+    text = json.dumps(checked)
+    assert "Coast" not in text and "Hidden Realm" not in text
+    assert "Maps" in checked["timing"]["map_notice"]
+    ai.auth.set_scopes(("maps",))
+    check = ai.request([op])
+    check["tool"] = "validate_changeset"
+    assert "Hidden Realm" in json.dumps(answer(check))
+    ai.auth.set_scopes(())
+    _, _, result = ai.commit(op, confirmation=checked["timing"]["fingerprint"])
+    assert states(ai, feature.id)[0]["effective_date"] == 20.0
+    # The stored receipt stays complete; only what is sent is reduced.
+    receipt = result.data["receipt"]
+    assert "Hidden Realm" in receipt["border_notices"][0]
+    sent = json.dumps(without_map_details(receipt))
+    assert "Coast" not in sent and "Hidden Realm" not in sent
+    replay = ai.request([], "commit")
+    replay["tool"] = "get_changeset_status"
+    replay["arguments"] = dict(world_id="w", idempotency_key="k3")
+    text = json.dumps(answer(replay))
+    assert "border_notices" in text and "Hidden Realm" not in text
 
 
 def test_taken_time_names_the_other_state(ai):

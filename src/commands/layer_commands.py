@@ -21,6 +21,7 @@ from src.core.map_constants import (
     MAP_LAYER_TYPE_PATH,
     MAP_LAYER_TYPE_REGION,
 )
+from src.core.map_layer_tree import walk
 from src.core.map_state import LayerSubtreeSnapshot
 from src.core.marker import Marker
 from src.services.command_artifact_store import CommandArtifactStore
@@ -548,7 +549,9 @@ class SyncFeatureLayersCommand(BaseCommand):
                 else MapLayerNode(name="Root", layer_type=MAP_LAYER_TYPE_GROUP)
             )
             renamed = self._adopt_old_rows(
-                root, {marker.id: key for key, marker in features.items()}
+                root,
+                {marker.id: key for key, marker in features.items()},
+                {node.id for node, _ in walk(root)},
             )
             present, dropped = self._drop_removed(root, set(features))
             missing = [features[key] for key in features if key not in present]
@@ -574,14 +577,24 @@ class SyncFeatureLayersCommand(BaseCommand):
             )
 
     @classmethod
-    def _adopt_old_rows(cls, node: MapLayerNode, ids: dict[str, str]) -> bool:
-        """Give rows that older worlds keyed by feature ID the object ID."""
+    def _adopt_old_rows(
+        cls, node: MapLayerNode, ids: dict[str, str], taken: set[str]
+    ) -> bool:
+        """Give rows that older worlds keyed by feature ID the object ID.
+
+        A feature that already has a row under the object ID keeps that one, which
+        is the row the layer panel shows, and loses the old one.
+        """
         changed = False
-        for child in node.children:
+        for child in list(node.children):
             if child.layer_type in VECTOR_LAYER_TYPES and child.id in ids:
-                child.id = ids[child.id]
+                if ids[child.id] in taken:
+                    node.children.remove(child)
+                else:
+                    child.id = ids[child.id]
+                    taken.add(child.id)
                 changed = True
-            changed = cls._adopt_old_rows(child, ids) or changed
+            changed = cls._adopt_old_rows(child, ids, taken) or changed
         return changed
 
     @classmethod

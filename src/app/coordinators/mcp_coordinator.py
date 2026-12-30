@@ -13,7 +13,13 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 
 from src.core.generation_experiment_names import EXPERIMENT_TOOLS
-from src.core.mcp_access import MEDIA_TOOLS, SHARING_SCOPES, McpFailure, failure
+from src.core.mcp_access import (
+    MEDIA_TOOLS,
+    SHARING_SCOPES,
+    McpFailure,
+    failure,
+    without_map_details,
+)
 from src.services.generation_experiments import GenerationExperiments
 from src.services.mcp_call_log import log_outcome
 from src.services.mcp_compact import record_ids
@@ -242,6 +248,8 @@ class McpCoordinator(QObject):
                     }
                 )
                 self._emit()
+            if receipt and "maps" not in self._scopes:
+                receipt = without_map_details(receipt)
             self._answer(
                 r,
                 {"status": "OK", "data": receipt, "world_id": r["world_id"]}

@@ -106,6 +106,35 @@ SPATIAL_KINDS = (
 )
 
 
+_MAP_CONSEQUENCES = ("border", "map", "map feature")
+_HIDDEN_BORDERS = (
+    "Dated borders or paths that follow these Events are affected. Turn on Maps "
+    "under What assistants can read for details."
+)
+
+
+def without_map_details(data: dict[str, Any]) -> dict[str, Any]:
+    """Keep map and feature names from an assistant that may not read maps.
+
+    Changing an Event date moves linked borders even without that permission, so
+    the assistant still learns that maps are affected.
+    """
+    result = dict(data)
+    timing = result.get("timing")
+    if isinstance(timing, dict):
+        consequences = timing.get("consequences", [])
+        kept = [
+            item for item in consequences if item.get("kind") not in _MAP_CONSEQUENCES
+        ]
+        if len(kept) != len(consequences):
+            result["timing"] = dict(
+                timing, consequences=kept, map_notice=_HIDDEN_BORDERS
+            )
+    if result.get("border_notices"):
+        result["border_notices"] = [_HIDDEN_BORDERS]
+    return result
+
+
 def permitted_operations(
     groups: tuple[str, ...], scopes: tuple[str, ...] = SHARING_SCOPES
 ) -> list[str]:

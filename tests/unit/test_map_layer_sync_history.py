@@ -151,6 +151,23 @@ def test_sync_keeps_old_rows_and_uses_current_names(db_service) -> None:
     assert [n.name for n in default.children] == ["Volcano"]
 
 
+def test_sync_keeps_one_row_when_old_and_new_rows_exist(db_service) -> None:
+    """The row the panel shows wins over the one keyed by feature ID."""
+    old = MapLayerNode(name="old", layer_type="marker", id="row-city", visible=False)
+    new = MapLayerNode(name="new", layer_type="marker", id="city")
+    group = MapLayerNode(name="Group", children=[new])
+    tree = MapLayerNode(name="Root", children=[old, group])
+    db_service.insert_map(
+        Map("Map", "map.png", id="map", attributes={"layers": tree.to_dict()})
+    )
+    db_service.insert_marker(Marker("map", "city", "entity", 0.5, 0.5, id="row-city"))
+
+    assert SyncFeatureLayersCommand("map").execute(db_service).success
+
+    (kept,) = db_service.get_map("map").layers.children
+    assert [(n.id, n.name, n.visible) for n in kept.children] == [("city", "new", True)]
+
+
 def test_sync_of_a_removed_map_is_not_an_error(db_service) -> None:
     """Undo can remove the open map before its last marker refresh."""
     assert SyncFeatureLayersCommand("gone").execute(db_service).success
