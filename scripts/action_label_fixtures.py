@@ -408,6 +408,9 @@ def _workspace_surface() -> QWidget:
         "ai_search_manager",
     ):
         setattr(root, name, Mock())
+    root.status_bar = root.statusBar()
+    root.lbl_world_time = QLabel("World: --", root)
+    root.lbl_playhead_time = QLabel("Playhead: --", root)
     root.toggle_auto_relation_setting = lambda: None
     root.toggle_longform_auto_refresh = lambda: None
     manager = UIManager(root)

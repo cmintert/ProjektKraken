@@ -37,6 +37,7 @@ class WorkspaceCoordinator(QObject):
         self._last_inspector = "entity"
         self._applying = False
         self._ready = False
+        self._suspended = False
         self.collection: dict[str, Any] = {}
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -54,6 +55,28 @@ class WorkspaceCoordinator(QObject):
     def active_id(self) -> str:
         """Return the current stable workspace ID."""
         return str(self.collection.get("active", "overview"))
+
+    @property
+    def ready(self) -> bool:
+        """Return whether the saved workspace has been restored."""
+        return self._ready
+
+    def suspend(self) -> None:
+        """Save the settled layout, then block every write and arrangement change."""
+        self.flush()
+        self._suspended = True
+        self._enable_switching(False)
+
+    def resume(self) -> None:
+        """Allow ordinary workspace use after the caller restored the layout."""
+        self._suspended = False
+        self._enable_switching(True)
+
+    def _enable_switching(self, enabled: bool) -> None:
+        rail = self.shell.activity_bar
+        for action in rail.workspace_actions.values():
+            action.setEnabled(enabled)
+        rail.workspace_menu.setEnabled(enabled)
 
     def restore(self) -> None:
         """Restore after startup composition, before ordinary view refreshes."""
@@ -73,7 +96,7 @@ class WorkspaceCoordinator(QObject):
 
     def activate(self, identifier: str) -> None:
         """Capture the outgoing layout and activate a distinct known destination."""
-        if not self._ready or identifier == self.active_id:
+        if not self._ready or self._suspended or identifier == self.active_id:
             return
         if identifier not in self.collection["entries"]:
             return
@@ -109,11 +132,11 @@ class WorkspaceCoordinator(QObject):
         )
 
     def _layout_changed(self) -> None:
-        if self._ready and not self._applying:
+        if self._ready and not self._applying and not self._suspended:
             self._timer.start()
 
     def _expanded_changed(self, expanded: bool) -> None:
-        if self.collection:
+        if self.collection and not self._suspended:
             self.collection["expanded"] = expanded
             self._refresh_menu()
             self._layout_changed()
@@ -121,7 +144,7 @@ class WorkspaceCoordinator(QObject):
     def flush(self) -> None:
         """Persist the settled active layout; safe before switching and shutdown."""
         self._timer.stop()
-        if not self._ready or self._applying:
+        if not self._ready or self._applying or self._suspended:
             return
         if self.shell.isVisible():
             self.collection["entries"][self.active_id]["layout"] = (
@@ -131,6 +154,8 @@ class WorkspaceCoordinator(QObject):
 
     def save_as(self, name: str) -> str:
         """Create a custom workspace with an independent creation baseline."""
+        if self._suspended:
+            raise ValueError("Exit Capture Mode first.")
         name = self._validate_name(name)
         self.flush()
         identifier = "custom:" + str(uuid.uuid4())
@@ -158,7 +183,7 @@ class WorkspaceCoordinator(QObject):
 
     def rename(self, name: str) -> None:
         """Rename only the active custom workspace."""
-        if self.active_id in BUILTIN_IDS:
+        if self._suspended or self.active_id in BUILTIN_IDS:
             return
         if name.strip() == self.collection["entries"][self.active_id]["name"]:
             return
@@ -169,7 +194,7 @@ class WorkspaceCoordinator(QObject):
     def delete(self) -> None:
         """Delete the active custom entry, retaining all live panel contents."""
         identifier = self.active_id
-        if identifier in BUILTIN_IDS:
+        if self._suspended or identifier in BUILTIN_IDS:
             return
         self.activate("overview")
         del self.collection["entries"][identifier]
@@ -178,6 +203,8 @@ class WorkspaceCoordinator(QObject):
 
     def reset(self) -> None:
         """Reset only this workspace to its factory or custom creation layout."""
+        if self._suspended:
+            return
         self._exit_focus()
         entry = self.collection["entries"][self.active_id]
         entry["layout"] = (
@@ -190,6 +217,8 @@ class WorkspaceCoordinator(QObject):
 
     def manage(self, operation: str) -> None:
         """Collect explicit naming/confirmation before a local management operation."""
+        if self._suspended:
+            return
         if operation in ("save", "rename"):
             initial = (
                 self.collection["entries"][self.active_id]["name"]

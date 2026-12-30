@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 81af1cc2
+**Commit:** 9885e974
 ---
 
 # Changelog
@@ -10,6 +10,13 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Added - 2026-12-30: Capture Mode
+
+- **View → Capture Mode** sizes the window to an exact resolution for screenshots
+  and recordings, with named social media sizes, saved layouts per size and
+  **Ctrl+Shift+F11** to return.
+  Windows only. [KRT-313](https://linear.app/projektkraken/issue/KRT-313)
 
 ### Changed - 2026-12-30: Milestone V requires no packaged build
 

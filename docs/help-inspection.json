@@ -8802,6 +8802,16 @@
       "kind": "semantic control/action"
     },
     {
+      "id": "capture.mode",
+      "topic_id": "workspace.navigation",
+      "target": "help-inspect-capture-mode",
+      "source": "src/app/capture_composition.py",
+      "symbol": "CaptureMenu.__init__",
+      "binding": "capture.mode",
+      "label": "Capture Mode",
+      "kind": "semantic control/action"
+    },
+    {
       "id": "map.stroke-width",
       "topic_id": "map.appearance",
       "target": "help-inspect-map-stroke-width",
@@ -10498,8 +10508,8 @@
     {
       "source": "src/app/ui_manager.py",
       "symbol": "UIManager.create_view_menu",
-      "sha256": "fd0050724e9d4e8d4d28622847c9f6c1250008f443a117f0cf8fa78103efb8c9",
-      "review_note": "KRT-184. Adds visible routes for Authoring Scope and the independent Context Tag policy. Existing panel and zone controls retain their behavior."
+      "sha256": "b5f6a16948b8ef3060c90c3be40093e389b81b7e8c669134ca53b57bf0c734db",
+      "review_note": "KRT-313. Composes View > Capture Mode, explained by capture.mode and the workspace task section. Existing controls retain their behavior."
     },
     {
       "source": "src/app/ui_manager.py",
@@ -12237,8 +12247,8 @@
     {
       "source": "src/gui/dialogs/keyboard_shortcuts_dialog.py",
       "symbol": "KeyboardShortcutsDialog.__init__",
-      "sha256": "a43339c1aa9556507217b14301c2da77842f3569d79c52888ef389636e62c414",
-      "review_note": "KRT-94: reviewed F6/Shift+F6 reference entries; canonical shortcuts and workspace documentation describe the region order and local ownership."
+      "sha256": "d0311b5ddd97a5c390437a62fa729779d51cc63ba755758624b2fb6a2307d820",
+      "review_note": "KRT-313. Lists Exit Capture Mode (Ctrl+Shift+F11), also recorded on the keyboard shortcuts page. Existing entries are unchanged."
     },
     {
       "source": "src/gui/dialogs/keyboard_shortcuts_dialog.py",
@@ -17925,8 +17935,8 @@
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
       "symbol": "WorkspaceCoordinator.activate",
-      "sha256": "ede4c402ccb14f547e2642349f7e48fa62ca28450f1ce75e16b9ec930f2e2559",
-      "review_note": "KRT-108: reviewed layout-only activity navigation, full-name management routes, independent reset and local persistence; canonical workspace explanations describe these effects without implying world mutations."
+      "sha256": "cfaacebf24064db054db4b308690c4d6c60391f42dcf19c97c0a9f25ace51d18",
+      "review_note": "KRT-313. Unchanged in ordinary use. The operation is unavailable only during Capture Mode, which the Capture Mode help and task section state."
     },
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
@@ -17937,32 +17947,32 @@
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
       "symbol": "WorkspaceCoordinator.reset",
-      "sha256": "e648d07f80547a2909dba1f8563a00a477dade89b1d72708ea5da009a4a002ad",
-      "review_note": "KRT-108: reviewed layout-only activity navigation, full-name management routes, independent reset and local persistence; canonical workspace explanations describe these effects without implying world mutations."
+      "sha256": "a4181f62e3a3ea19044f009dc179763f1c505b1f3e91492bc29b77ff31608b42",
+      "review_note": "KRT-313. Unchanged in ordinary use. The operation is unavailable only during Capture Mode, which the Capture Mode help and task section state."
     },
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
       "symbol": "WorkspaceCoordinator.manage",
-      "sha256": "1a938e9e57eca8f3b856fd95495226e8f30845cb6dc996282b25935e9c3a8e6b",
-      "review_note": "KRT-108: reviewed activity/menu separation, accessible full-name menu, collapse/expand wording and icon, safe popup focus restoration, and confirmed layout-only management. Existing workspace Help destinations remain accurate."
+      "sha256": "9632f85d94294af18f9b9e7c1570d2e4b64bd9c35ce29d0fd3130db70b271cfb",
+      "review_note": "KRT-313. Unchanged in ordinary use. The operation is unavailable only during Capture Mode, which the Capture Mode help and task section state."
     },
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
       "symbol": "WorkspaceCoordinator.save_as",
-      "sha256": "49a2053ea4ecc240bb813f69037aad624ffd11b63e265e1786a951feb5de02c7",
-      "review_note": "KRT-108: reviewed layout-only activity navigation, full-name management routes, independent reset and local persistence; canonical workspace explanations describe these effects without implying world mutations."
+      "sha256": "97ba6687b06bdea1825a010cbd555fe8430b276af8325c593d9c16eb9445bd16",
+      "review_note": "KRT-313. Unchanged in ordinary use. The operation is unavailable only during Capture Mode, which the Capture Mode help and task section state."
     },
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
       "symbol": "WorkspaceCoordinator.rename",
-      "sha256": "21ac4049e1d9c84a75313c185c70c7049309374f1f34812aa80923c10efa56d8",
-      "review_note": "KRT-108: reviewed layout-only activity navigation, full-name management routes, independent reset and local persistence; canonical workspace explanations describe these effects without implying world mutations."
+      "sha256": "7546accb84b04ae4ce52993245484335106b547f29b1bf7fe62cacc57035b14f",
+      "review_note": "KRT-313. Unchanged in ordinary use. The operation is unavailable only during Capture Mode, which the Capture Mode help and task section state."
     },
     {
       "source": "src/app/coordinators/workspace_coordinator.py",
       "symbol": "WorkspaceCoordinator.delete",
-      "sha256": "17735831a16e192d7ab637bcec93ab08581d8e5073143a0c65f0092e4e64807f",
-      "review_note": "KRT-108: reviewed layout-only activity navigation, full-name management routes, independent reset and local persistence; canonical workspace explanations describe these effects without implying world mutations."
+      "sha256": "c228591ef81da07addcdcbcb3e8587cfdb9a3c92b1508631074da5d2bd6cc530",
+      "review_note": "KRT-313. Unchanged in ordinary use. The operation is unavailable only during Capture Mode, which the Capture Mode help and task section state."
     },
     {
       "source": "src/gui/workspace/pane_container.py",
@@ -18546,6 +18556,12 @@
       "symbol": "GeometryTimingDialog._build_event_page",
       "sha256": "99360209d34a7bae01ba2268cac5c21808280775d42c0d5abb7ebaca377bb90c",
       "review_note": "KRT-289: Event, start or end, direction and fixed-length offsets only. Explained in Maps."
+    },
+    {
+      "source": "src/app/capture_composition.py",
+      "symbol": "CaptureMenu.__init__",
+      "sha256": "ff282e79469c5bb657e20731aff8be222197438a1777684aca5f17376f3fe0b0",
+      "review_note": "KRT-313. New Capture Mode menu; capture.mode and the workspace task section describe it."
     }
   ],
   "review_status": {

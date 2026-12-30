@@ -115,6 +115,49 @@ session's arrangement becomes Overview. Workspaces are saved on this computer;
 they do not travel with exported worlds. Switching away from Focus writing exits
 that temporary presentation while retaining the draft and caret.
 
+## Capture screenshots and recordings
+
+Capture Mode gives the window an exact size for screenshots and recordings, so
+you can take the same shot again. It works on Windows. Kraken does not record;
+use Snipping Tool or another capture tool and select the window contents below
+the title bar.
+
+1. Choose **View → Capture Mode** and a size.
+2. Arrange the panels. Choose **View → Capture Mode → Save layout to preset** to
+   keep the arrangement for that size.
+3. Capture the window with your capture tool.
+4. Press **Ctrl+Shift+F11** or choose **View → Capture Mode → Exit Capture Mode**.
+
+| Preset | Size in screen pixels |
+| --- | --- |
+| YouTube video, Bluesky landscape 16:9 | 1920 × 1080 |
+| Stories, Reels, TikTok, Shorts, Bluesky video 9:16 | 720 × 1280 |
+| Instagram, Bluesky square post 1:1 | 1080 × 1080 |
+| Instagram, Facebook, Bluesky portrait post 4:5 | 1080 × 1350 |
+| X landscape post 16:9 | 1600 × 900 |
+| YouTube thumbnail, X video 16:9 | 1280 × 720 |
+| Facebook, LinkedIn, Bluesky link preview 1.91:1 | 1200 × 630 |
+
+The names show common uses. Platforms change their recommendations, so check
+theirs if a size matters. Stories, Reels, TikTok and Shorts are usually uploaded
+at 1080 × 1920: enlarge the 720 × 1280 capture afterwards, which makes text a
+little softer.
+
+Choose **Custom size…** to save another size under your own name. Presets
+narrower than 1600 pixels, and portrait and square ones, start with the side
+panels hidden. To return a preset to its default arrangement, choose **Reset
+preset layout**.
+
+The status bar shows only Scope, the World date and the Playhead date, in smaller
+text. Status messages and the AI access indicator are hidden, although AI access
+stays on if it was on. Very long calendar dates can be cut off in narrow sizes.
+
+The title bar shows the current size. If the size does not fit on your screen,
+or the layout needs more room, Kraken says so and stays in the normal window.
+Leaving Capture Mode or closing Kraken restores your window and workspace.
+Workspaces cannot be switched, saved or reset during capture. Presets are saved
+on this computer and do not travel with worlds.
+
 ## Change the theme
 
 1. Open **Settings** and choose **Appearance**.
@@ -804,6 +847,12 @@ This World → Appearance**. The former View launcher is removed.
 **Reset workspace layout** — Confirm before restoring only the active workspace's
 default arrangement. Custom workspaces return to their creation arrangement.
 Other workspaces and world content are retained.
+
+(help-inspect-capture-mode)=
+
+**Capture Mode** — Give the window an exact size for screenshots and recordings,
+save a layout for that size, or return to the normal window with
+**Ctrl+Shift+F11**. World content and your normal workspaces are retained.
 
 (help-inspect-src-app-ui-manager-uimanager-create-layouts-menu-self-layouts-menu)=
 

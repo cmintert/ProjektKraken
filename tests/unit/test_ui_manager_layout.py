@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
-from PySide6.QtWidgets import QLabel, QMenuBar, QWidget
+from PySide6.QtWidgets import QLabel, QMenuBar, QStatusBar, QWidget
 
 from src.app.ui_manager import UIManager
 from src.gui.workspace import WorkspaceShell
@@ -34,6 +34,9 @@ def test_view_panels_menu_tracks_open_and_closed_panels(qtbot):
     qtbot.addWidget(window)
     window.workspace = shell
     window.app_coordinator = MagicMock()
+    window.status_bar = QStatusBar(window)
+    window.lbl_world_time = QLabel(window)
+    window.lbl_playhead_time = QLabel(window)
     manager = UIManager(window)
     menu_bar = QMenuBar()
     qtbot.addWidget(menu_bar)

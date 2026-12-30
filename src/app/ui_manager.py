@@ -219,6 +219,23 @@ class UIManager:
             "src-app-ui-manager-uimanager-create-view-menu-reset-action|workspace.navigation|help-inspect-src-app-ui-manager-uimanager-create-view-menu-reset-action",
         )
         reset_action.triggered.connect(self.reset_layout)
+
+        from src.app.capture_composition import compose_capture
+
+        # Typed loosely: naming these widgets on the window protocol creates an
+        # inference cycle with the window's own construction.
+        window = cast(Any, self.main_window)
+        window.capture_coordinator = compose_capture(
+            window,
+            view_menu,
+            workspace,
+            window.workspace_coordinator,
+            window.status_bar,
+            (window.lbl_world_time, window.lbl_playhead_time),
+            scope.button,
+            [reset_action],
+            lambda: self.focus_writing.exit(restore_focus=False),
+        )
         self.create_layouts_menu(menu_bar)
 
     def _sync_zone_action(self, zone: str, visible: bool) -> None:

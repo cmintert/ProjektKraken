@@ -82,6 +82,10 @@ class ShortcutManager:
     )
     DESELECT = KeyboardShortcut("Deselect/Cancel", "Esc", "Deselect items or cancel")
 
+    EXIT_CAPTURE = KeyboardShortcut(
+        "Exit Capture Mode", "Ctrl+Shift+F11", "Restore the normal window"
+    )
+
     # Map
     MAP_PAN = KeyboardShortcut("Pan Map", "Space", "Hold Space + drag to pan the map")
 

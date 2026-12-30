@@ -89,6 +89,7 @@ from src.gui.workspace import WorkspaceShell
 if TYPE_CHECKING:
     from PySide6.QtCore import QThread
 
+    from src.app.coordinators.capture_coordinator import CaptureCoordinator
     from src.app.coordinators.workspace_coordinator import WorkspaceCoordinator
     from src.services.worker import DatabaseWorker
 
@@ -893,6 +894,7 @@ class MainWindow(QMainWindow):
         logger.debug("Initialization complete")
 
     workspace_coordinator: WorkspaceCoordinator
+    capture_coordinator: CaptureCoordinator
 
     def load_longform_sequence(self) -> None:
         """Loads the longform sequence. Delegates to LongformManager."""
@@ -1117,6 +1119,8 @@ class MainWindow(QMainWindow):
         focus = getattr(getattr(self, "ui_manager", None), "focus_writing", None)
         if focus is not None and focus.active is not None:
             focus.exit(restore_focus=False)
+        # Restore the normal window before any of its state is saved.
+        self.capture_coordinator.exit()
         save_shutdown_state(
             self.saveGeometry(),
             self.workspace_coordinator.flush,

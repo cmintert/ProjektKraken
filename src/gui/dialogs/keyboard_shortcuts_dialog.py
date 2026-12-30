@@ -90,6 +90,7 @@ class KeyboardShortcutsDialog(QDialog):
                 ShortcutManager.NAVIGATE_LINK,
                 ShortcutManager.NEXT_PANEL_REGION,
                 ShortcutManager.PREVIOUS_PANEL_REGION,
+                ShortcutManager.EXIT_CAPTURE,
             ],
         )
 
