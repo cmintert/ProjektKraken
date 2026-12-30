@@ -27,7 +27,7 @@ not push, merge or release.
    tests, Ruff, mypy, the complexity and visual policy checks and the connector
    script on it, and record the results on KRT-308.
 
-Leave KRT-298 open: it closes after the package check in KRT-311. Report each
+Leave KRT-298 open: it closes after the connector check in KRT-311. Report each
 acceptance criterion as met or not met, with the evidence.
 ```
 
@@ -75,29 +75,25 @@ and which to defer, fix them with tests and commit locally. Do not push. Then
 tell me which fixes need a second review, which another session does.
 ```
 
-## 4. Freeze and check the package (KRT-311, Sonnet 5.6)
+## 4. Freeze and check the candidate (KRT-311, Sonnet 5.6)
 
 ```text
-Implement Linear issue KRT-311. Read AGENTS.md,
-docs/developer/release-regression.md and docs/ux/evidence/krt296/README.md first.
-Do not push or release. Work only on disposable copies of worlds.
+Implement Linear issue KRT-311. Read AGENTS.md and
+docs/developer/release-regression.md first. Do not push or release. Work only on
+disposable copies of worlds. No Windows package is built for this milestone.
 
 1. Confirm the checkout is clean and record the commit.
 2. The release regression rejects Microsoft Store Python. If no other Python
    3.13 exists, tell me what you would install and where, and wait.
 3. Run: python -m scripts.preflight release
-4. Build the Windows package with scripts/build_windows_package.ps1 in a fresh
-   environment from packaging/windows/requirements.lock. KRT-296's evidence
-   describes a pycparser hook correction used in the release workflow.
-5. Run: python -m scripts.verify_mcp_connector --authoring --executable
-   <packaged KrakenMCP.exe> --report <new folder>/report.json
-6. On a copy of an old world: upgrade it with the new package, check that an
-   older build refuses it, then check export and restore. Ask me before using
-   any world of mine or downloading an older build.
+4. Run: python -m scripts.verify_mcp_connector --authoring
+   --report <new folder>/report.json
+5. On a copy of an old world: upgrade it with the candidate, check that an older
+   version run from source refuses it, then check export and restore. Ask me
+   before using any world of mine.
 
 If a step fails, stop and report it. A fix changes the candidate, so the steps
-start again from 1. Record the commit, the package path, its SHA-256 and each
-result on KRT-311.
+start again from 1. Record the commit and each result on KRT-311.
 ```
 
 ## 5. Live acceptance (KRT-312, Sonnet 5.6)

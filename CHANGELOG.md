@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 913a006c
+**Commit:** cd7060fa
 ---
 
 # Changelog
@@ -10,6 +10,11 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Changed - 2026-12-30: Milestone V requires no packaged build
+
+- The KRT-311 and KRT-312 runbooks now check and accept the candidate run from
+  source. The release gate keeps its Windows package check.
 
 ### Fixed
 

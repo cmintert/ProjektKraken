@@ -1,16 +1,17 @@
 # Milestone V live acceptance runbook
 
-How to run KRT-312: live acceptance of controlled spatial authoring in the
-packaged app. **You** are the founder. **Agent** is a coding session started with
+How to run KRT-312: live acceptance of controlled spatial authoring in the app
+run from source. No packaged build is required (founder decision, 30 December
+2026). **You** are the founder. **Agent** is a coding session started with
 [prompt 5](milestone-v-prompts.md). The founder alone accepts the result.
 
 ## Before you start
 
 | Who | Do |
 | --- | --- |
-| Agent | Confirm that KRT-311 passed. Unzip its package into a new folder and check the SHA-256. |
-| You | Close every other Kraken window. Start the new `ProjektKraken.exe` and create a world named **Northwatch**. |
-| You | In **Settings Center → Kraken → Integrations**, connect Codex, check that the destination uses this package's `KrakenMCP.exe`, and restart the client. Connect ChatGPT desktop to the same connector. |
+| Agent | Confirm that KRT-311 passed and that the checkout is clean at the commit it recorded. |
+| You | Close every other Kraken window. Start Kraken from that checkout with `start-kraken.cmd` and create a world named **Northwatch**. |
+| You | In **Settings Center → Kraken → Integrations**, connect Codex, check that the destination starts the connector from this checkout, and restart the client. Connect ChatGPT desktop to the same connector. |
 | You | Turn on **Let AI assistants use Kraken**. Select all reads and **Create records**, **Modify records**, **Import images** and **Change maps**. Choose **Apply changes directly**. |
 | You | Choose an **Image folder** that contains only the test workspace. |
 | Agent | Run one `codex exec` call in the test workspace that asks for the shared world. Stop unless it answers **Northwatch**. |
@@ -49,8 +50,8 @@ from the cost per transfer.
 
 ## Record
 
-The agent writes `docs/ux/evidence/krt312/README.md` with the commit, package
-SHA-256, client names and versions, and this table. Use **passed**, **failed** or
+The agent writes `docs/ux/evidence/krt312/README.md` with the commit, client
+names and versions, and this table. Use **passed**, **failed** or
 **not run**. Leave nothing blank.
 
 | Step | Codex, direct | Codex, review | ChatGPT desktop | By hand | Notes |
@@ -68,7 +69,7 @@ Mark a column **not run** where the step does not use it.
 
 ## Close
 
-1. Fix each failure and repeat the affected steps on a rebuilt candidate, or
+1. Fix each failure and repeat the affected steps on a new candidate, or
    defer it with the founder's agreement and note the issue.
 2. Turn AI access off and keep the Northwatch world as evidence.
 3. When the founder accepts the result, close KRT-190 and the project.
