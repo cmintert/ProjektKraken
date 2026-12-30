@@ -21,6 +21,7 @@ northwatch-demo
 :maxdepth: 1
 :caption: Verification evidence
 
+evidence/krt309/README
 evidence/krt296/README
 evidence/krt283/README
 evidence/krt290/README

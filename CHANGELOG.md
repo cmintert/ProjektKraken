@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 702136a1
+**Commit:** efdb3fee
 ---
 
 # Changelog
@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
   source. The release gate keeps its Windows package check.
 
 ### Fixed
+
+- *(2026-12-30)* **Strict documentation build**. The workload measurement record is now listed in the documentation index, so the release build no longer fails on it. [KRT-311](https://linear.app/projektkraken/issue/KRT-311)
 
 - *(2026-12-30)* **Maps with many features open quickly**. Kraken recalculated the visibility of every layer after each feature it loaded, so a map with 500 features took about 9 seconds to open and one with 1,000 about 40. It now does this once. [KRT-309](https://linear.app/projektkraken/issue/KRT-309)
 
