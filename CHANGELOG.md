@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** 9885e974
+**Commit:** 85e9f66b
 ---
 
 # Changelog
@@ -10,6 +10,12 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Changed - 2026-12-30: Edit Base Geometry from the context menu
+
+- **Edit Base Geometry** is a top-level action when you right-click a region or
+  path, and in **Feature actions**, at any viewing date. Before, it was only
+  reachable through **Manage historical borders/paths…**.
 
 ### Added - 2026-12-30: Capture Mode
 

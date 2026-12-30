@@ -395,7 +395,33 @@ def test_restricted_capability_vocabulary(kind):
     assert [
         action.action_id
         for action in feature_actions(FeatureContext(kind, outside_date=True))
-    ] == ["properties", "lock", "jump", "validity", "layers"]
+    ] == ([] if kind == "marker" else ["base_geometry"]) + [
+        "properties",
+        "lock",
+        "jump",
+        "validity",
+        "layers",
+    ]
+
+
+@pytest.mark.parametrize("kind", ["path", "region"])
+@pytest.mark.parametrize("outside_date", [False, True])
+def test_base_geometry_is_a_top_level_menu_action(
+    feature_map, qtbot, kind, outside_date
+):
+    add_feature(feature_map, kind)
+    if outside_date:
+        feature_map.feature_actions.panel.feature_node("target").start_date = 10.0
+        feature_map.get_layer_model().temporal_state_changed.emit()
+        feature_map.view.set_playhead_time(0.0)
+    select_layer(feature_map, "target", qtbot)
+    menu = open_toolbar_menu(feature_map, qtbot)
+    action = next(a for a in menu.actions() if a.data() == "base_geometry")
+    assert action.text() == "Edit Base Geometry" and action.isEnabled()
+    with qtbot.waitSignal(feature_map.feature_base_geometry_edit_requested) as signal:
+        action.trigger()
+    assert signal.args == ["target"]
+    menu.close()
 
 
 def test_event_and_raster_marker_capabilities():

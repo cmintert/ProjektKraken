@@ -207,6 +207,7 @@ class MapWidget(
     feature_style_changed = Signal(str, dict)  # marker_id, new style
     feature_geometry_changed = Signal(str, object)  # marker_id, new geometry
     feature_geometry_edit_requested = Signal(str)
+    feature_base_geometry_edit_requested = Signal(str)
     feature_geometry_manage_requested = Signal(str)
     feature_geometry_apply_requested = Signal()
     feature_geometry_cancel_requested = Signal()
@@ -1252,6 +1253,9 @@ class MapWidget(
         # Strips above the map resize it without resizing this widget.
         self.view.viewport_resized.connect(
             lambda _event: self._update_map_edit_action_position()
+        )
+        self.view.feature_base_geometry_edit_requested.connect(
+            self.feature_base_geometry_edit_requested.emit
         )
         self.view.feature_geometry_edit_requested.connect(
             self.feature_geometry_edit_requested.emit

@@ -247,6 +247,7 @@ class FeatureGeometryCoordinator(QObject):
         widget = self._window.map_widget
         widget.feature_geometry_edit_requested.connect(self.start_edit_at_playhead)
         widget.feature_geometry_manage_requested.connect(self.manage_states)
+        widget.feature_base_geometry_edit_requested.connect(self.start_base_edit)
         widget.feature_geometry_apply_requested.connect(self.apply_edit)
         widget.feature_geometry_cancel_requested.connect(self.cancel_edit)
         widget.view.feature_geometry_preview_changed.connect(self.on_preview_changed)
@@ -397,6 +398,31 @@ class FeatureGeometryCoordinator(QObject):
         )
 
     @Slot(str)
+    def start_base_edit(self, object_id: str) -> None:
+        """Edit the undated Base Geometry, whatever the playhead shows."""
+        located = self._find_marker(object_id)
+        if located is None:
+            return
+        map_id, marker_id, snapshot = located
+        self._start_base_session(
+            map_id, marker_id, snapshot, self.states_for_marker(map_id, marker_id)
+        )
+
+    def _start_base_session(
+        self,
+        map_id: str,
+        marker_id: str,
+        snapshot: dict[str, Any],
+        states: list[dict[str, Any]],
+    ) -> None:
+        base_target = {
+            "geometry": copy.deepcopy(snapshot.get("geometry") or []),
+            "anchor_x": float(snapshot["x"]),
+            "anchor_y": float(snapshot["y"]),
+        }
+        self._start_session(map_id, marker_id, snapshot, "base", base_target, states)
+
+    @Slot(str)
     def manage_states(self, object_id: str) -> None:
         """Open the calendar-aware Base and dated-state management dialog."""
         located = self._find_marker(object_id)
@@ -450,14 +476,7 @@ class FeatureGeometryCoordinator(QObject):
             return
         action, state_id, timing = dialog.selected_action
         if action == "edit_base":
-            base_target = {
-                "geometry": copy.deepcopy(snapshot.get("geometry") or []),
-                "anchor_x": float(snapshot["x"]),
-                "anchor_y": float(snapshot["y"]),
-            }
-            self._start_session(
-                map_id, marker_id, snapshot, "base", base_target, states
-            )
+            self._start_base_session(map_id, marker_id, snapshot, states)
             return
         selected = next(
             (state for state in states if str(state["id"]) == state_id), None

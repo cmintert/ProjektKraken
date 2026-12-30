@@ -422,6 +422,7 @@ class _Timeline(QObject):
 class _Widget(QObject):
     feature_geometry_edit_requested = Signal(str)
     feature_geometry_manage_requested = Signal(str)
+    feature_base_geometry_edit_requested = Signal(str)
     feature_geometry_apply_requested = Signal()
     feature_geometry_cancel_requested = Signal()
     map_selected = Signal(str)
@@ -609,6 +610,33 @@ def test_base_apply_updates_cache_before_future_playhead_changes() -> None:
 
     assert window.map_widget.updates[-1][1][0]["x"] == 0.4
     assert not window.map_widget.edit_visible
+
+
+def test_base_edit_request_ignores_dated_state_at_playhead() -> None:
+    window = _Window()
+    coordinator = FeatureGeometryCoordinator(window)
+    coordinator.bind_ui()
+    coordinator.on_markers_ready("map", [_marker_snapshot()])
+    state = {
+        "id": "state",
+        "marker_id": "marker",
+        "effective_date": 100.0,
+        "geometry": [{"x": 0.5, "y": 0.5}, {"x": 0.7, "y": 0.7}],
+        "anchor_x": 0.6,
+        "anchor_y": 0.6,
+        "created_at": 1.0,
+        "modified_at": 1.0,
+    }
+    coordinator.on_states_ready("map", [state])
+    window.timeline.time = 100.0
+    commands = []
+    window.command_requested.connect(commands.append)
+
+    window.map_widget.feature_base_geometry_edit_requested.emit("object")
+    coordinator.apply_edit()
+
+    assert len(commands) == 1
+    assert isinstance(commands[0], UpdateFeatureBaseGeometryCommand)
 
 
 def test_failed_geometry_apply_keeps_session_editable() -> None:

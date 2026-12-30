@@ -49,6 +49,7 @@ class FeatureContext:
     can_reset_anchor: bool = False
     can_reset_size: bool = False
     can_jump: bool = True
+    hidden_by_date_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,25 @@ def feature_actions(context: FeatureContext) -> tuple[FeatureAction, ...]:
         FeatureAction("properties", "Feature properties…"),
         FeatureAction("lock", "Lock"),
     ]
+    available = context.canvas_available
+    reason = "Show this feature on the map to edit it" if not available else ""
+    # Base Geometry is undated, so the feature's dates do not restrict it.
+    base = (
+        [
+            FeatureAction(
+                "base_geometry",
+                "Edit Base Geometry",
+                enabled=available or context.hidden_by_date_only,
+                reason="" if context.hidden_by_date_only else reason,
+            )
+        ]
+        if context.kind in {"path", "region"}
+        else []
+    )
     if context.outside_date:
         return tuple(
-            common
+            base
+            + common
             + [
                 FeatureAction(
                     "jump",
@@ -86,8 +103,6 @@ def feature_actions(context: FeatureContext) -> tuple[FeatureAction, ...]:
                 FeatureAction("layers", "Show in Layers"),
             ]
         )
-    available = context.canvas_available
-    reason = "Show this feature on the map to edit it" if not available else ""
     if context.kind in {"path", "region"}:
         part = "border" if context.kind == "region" else "path"
         history = "borders" if context.kind == "region" else "paths"
@@ -98,6 +113,7 @@ def feature_actions(context: FeatureContext) -> tuple[FeatureAction, ...]:
                 enabled=available,
                 reason=reason,
             ),
+            *base,
             FeatureAction(
                 "style", "Edit appearance…", enabled=available, reason=reason
             ),
@@ -204,6 +220,7 @@ _INSPECTION_ACTIONS = {
     "validity": "feature.validity|map.visibility|help-inspect-feature-validity",
     "layers": "feature.layers|map.layers|help-inspect-feature-layers",
     "geometry": "feature.geometry|map.historical-geometry|help-inspect-feature-geometry",
+    "base_geometry": "feature.base_geometry|map.historical-geometry|help-inspect-feature-base-geometry",
     "style": "feature.style|map.appearance|help-inspect-feature-style",
     "history": "feature.history|map.historical-geometry|help-inspect-feature-history",
     "neighbor": "feature.neighbor|map.features|help-inspect-neighbor-region",
@@ -402,6 +419,8 @@ class FeatureActionPresenter(QObject):
                 outside_date=context.outside_date
                 or not self.panel.feature_valid(node.id),
                 can_jump=self.panel.feature_jump_available(node.id),
+                hidden_by_date_only=not item.isVisible()
+                and self.view.is_visible_ignoring_dates(node.id),
             )
         return context
 

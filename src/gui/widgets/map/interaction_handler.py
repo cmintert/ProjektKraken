@@ -176,6 +176,9 @@ class InteractionHandler:
             "geometry": lambda: self._view.feature_geometry_edit_requested.emit(
                 item.marker_id
             ),
+            "base_geometry": lambda: (
+                self._view.feature_base_geometry_edit_requested.emit(item.marker_id)
+            ),
             "history": lambda: self._view.feature_geometry_manage_requested.emit(
                 item.marker_id
             ),

@@ -8412,6 +8412,16 @@
       "kind": "FeatureAction"
     },
     {
+      "id": "feature.base_geometry",
+      "topic_id": "map.historical-geometry",
+      "target": "help-inspect-feature-base-geometry",
+      "source": "src/gui/widgets/map/feature_actions.py",
+      "symbol": "populate_feature_menu",
+      "binding": "descriptor.action_id=base_geometry",
+      "label": "base_geometry",
+      "kind": "FeatureAction"
+    },
+    {
       "id": "feature.style",
       "topic_id": "map.appearance",
       "target": "help-inspect-feature-style",
@@ -14557,8 +14567,8 @@
     {
       "source": "src/gui/widgets/map/feature_actions.py",
       "symbol": "FeatureActionPresenter.context",
-      "sha256": "1c812a9bc75a39e6046d00f6395411c2fca86bfcbac4121c7190ca3dec655f96",
-      "review_note": "KRT-111: The shared Feature actions route now disables date navigation when the inherited window has no guaranteed witness; the reason is explicit and all other selection guards remain."
+      "sha256": "da680a48d52f7141f395310e167e7e5f56a2203b2657a62925451c6cf4382e56",
+      "review_note": "A feature hidden only by its dates still offers Edit Base Geometry from Layers; the maps guide says any viewing date."
     },
     {
       "source": "src/gui/widgets/map/feature_actions.py",
@@ -14659,8 +14669,8 @@
     {
       "source": "src/gui/widgets/map/interaction_handler.py",
       "symbol": "InteractionHandler.execute_feature_action",
-      "sha256": "66d5ed35b1ec6950b8727af277d14878e454a3af43ebc321332573052da14ad7",
-      "review_note": "KRT-164: context-menu neighboring-region intent uses the same view signal as the visible selected-feature route; no direct geometry mutation or save."
+      "sha256": "6cbee49d8c7af544fcb9183d09c5b8a2e5c0de090f1dbdde2012a8729f05ae41",
+      "review_note": "Edit Base Geometry routes to its own view signal; explained at help-inspect-feature-base-geometry and in Dated path and region geometry."
     },
     {
       "source": "src/gui/widgets/map/interaction_handler.py",
@@ -15775,8 +15785,8 @@
     {
       "source": "src/gui/widgets/map_widget.py",
       "symbol": "MapWidget._connect_view_signals",
-      "sha256": "d40cd9f440e79f591a86d06400a19760c01c1753234465db6a4c2ac043c97d9a",
-      "review_note": "KRT-282 repositions Confirm and Cancel when a strip resizes the map. No action or wording changes, so existing explanations remain accurate."
+      "sha256": "447f3a8f69b2b3be48365e0472e952300c505ec3e78b93c39d191729776a9be9",
+      "review_note": "Forwards the Edit Base Geometry intent unchanged; no existing control or wording changes."
     },
     {
       "source": "src/gui/widgets/map_widget.py",
@@ -18260,8 +18270,8 @@
     {
       "source": "src/gui/widgets/map/feature_actions.py",
       "symbol": "feature_actions",
-      "sha256": "59942bd7a675726c5ec3bdab84d02dc8e87f23a0593160c70a2a6d2e6f52ce62",
-      "review_note": "KRT-164: visible Draw neighboring region is region-only and follows the shared lock/date/canvas eligibility. New canonical maps task documents source preservation and retained creation."
+      "sha256": "fcb1c00b20f0c10502ff04c487b9d09cd2557e7cd6b17fa39c7b76da26e6dc3e",
+      "review_note": "Adds top-level Edit Base Geometry for paths and regions at any viewing date; help-inspect-feature-base-geometry and the maps guide describe it."
     },
     {
       "source": "src/gui/widgets/map/map_layer_panel.py",

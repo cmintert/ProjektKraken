@@ -247,6 +247,7 @@ class MapGraphicsView(QGraphicsView):
     feature_geometry_preview_changed = Signal(str, object)
     feature_geometry_changed = Signal(str, object)
     feature_geometry_edit_requested = Signal(str)
+    feature_base_geometry_edit_requested = Signal(str)
     feature_geometry_manage_requested = Signal(str)
     feature_geometry_cancel_requested = Signal()
     temporal_validity_requested = Signal(str)
@@ -2022,6 +2023,18 @@ class MapGraphicsView(QGraphicsView):
         if node is None:
             return True
         return self._layer_model.temporal_validity(node, at_date=at_date).valid
+
+    def is_visible_ignoring_dates(self, marker_id: str) -> bool:
+        """Return whether only dates could be keeping this feature off the map."""
+        if self._layer_model is None:
+            return True
+        return bool(
+            self._layer_model.compute_visibility(
+                self._get_current_zoom_level(),
+                current_time=None,
+                fit_zoom_level=self._fit_zoom_level,
+            ).get(marker_id, True)
+        )
 
     def _apply_effective_layer_visibility(self) -> None:
         """Apply manual, ancestor, zoom, and temporal visibility together."""

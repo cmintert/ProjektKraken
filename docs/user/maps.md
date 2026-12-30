@@ -205,9 +205,11 @@ undoable operation.
 The latest applicable state remains in effect until the next state. Shapes switch at
 their dates; they do not gradually morph.
 
-Use **Manage historical borders…** or **Manage historical paths…** to edit Base
-Geometry, change when a state applies or delete a dated state. Deleting a state reveals
-the preceding shape.
+To change the undated shape, right-click the region or path and choose **Edit Base
+Geometry**. It is also in **Feature actions**, at any viewing date.
+
+Use **Manage historical borders…** or **Manage historical paths…** to change when a
+state applies or delete a dated state. Deleting a state reveals the preceding shape.
 
 **Example:** To record a border change in 962, go to the intended date in 962 and edit
 the border there. Earlier dates keep their earlier shape.
@@ -1929,6 +1931,11 @@ Reveal the selected feature in Layers without changing its saved content.
 
 Prepare a working copy of the border or path at the viewed date. Confirm saves it;
 Cancel discards it.
+
+(help-inspect-feature-base-geometry)=
+
+Prepare a working copy of the undated Base Geometry, whatever date you are viewing.
+Confirm saves it; Cancel discards it.
 
 (help-inspect-feature-style)=
 
