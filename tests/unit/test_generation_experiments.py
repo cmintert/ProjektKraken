@@ -261,3 +261,20 @@ def test_restricted_provider_disables_redirects():
         allow_redirects=False,
         json={},
     )
+
+
+@pytest.mark.parametrize("maps", [True, False])
+def test_prepared_request_carries_maps_read_access(experiments, tmp_path, maps):
+    from scripts.grounding_cases import seed
+
+    path = tmp_path / "case.kraken"
+    case = seed(path, 0)
+    entry = experiments._prepare(
+        case["snapshot"],
+        dict(case["args"], grounding_variant="E"),
+        str(path),
+        {"_embedding": {"provider": "offline"}},
+        maps=maps,
+    )
+
+    assert entry["request"]["include_maps"] is maps

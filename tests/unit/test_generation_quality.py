@@ -149,6 +149,7 @@ def test_generation_evidence_omits_maps_without_maps_read_access() -> None:
     context = EntityAuthoringContext(
         entity_id="e",
         map_appearances=(appearance,),
+        omitted_counts=(("map_appearances", 18), ("tags", 2)),
     )
 
     kept = select_entity_evidence(context, include_undated=True)
@@ -156,3 +157,36 @@ def test_generation_evidence_omits_maps_without_maps_read_access() -> None:
 
     assert kept.map_appearances == (appearance,)
     assert hidden.map_appearances == ()
+    assert hidden.omitted_counts == (("tags", 2),)
+
+
+@pytest.mark.parametrize("include_maps", [True, False])
+def test_generation_worker_applies_maps_read_access(monkeypatch, include_maps):
+    from src.core.ai_generation import GenerationRequest
+    from src.core.authoring_context import (
+        ContextMapAppearance,
+        EntityAuthoringContext,
+    )
+    from src.services.generation_worker import GenerationWorker
+    from src.services.prompt_builder import EVIDENCE_MARKERS
+
+    appearance = ContextMapAppearance("m", "Secret Coast", "point", None, ())
+    context = EntityAuthoringContext(entity_id="e", map_appearances=(appearance,))
+    monkeypatch.setattr(
+        GenerationWorker, "_lookup_entity_context", lambda self: context
+    )
+    request = GenerationRequest(
+        {"system": "s", "user": EVIDENCE_MARKERS["authoring"]},
+        target_id="e",
+        db_path="patched-lookup",
+        object_type="entity",
+        rag_enabled=False,
+        authoring_context_enabled=True,
+        include_undated=True,
+        include_maps=include_maps,
+    )
+    worker = GenerationWorker(None, {}, 512, 0.7, request=request)
+
+    prompt = worker.prepare_context().prompt
+
+    assert ("Secret Coast" in prompt["user"]) is include_maps

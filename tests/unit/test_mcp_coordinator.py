@@ -2,6 +2,8 @@
 
 import asyncio
 import threading
+from functools import partial
+from unittest.mock import MagicMock
 
 import pytest
 from PySide6.QtCore import QMetaObject, Qt, QThread
@@ -379,3 +381,42 @@ def test_semantic_recovery_is_only_shown_when_needed(
     assert form.prepare_button.isHidden() is (semantic_state != "unavailable")
     assert semantic_state in form.semantic.text() and not form.semantic.isHidden()
     assert "automatically" in form.scope_boxes["semantic"].toolTip()
+
+
+def _delivering(scopes, tool):
+    """Enough of a coordinator to deliver one worker answer."""
+    coordinator = MagicMock()
+    coordinator._scopes = scopes
+    coordinator._lore_epoch = 1
+    coordinator._activity = []
+    coordinator._experiment_verifications = {}
+    coordinator._experiment_preparations = {}
+    coordinator._requests = {"r": (tool, 0.0, 1)}
+    coordinator._context.return_value = coordinator._session.world
+    coordinator._session.expired.return_value = False
+    coordinator._record_ids.return_value = []
+    coordinator._withhold_maps = partial(McpCoordinator._withhold_maps, coordinator)
+    return coordinator
+
+
+def test_delivery_withholds_maps_after_access_narrows():
+    coordinator = _delivering((), "submit_changeset")
+    data = {"border_notices": ["Coast"], "map_changes": [{"name": "Hidden Realm"}]}
+    response = {"request_id": "r", "result": {"status": "OK", "data": data}}
+
+    McpCoordinator._completed(coordinator, response)
+
+    sent = coordinator._session.complete.call_args.args[0]
+    assert "Coast" not in str(sent) and "Hidden Realm" not in str(sent)
+
+
+@pytest.mark.parametrize("scopes,maps", [(("maps",), True), ((), False)])
+def test_experiment_preparation_receives_maps_access(scopes, maps):
+    coordinator = _delivering(scopes, "prepare_generation_experiment")
+    coordinator._experiment_preparations = {"r": ("e1", {})}
+    coordinator._experiment_result.return_value = {"status": "OK", "data": {}}
+    response = {"request_id": "r", "result": {"revision": "1"}}
+
+    McpCoordinator._completed(coordinator, response)
+
+    assert coordinator._experiments.prepare.call_args.kwargs["maps"] is maps

@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-30
-**Commit:** e10d9098
+**Commit:** 81af1cc2
 ---
 
 # Changelog
@@ -17,6 +17,10 @@ All notable changes to this project will be documented in this file.
   source. The release gate keeps its Windows package check.
 
 ### Fixed
+
+- *(2026-12-30)* **Map placement counts need Maps access**. A generation experiment without Maps read access no longer says how many map placements were left out. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
+
+- *(2026-12-30)* **Review follow-up**. Both grounding benchmark scripts run again, and the Maps permission and repeated-row fixes now have tests that fail without them. [KRT-310](https://linear.app/projektkraken/issue/KRT-310)
 
 - *(2026-12-30)* **Help review for the toolbar fix**. Recorded that the "More actions" explanation still applies, so the release check passes. [KRT-316](https://linear.app/projektkraken/issue/KRT-316)
 

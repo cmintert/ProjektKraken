@@ -1,5 +1,7 @@
 """Layer upkeep during a marker refresh must not touch undo history (KRT-307)."""
 
+from functools import partial
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -255,3 +257,14 @@ def test_loading_markers_applies_layer_state_once(screen, tmp_path) -> None:
     assert not view.markers["e0"].isVisible()
     assert view.markers["e2"].isVisible()
     assert view.markers["e1"].is_locked
+
+
+def test_repeated_saved_rows_request_a_repair():
+    rows = [MapLayerNode(id="a", name="A", layer_type="marker") for _ in range(2)]
+    root = MapLayerNode(id="root", name="Root", layer_type="group", children=rows)
+    handler = MagicMock()
+    handler._requested_rows = None
+    handler._map_widget.maps_data = [SimpleNamespace(id="map", layers=root)]
+    handler._saved_feature_rows = partial(MapHandler._saved_feature_rows, handler)
+
+    assert MapHandler._rows_need_sync(handler, "map", {"a"})
