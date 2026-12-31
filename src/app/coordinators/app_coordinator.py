@@ -127,7 +127,7 @@ class AppCoordinator(QObject):
         window = self.main_window
         self.sample_world = SampleWorldCoordinator(
             window,
-            lambda: getattr(window.current_world, "path", None),
+            lambda: str(getattr(window.current_world, "name", "")),
             lambda reason, proceed: self.settings.request_world_transition(
                 lambda: self.map_edits.request_transition(reason, proceed)
             ),

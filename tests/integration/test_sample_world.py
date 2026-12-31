@@ -1,6 +1,7 @@
 """Verify the shipped sample from archive to the next start."""
 
 import json
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
@@ -85,6 +86,29 @@ def test_an_unrelated_folder_is_never_replaced(archive, worlds):
     assert [path.name for path in occupied.iterdir()] == ["keep.txt"]
 
 
+def test_another_complete_world_is_not_opened_as_the_sample(archive, worlds):
+    other = install_sample_world(archive, worlds)
+    other.manifest.name = "My own world"
+    other.save_manifest()
+    with pytest.raises(SampleWorldError):
+        install_sample_world(archive, worlds)
+
+
+def test_losing_an_installation_race_opens_the_winner(archive, worlds):
+    rename = Path.rename
+
+    def lose(self, target):
+        monkey.undo()
+        install_sample_world(archive, worlds)
+        return rename(self, target)
+
+    with pytest.MonkeyPatch.context() as monkey:
+        monkey.setattr(Path, "rename", lose)
+        world = install_sample_world(archive, worlds)
+    assert world.name == SAMPLE_WORLD_NAME
+    assert [path.name for path in worlds.iterdir()] == [SAMPLE_WORLD_NAME]
+
+
 def test_a_damaged_archive_leaves_nothing_behind(worlds, tmp_path):
     broken = tmp_path / "broken.zip"
     with ZipFile(broken, "w") as bundle:
@@ -110,7 +134,7 @@ def coordinator(qtbot, archive, worlds):
     transitions = []
     subject = SampleWorldCoordinator(
         window,
-        lambda: worlds / "Mine",
+        lambda: "Mine",
         lambda reason, proceed: transitions.append(proceed),
     )
     with (
@@ -157,6 +181,19 @@ def test_a_failed_install_keeps_kraken_open(coordinator, worlds):
         transitions[0]()
     warning.assert_called_once()
     assert QSettings().value(SETTINGS_ACTIVE_DB_KEY) == "Mine"
+    window.close.assert_not_called()
+
+
+def test_an_unsaved_selection_keeps_kraken_open(coordinator):
+    subject, window, transitions = coordinator
+    with (
+        patch.object(subject, "_confirm", return_value=True),
+        patch(f"{MODULE}.QMessageBox.warning") as warning,
+        patch(f"{MODULE}.QSettings.status", return_value="AccessError", create=True),
+    ):
+        subject.open_sample()
+        transitions[0]()
+    warning.assert_called_once()
     window.close.assert_not_called()
 
 

@@ -2,10 +2,10 @@
 
 import logging
 from collections.abc import Callable
-from pathlib import Path
 
 from PySide6.QtCore import QObject, QSettings, Slot
 from PySide6.QtWidgets import QMessageBox, QWidget
+from shiboken6 import isValid
 
 from src.core.paths import ensure_worlds_directory
 from src.gui.constants import SETTINGS_ACTIVE_DB_KEY
@@ -28,19 +28,19 @@ class SampleWorldCoordinator(QObject):
     def __init__(
         self,
         window: QWidget,
-        current_world_path: Callable[[], Path | None],
+        current_world_name: Callable[[], str],
         request_transition: Transition,
     ) -> None:
         """Keep the window and the two decisions this feature needs.
 
         Args:
             window: Main window, used as dialog parent and closed on acceptance.
-            current_world_path: Returns the folder of the open world.
+            current_world_name: Returns the name of the open world.
             request_transition: Protects unfinished work before a world change.
         """
         super().__init__(window)
         self._window = window
-        self._current_world_path = current_world_path
+        self._current_world_name = current_world_name
         self._request_transition = request_transition
 
     def is_available(self) -> bool:
@@ -49,8 +49,7 @@ class SampleWorldCoordinator(QObject):
 
     def is_open(self) -> bool:
         """Return whether the sample is the world on screen."""
-        path = self._current_world_path()
-        return path is not None and path.name == SAMPLE_WORLD_NAME
+        return self._current_world_name() == SAMPLE_WORLD_NAME
 
     @Slot()
     def open_sample(self) -> None:
@@ -85,7 +84,13 @@ class SampleWorldCoordinator(QObject):
         return box.clickedButton() is accept
 
     def _switch(self) -> None:
-        """Install the sample, record it as the active world and close."""
+        """Install the sample, record it as the active world and close.
+
+        The selection stands even if the user then keeps Kraken open to finish
+        something, as it does after World Manager's Select & Restart.
+        """
+        if not isValid(self._window):
+            return
         archive = find_sample_archive()
         try:
             if archive is None:
@@ -98,5 +103,15 @@ class SampleWorldCoordinator(QObject):
         storage = WorldStorageSettings()
         storage.register_world_path(world.path)
         storage.set_active_world_path(world.path)
-        QSettings().setValue(SETTINGS_ACTIVE_DB_KEY, world.name)
+        settings = QSettings()
+        settings.setValue(SETTINGS_ACTIVE_DB_KEY, world.name)
+        settings.sync()
+        if settings.status() != QSettings.Status.NoError:
+            QMessageBox.warning(
+                self._window,
+                "Sample World Not Selected",
+                "Kraken could not save the choice of world. The sample is in your "
+                "worlds folder. Select it in File > Manage Databases.",
+            )
+            return
         self._window.close()

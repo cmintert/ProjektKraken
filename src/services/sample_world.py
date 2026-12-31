@@ -46,12 +46,7 @@ def install_sample_world(archive: Path, worlds_dir: Path) -> World:
     """
     destination = worlds_dir / SAMPLE_WORLD_NAME
     if destination.exists():
-        world = World.load(destination)
-        if world is None:
-            raise SampleWorldError(
-                f"This folder exists but is not a complete world:\n{destination}"
-            )
-        return world
+        return _load_installed(destination)
 
     try:
         with TemporaryDirectory(prefix=".sample-", dir=worlds_dir) as staging:
@@ -65,15 +60,27 @@ def install_sample_world(archive: Path, worlds_dir: Path) -> World:
             manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
             if World.load(staged) is None:
                 raise SampleWorldError("The sample world in this copy is incomplete.")
-            staged.rename(destination)
+            try:
+                staged.rename(destination)
+            except OSError:
+                # Another Kraken window may have installed the sample meanwhile.
+                if not destination.exists():
+                    raise
     except SampleWorldError:
         raise
     except Exception as exc:
         logger.exception("Could not install the sample world")
         raise SampleWorldError(f"The sample could not be unpacked: {exc}") from exc
 
-    installed = World.load(destination)
-    if installed is None:
-        raise SampleWorldError("The sample world could not be read after unpacking.")
     logger.info("Installed sample world at %s", destination)
-    return installed
+    return _load_installed(destination)
+
+
+def _load_installed(destination: Path) -> World:
+    """Open the sample's folder, refusing anything else that uses its name."""
+    world = World.load(destination)
+    if world is None or world.name != SAMPLE_WORLD_NAME:
+        raise SampleWorldError(
+            f"This folder exists but does not hold the sample world:\n{destination}"
+        )
+    return world
