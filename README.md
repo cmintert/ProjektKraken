@@ -95,14 +95,6 @@ You decide what happens and why. Kraken helps you document, structure, and
 explore it. Optional AI tools can help draft descriptions for you to review;
 Kraken does not simulate what happens next.
 
-## Try it yourself
-
-The [Northwatch tutorial](docs/user/northwatch-tutorial.md) demonstrates a changing
-setting: an army moves, borders shift, and leadership changes.
-
-To create the sample world from a source checkout, follow the
-[Northwatch setup guide](docs/ux/northwatch-demo.md#recreate-the-sample-for-maintainers).
-
 ## Download
 
 **Projekt Kraken v0.30.0 Beta 1 — Windows x64**
