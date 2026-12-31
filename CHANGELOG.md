@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-31
-**Commit:** 20ec2cd2
+**Commit:** 98deab49
 ---
 
 # Changelog
@@ -17,6 +17,11 @@ All notable changes to this project will be documented in this file.
   version 0.30.0.
 
 ### Maintenance
+
+- *(2026-12-31)* **README opening**. The GitHub page now opens with what Kraken
+  does, a clip of a border following an army, and a note on download size, the
+  unsigned app and AI assistance. A 0.30 screenshot replaces the 0.20 one, and
+  the metadata block that GitHub showed as a heading is gone.
 
 - *(2026-12-31)* **Release skill**. The version bump skill now lists every file
   to update, builds with `python -m PyInstaller`, runs the full regression and a

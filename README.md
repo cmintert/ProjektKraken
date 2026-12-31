@@ -1,27 +1,33 @@
-﻿---
-project: ProjektKraken
-document: Main Project README
-last_updated: 2026-10-30
----
-
 # Projekt Kraken
 
-**Plan events. Explore connections. See what changes over time.**
+**A free worldbuilding app for worlds that change over time.**
 
-Projekt Kraken is a desktop application for organizing stories, histories, and
-complex projects where time matters.
+<img src="docs/_static/readme/border-follows-army.gif" width="560" alt="Kraken playing a small test world. An army marches down a river to the coast, the kingdom's border grows in three steps behind it, and the date and the kingdom's description change along the way.">
 
-Whether you're planning a novel, writing a screenplay, documenting a roleplaying
-campaign, building a fictional world, or researching historical events, Kraken
-helps you keep track of what happens, when it happens, and how things connect.
+<sub>Real app footage, rearranged for small screens.</sub>
 
-[**Download Windows Beta**](https://github.com/cmintert/ProjektKraken/releases) ·
-[**Getting Started**](docs/user/getting-started.md) ·
-[**User Manual**](docs/user/index.md)
+Pick a date and Kraken shows your world as it was then: who ruled, where the
+border ran, what the city was like. Move the timeline and the map, the facts and
+the descriptions change with it.
 
-![Projekt Kraken workspace with timeline, map, and editing panels](<Screenshot 2026-10-20 094912.png>)
+It is for worldbuilders and game masters whose settings have a history, and for
+writers who need to keep one straight.
 
-Workspace example captured before activity-workspace navigation was added.
+- Your world is a folder on your own computer. No account, no subscription.
+- Dates can be exact, approximate or uncertain, in your own calendar.
+- Export to Markdown for Obsidian whenever you want.
+
+[**Download for Windows**](https://github.com/cmintert/ProjektKraken/releases) ·
+[**Getting started**](docs/user/getting-started.md) ·
+[**User manual**](docs/user/index.md) ·
+[**Bluesky**](https://bsky.app/profile/projektkraken.bsky.social)
+
+**Before you download:** this is a beta, so keep backups. The ZIP is about 590 MB.
+The app is not signed, so Windows may ask you to confirm that you want to run it.
+There is no Mac or Linux package yet.
+
+Kraken is made by one person. The code is written with AI assistance. The AI
+features inside the app are optional.
 
 ## What makes Kraken different?
 
@@ -70,6 +76,8 @@ Switch between Overview, Writing, Chronology, Cartography, Connections and
 Research arrangements. Each workspace remembers its layout while preserving
 your selected entry, unsaved writing and viewing time. Configuration lives in
 one searchable Settings Center, with separate application and world settings.
+
+![Kraken 0.30 with the project list on the left, a relief map of the Rhine in the middle, the event editor on the right and the timeline below](docs/_static/readme/workspace-0.30.png)
 
 ## What would you use it for?
 
