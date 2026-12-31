@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-30
-**Commit:** 70f45794
+**Last Updated:** 2026-12-31
+**Commit:** 20ec2cd2
 ---
 
 # Changelog
@@ -15,6 +15,12 @@ All notable changes to this project will be documented in this file.
 
 - *(2026-12-30)* **Release**: Bumped project and application metadata to
   version 0.30.0.
+
+### Maintenance
+
+- *(2026-12-31)* **Release skill**. The version bump skill now lists every file
+  to update, builds with `python -m PyInstaller`, runs the full regression and a
+  trial package build before tagging, and covers publishing.
 
 ## [0.30.0]
 

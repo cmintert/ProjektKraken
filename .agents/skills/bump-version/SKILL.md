@@ -28,10 +28,20 @@ tagging as one ordered workflow.
 Update the current authoritative files:
 
 - pyproject.toml: set the project version.
-- src/core/version.py: set VERSION; leave the derived WINDOW_TITLE expression
-  in src/app/constants.py intact.
-- README.md: update both bold vX.Y.Z Beta labels.
+- src/core/version.py: set VERSION and RELEASE_DATE (for example
+  `30 December 2026`); leave the derived WINDOW_TITLE expression in
+  src/app/constants.py intact.
+- README.md, Download section: update the bold vX.Y.Z Beta label, the tag name,
+  the schema upgrade sentence and the release notes link.
+- docs/user/getting-started.md: update both download file names and the schema
+  upgrade sentence.
+- docs/releases/X.Y.Z-betaN.md: write the release notes, using the previous file
+  as the pattern. The publish job fails without this file.
+- docs/index.md: list the new release notes first under Releases.
 - CHANGELOG.md: roll the current unreleased changes into the new release.
+
+Take the schema version from CURRENT_VERSION in
+src/services/migrations/steps.py, not from the changelog.
 
 Do not recreate or edit Design.md; it no longer exists. Do not add invented
 README frontmatter fields. Search for the old version outside archived material
@@ -67,14 +77,22 @@ For CHANGELOG.md:
    python -m mypy src/
    python -m pytest -m ci_fast -q
    python -m pytest tests/gui/dialogs/test_about_dialog.py -q
+   python -m pytest tests/architecture -q
+   python docs/generate_schema_docs.py --check
+   python -m sphinx -n -W --keep-going -b html docs docs/_build/html
    ~~~
+
+   ci_fast does not include the architecture size limits.
 
 4. Build the executable as the final pre-commit verification. On Windows,
    prefer the project environment directly:
 
    ~~~powershell
-   .venv/Scripts/pyinstaller.exe ProjektKraken.spec --noconfirm
+   .venv/Scripts/python.exe -m PyInstaller ProjektKraken.spec --noconfirm
    ~~~
+
+   Do not call pyinstaller.exe directly: it cannot import the project's
+   scripts package.
 
    Allow several minutes. Never start a second build merely because the command
    wrapper timed out; first inspect whether the original PyInstaller process is
@@ -96,16 +114,38 @@ For CHANGELOG.md:
 4. Follow the project commit skill: write the approved message to a temporary
    file outside the repository and commit with git commit -F.
 5. Verify the new commit and clean working tree before tagging.
-6. Before creating a release or beta tag, manually dispatch the **Full
-   Regression and Coverage** workflow for the candidate commit and confirm it
-   passes. That workflow also runs nightly and again for beta tags. Do not
-   substitute `pytest -m "not slow"`; it is not a bounded release suite.
+6. Before creating any tag, the candidate commit must be on GitHub. Pushing
+   needs the user's permission. Then run both workflows and wait for green:
+
+   ~~~powershell
+   gh workflow run tests.yml --ref main -f full_regression=true
+   gh workflow run windows-package.yml --ref main
+   ~~~
+
+   The first is the full regression and coverage run. Do not substitute
+   `pytest -m "not slow"`; it is not a bounded release suite. The second is a
+   trial build: it audits the pinned dependencies, builds and smoke tests the
+   package, and publishes nothing without a tag. Fix any failure and repeat
+   before tagging.
 7. If tagging was requested, create the appropriate lightweight tag: `X.Y.Z`
    for a final release or `X.Y.Z-betaN` for a beta package release.
-8. Verify that the tag resolves to HEAD. Never move an existing tag, amend,
-   bypass hooks, or push unless the user explicitly asks.
+8. Verify that the tag resolves to the verified commit. Never move or delete an
+   existing tag without the user's explicit approval, and never amend, bypass
+   hooks, or push unless the user asks.
 9. Rerun the release checker after commit and tag. It must report matching
    versions, the release changelog section, a clean tree, and the current tag.
 
-Report the commit hash, tag, build result, checks run, and whether anything was
-left uncommitted or unpushed.
+## 5. Publish a beta
+
+Pushing a `X.Y.Z-betaN` tag starts the Windows Beta Package and documentation
+workflows. The local pre-push checks run first, so confirm the tag is on GitHub
+with `git ls-remote --tags origin X.Y.Z-betaN`.
+
+1. Wait until the publish job's run status is `waiting`, then give the user the
+   run link and ask them to approve the `windows-beta` environment under
+   **Review deployments**. Do not ask earlier, and do not approve it yourself.
+2. After the run succeeds, verify with `gh release view X.Y.Z-betaN` that the
+   prerelease has both the ZIP and its `.zip.sha256` file.
+
+Report the commit hash, tag, build result, checks run, release link, and whether
+anything was left uncommitted or unpushed.
