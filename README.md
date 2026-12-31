@@ -90,7 +90,9 @@ Kraken does not simulate what happens next.
 ## Try it yourself
 
 The [Northwatch tutorial](docs/user/northwatch-tutorial.md) demonstrates a changing
-setting: an army moves, borders shift, and leadership changes.
+setting: an army moves, borders shift, and leadership changes. After 0.30.0, the
+Windows package includes this sample: choose **Open sample world** in an empty
+world, or **Help → Open sample world…**.
 
 To create the sample world from a source checkout, follow the
 [Northwatch setup guide](docs/ux/northwatch-demo.md#recreate-the-sample-for-maintainers).

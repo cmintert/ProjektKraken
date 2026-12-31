@@ -69,10 +69,30 @@ worlds/
     └── assets/
 ```
 
+(help-world-sample)=
+
+## Open the sample world
+
+The Windows application includes **Northwatch**, a small finished world to
+explore. Nothing is downloaded.
+
+1. In an empty world, choose **Open sample world** in Project. From any world,
+   choose **Help → Open sample world…**.
+2. Choose **Close Kraken**. Save or resolve any unfinished work if asked.
+3. Start Kraken again. The title shows **Northwatch Demo (Illustrated)**.
+
+Kraken adds the sample to your worlds folder as an ordinary world. Your own
+world stays as it is. To return to it, choose **File → Manage Databases…**,
+select it and choose **Select & Restart**.
+
+Your changes to the sample are kept, and opening it again does not reset it.
+For a fresh copy, open another world, delete the sample in World Manager, then
+open it again.
+
 ## First workflow
 
 Follow [Explore a changing kingdom](northwatch-tutorial.md) to compare two
-dates in a prepared world. To start writing your own world instead, follow
+dates in the sample world. To start writing your own world instead, follow
 {ref}`Create an event or entity <help-authoring-create>`, then
 {ref}`Add details <help-authoring-details>`. The creation and editing procedures
 remain in that chapter so their save and recovery instructions have one home.
@@ -93,6 +113,16 @@ remain in that chapter so their save and recovery instructions have one home.
 ## Interface control reference
 
 These explanations describe the software operation. Inspecting a control does not run it or read your entered values.
+
+(help-inspect-empty-unifiedlistwidget-sample-world)=
+
+**Open sample world** — Add the Northwatch sample to your worlds, then close Kraken
+so that it opens at the next start. Your current world is unchanged.
+
+(help-inspect-src-app-ui-manager-uimanager-create-help-menu-sample-action)=
+
+**Open sample world…** — Open the Northwatch sample at the next start. A sample you
+already have opens with your changes. Your current world is unchanged.
 
 (help-inspect-src-gui-dialogs-database-manager-dialog-databasemanagerdialog-init-self-db-list)=
 

@@ -116,6 +116,28 @@ class AppCoordinator(QObject):
             self,
         )
         window.map_widget.edit_transition_handler = self.map_edits.request_transition
+        self._bind_sample_world()
+
+    def _bind_sample_world(self) -> None:
+        """Offer the shipped sample behind the same guards as World Manager."""
+        from src.app.coordinators.sample_world_coordinator import (
+            SampleWorldCoordinator,
+        )
+
+        window = self.main_window
+        self.sample_world = SampleWorldCoordinator(
+            window,
+            lambda: getattr(window.current_world, "path", None),
+            lambda reason, proceed: self.settings.request_world_transition(
+                lambda: self.map_edits.request_transition(reason, proceed)
+            ),
+        )
+        window.unified_list.sample_world_requested.connect(
+            self.sample_world.open_sample
+        )
+        window.unified_list.offer_sample_world(
+            self.sample_world.is_available() and not self.sample_world.is_open()
+        )
 
     def bind_neighbor_regions(self) -> None:
         """Compose neighboring-region ownership with explicit UI/command ports."""

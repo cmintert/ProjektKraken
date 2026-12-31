@@ -8352,6 +8352,16 @@
       "kind": "addAction"
     },
     {
+      "id": "src-app-ui-manager-uimanager-create-help-menu-sample-action",
+      "topic_id": "world.sample",
+      "target": "help-inspect-src-app-ui-manager-uimanager-create-help-menu-sample-action",
+      "source": "src/app/ui_manager.py",
+      "symbol": "UIManager.create_help_menu",
+      "binding": "sample_action",
+      "label": "Open sample world...",
+      "kind": "addAction"
+    },
+    {
       "id": "feature.lock",
       "topic_id": "map.features",
       "target": "help-inspect-feature-lock",
@@ -8609,6 +8619,16 @@
       "symbol": "UnifiedListWidget.__init__",
       "binding": "empty-state Create Entity",
       "label": "Create Entity",
+      "kind": "EmptyStateAction"
+    },
+    {
+      "id": "empty.UnifiedListWidget.sample-world",
+      "topic_id": "world.sample",
+      "target": "help-inspect-empty-unifiedlistwidget-sample-world",
+      "source": "src/gui/widgets/unified_list.py",
+      "symbol": "UnifiedListWidget.__init__",
+      "binding": "btn_sample_world",
+      "label": "Open sample world",
       "kind": "EmptyStateAction"
     },
     {
@@ -10494,8 +10514,8 @@
     {
       "source": "src/app/ui_manager.py",
       "symbol": "UIManager.create_help_menu",
-      "sha256": "515099038d58cc34f359e713448585f4c9b45503186b008f5ff441dc731fa29d",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "2f07e610a2e01bd8f453833e7a67d805da75d7495737ac474f454259ed1cfdda",
+      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes. 2026-12-31: Adds Open sample world when the package carries the sample, with its own explanation. Other Help actions are unchanged."
     },
     {
       "source": "src/app/ui_manager.py",
@@ -17219,8 +17239,8 @@
     {
       "source": "src/gui/widgets/unified_list.py",
       "symbol": "UnifiedListWidget.__init__",
-      "sha256": "eeed5860b0b3eb3da3e00f806fb6f7c752cf6efc9a060098fdc12219ec587d9f",
-      "review_note": "Reviewed uniform filter-row heights: category/sort fields align with Filter and Clear Filters through reflow. Existing labels, shortcuts, filtering, overflow routes and explanations remain accurate; no interaction change. KRT-120 2026-10-31: presentation subscriptions now coalesce hidden-view themes and refresh before Show; visible delivery belongs to its panel. Reviewed controls, labels, actions, input ownership and Help destinations are unchanged, so the existing explanation remains accurate. KRT-127: adds checked-only Batch Edit through existing responsive toolbar. Existing navigation, creation and delete explanations retained; new batch route explained in workspace manual. KRT-148: reviewed active filtered-out row caption, native row actions and preserved creation filters; Explorer task, Search, category, sort and Clear Filters excerpts corrected; existing control IDs retained. 2026-11-10: Retains all existing controls, routes, keyboard ownership and styling. Adds storage for a reusable nonmodal deletion notification; no control explanation changes."
+      "sha256": "ecb59bbd5fb93217bfff25de09f2c20cbbf13642a9ace9fb7066e3b42036cffc",
+      "review_note": "Reviewed uniform filter-row heights: category/sort fields align with Filter and Clear Filters through reflow. Existing labels, shortcuts, filtering, overflow routes and explanations remain accurate; no interaction change. KRT-120 2026-10-31: presentation subscriptions now coalesce hidden-view themes and refresh before Show; visible delivery belongs to its panel. Reviewed controls, labels, actions, input ownership and Help destinations are unchanged, so the existing explanation remains accurate. KRT-127: adds checked-only Batch Edit through existing responsive toolbar. Existing navigation, creation and delete explanations retained; new batch route explained in workspace manual. KRT-148: reviewed active filtered-out row caption, native row actions and preserved creation filters; Explorer task, Search, category, sort and Clear Filters excerpts corrected; existing control IDs retained. 2026-11-10: Retains all existing controls, routes, keyboard ownership and styling. Adds storage for a reusable nonmodal deletion notification; no control explanation changes. 2026-12-31: Adds Open sample world to the empty state, with its own explanation in Getting Started. Create Event and Create Entity are unchanged."
     },
     {
       "source": "src/gui/widgets/unified_list.py",

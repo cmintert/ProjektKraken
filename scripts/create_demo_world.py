@@ -42,6 +42,8 @@ from src.services.world_validator import WorldValidator
 logger = logging.getLogger(__name__)
 WORLD_NAME = "Northwatch Demo (Illustrated)"
 GUIDE = Path(__file__).resolve().parents[1] / "docs" / "ux" / "northwatch-demo.md"
+# Everything from this heading on concerns the repository, not the sample.
+MAINTAINER_HEADING = "## Recreate the sample"
 MAP_ASSET = Path(__file__).resolve().parents[1] / "assets" / "demo" / "northwatch.png"
 ARMY_ASSET = MAP_ASSET.with_name("army.png")
 ARMY_ICON_HEX = "68da9295b3cb4c7b9cac3c39b5ca7fc7"
@@ -375,7 +377,9 @@ def create_demo_world(destination: Path) -> World:
             ARMY_ASSET, world.path / "assets" / "images" / f"icon_{ARMY_ICON_HEX}.png"
         )
         (world.path / "START HERE.md").write_text(
-            GUIDE.read_text(encoding="utf-8"), encoding="utf-8"
+            GUIDE.read_text(encoding="utf-8").partition(MAINTAINER_HEADING)[0].rstrip()
+            + "\n",
+            encoding="utf-8",
         )
         db = DatabaseService(str(world.db_path))
         try:

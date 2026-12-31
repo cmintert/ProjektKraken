@@ -6,21 +6,21 @@ You do not need to edit the sample to complete it.
 
 ## Start with the sample
 
-Use a fresh **Northwatch Demo (Illustrated)** world supplied by the maintainer.
-The Windows application does not create this sample automatically. If you do
-not have its complete world folder, ask for one before starting. Maintainers
-can reproduce it using the
+Use a fresh **Northwatch Demo (Illustrated)** world, which comes with the
+Windows application.
+
+1. In an empty world, choose **Open sample world** in Project. From any other
+   world, choose **Help → Open sample world…**.
+2. Choose **Close Kraken**, then start Kraken again.
+3. Open the sample's map, **Northwatch - watch the border change**, from Project.
+
+If the command is missing, you are running Kraken from a source checkout.
+Build the sample first with the
 [Northwatch setup](https://github.com/cmintert/ProjektKraken/blob/main/docs/ux/northwatch-demo.md#recreate-the-sample-for-maintainers).
 
-1. Open **File → Manage Databases…**.
-2. If the sample is absent, choose **Add World Folder** and select its complete
-   folder containing `world.json`, its `.kraken` file and assets.
-3. Select **Northwatch Demo (Illustrated)** and choose **Select & Restart**.
-4. Open its map, **Northwatch - watch the border change**, from Project.
-
 **Check:** The sample's name appears in the window title and the map opens.
-If the image is missing, stop and obtain the complete sample folder rather than
-creating a replacement world or changing your own world.
+Your own world is unchanged. {ref}`Open the sample world <help-world-sample>`
+explains how to return to it.
 
 ## Watch the succession
 
@@ -79,5 +79,5 @@ its evidence. Continue with [time and historical state](temporal-model.md) or
 Choose **Return to Current Time** to return to the world's story time. This
 changes Viewing time only. If you edited a field accidentally, cancel an
 unfinished edit or use Undo for an already saved supported change. Do not
-change dates to make the tutorial match; ask for another fresh sample if its
-saved content differs from these checkpoints.
+change dates to make the tutorial match. If the saved content differs from these
+checkpoints, {ref}`get a fresh copy <help-world-sample>`.

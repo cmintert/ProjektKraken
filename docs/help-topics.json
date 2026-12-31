@@ -350,7 +350,18 @@
       "source": "getting-started.md",
       "target": "help-world-manage",
       "level": "task",
-      "related_ids": []
+      "related_ids": [
+        "world.sample"
+      ]
+    },
+    {
+      "id": "world.sample",
+      "source": "getting-started.md",
+      "target": "help-world-sample",
+      "level": "task",
+      "related_ids": [
+        "world.manage"
+      ]
     },
     {
       "id": "settings.ai",

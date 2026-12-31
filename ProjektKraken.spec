@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
+from scripts.build_sample_world import DEFAULT_OUTPUT, build_sample_archive
 from scripts.markdown_licenses import collect_markdown_licenses
 
 ROOT = Path(SPECPATH)
@@ -32,6 +33,8 @@ datas = [
 ]
 datas += collect_data_files("pyvis", includes=["templates/**"])
 datas.append((str(ROOT / "docs" / "_build" / "help"), "help"))
+# An archive, so the package still holds no live world folder of its own.
+datas.append((str(build_sample_archive(DEFAULT_OUTPUT)), "sample_world"))
 datas += copy_metadata("keyring")
 datas += copy_metadata("shapely")
 datas += collect_data_files("docx")

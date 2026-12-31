@@ -45,6 +45,13 @@ From the repository environment, run:
 .venv\Scripts\python.exe -m scripts.create_demo_world
 ```
 
+The Windows package ships the same sample as an archive. To get **Open sample
+world** in a source checkout, build that archive and start Kraken again:
+
+```powershell
+.venv\Scripts\python.exe -m scripts.build_sample_world
+```
+
 To create another copy, supply `--destination` with a new folder. Existing worlds
 are never overwritten. Generated world data lives under the ignored `worlds/`
 directory; the generator, `assets/demo/northwatch.png`, `assets/demo/army.png`

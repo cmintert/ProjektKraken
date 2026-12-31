@@ -210,6 +210,7 @@ class UnifiedListWidget(QWidget):
     create_event_requested = Signal()
     create_entity_requested = Signal()
     create_map_requested = Signal()
+    sample_world_requested = Signal()
     show_filter_dialog_requested = Signal()  # Request to open filter dialog
     clear_filter_requested = Signal()  # Request to clear filters
     status_message_requested = Signal(str, int)  # message, timeout_ms (Toast-like)
@@ -520,6 +521,14 @@ class UnifiedListWidget(QWidget):
             ),
             "empty.UnifiedListWidget.__init__.412|authoring.create|help-inspect-empty-unifiedlistwidget-init-412",
         )
+        self.btn_sample_world = declare_inspection(
+            self.empty_state.add_action(
+                "Open sample world", self.sample_world_requested.emit
+            ),
+            "empty.UnifiedListWidget.sample-world|world.sample|help-inspect-empty-unifiedlistwidget-sample-world",
+        )
+        self._sample_world_offered = False
+        self.btn_sample_world.hide()
         main_layout.addWidget(self.empty_state)
         from src.gui.widgets.responsive_form import scroll_section_contents
 
@@ -687,6 +696,18 @@ class UnifiedListWidget(QWidget):
         has_items = self._proxy_model.rowCount() > 0
         self.list_widget.setVisible(has_items)
         self.empty_state.setVisible(not has_items)
+        self._refresh_sample_offer()
+
+    def offer_sample_world(self, offered: bool) -> None:
+        """Let an empty world point to the sample shipped with Kraken."""
+        self._sample_world_offered = offered
+        self._refresh_sample_offer()
+
+    def _refresh_sample_offer(self) -> None:
+        """Offer the sample for an empty world, not for a filter without matches."""
+        self.btn_sample_world.setVisible(
+            self._sample_world_offered and not self._events and not self._entities
+        )
 
     def _get_sort_key(self, item_tuple: ExplorerItem) -> str | float:
         """Return the current Explorer sort key for one item."""

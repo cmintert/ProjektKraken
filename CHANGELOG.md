@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2026-12-31
-**Commit:** 20ec2cd2
+**Commit:** 98deab49
 ---
 
 # Changelog
@@ -10,6 +10,15 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Added - 2026-12-31: Sample world in the Windows package
+
+- An empty world now offers **Open sample world**, and the Help menu has the
+  same command. Kraken adds Northwatch to your worlds folder and opens it at the
+  next start. Your current world stays as it is, and changes to the sample are
+  kept.
+- The package build creates the sample as an archive, so the check that keeps
+  live world folders out of the package is unchanged.
 
 ### Changed
 

@@ -310,6 +310,13 @@ class UIManager:
         )
         inspect_action.triggered.connect(self.help_coordinator.inspection.enter)
         help_menu.addSeparator()
+        sample = self.main_window.app_coordinator.sample_world
+        if sample.is_available():
+            sample_action = declare_inspection(
+                help_menu.addAction("Open sample world..."),
+                "src-app-ui-manager-uimanager-create-help-menu-sample-action|world.sample|help-inspect-src-app-ui-manager-uimanager-create-help-menu-sample-action",
+            )
+            sample_action.triggered.connect(sample.open_sample)
         shortcuts_action = declare_inspection(
             help_menu.addAction("Keyboard Shortcuts..."),
             "src-app-ui-manager-uimanager-create-help-menu-shortcuts-action|manual.inspect|help-inspect-src-app-ui-manager-uimanager-create-help-menu-shortcuts-action",
