@@ -41,6 +41,7 @@ def test_native_grant_and_commit_through_relay(qtbot, tmp_path, monkeypatch, rev
     window.unified_list = explorer
     window.workspace = MagicMock()
     window.event_editor = MagicMock()
+    window.entity_editor = MagicMock()
     window.timeline = MagicMock()
     window.map_widget = MagicMock()
     window.longform_manager = MagicMock()

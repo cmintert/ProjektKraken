@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 2ae4d6d4
+**Commit:** 092f2be7
 ---
 
 # Changelog
@@ -17,6 +17,11 @@ All notable changes to this project will be documented in this file.
   version 0.30.1.
 
 ## [0.30.1]
+
+### Tests
+
+- *(2027-01-01)* **Assistant edit test**: The stand-in main window now has an
+  entity editor, so the release regression covers the refreshed Event list.
 
 ### Changed
 
