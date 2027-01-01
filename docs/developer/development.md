@@ -199,14 +199,15 @@ manual of the latest release. `.github/workflows/docs.yml` handles it in two ste
    publishes it.
 
 A release rebuilt by dispatching the package workflow does not publish the
-website. Publish the manual of an existing tag by hand with:
+website. Publish the newest release's manual by hand with:
 
 ```text
-gh workflow run docs.yml --ref main -f release_tag=<existing-beta-tag>
+gh workflow run docs.yml --ref main -f release_tag=<newest-beta-tag>
 ```
 
-Without `release_tag`, the same command publishes the current `main`, which shows
-the development version number.
+The workflow refuses tags without a published beta release and releases older than
+the newest one. Without `release_tag`, the same command publishes the current
+`main`, which shows the development version number.
 
 ## Project directories
 

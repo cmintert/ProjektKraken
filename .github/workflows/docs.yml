@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing beta tag to publish; leave empty to publish main"
+        description: "Newest released beta tag to publish; leave empty to publish main"
         required: false
         type: string
 
@@ -29,6 +29,21 @@ jobs:
       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
+      - name: Require the newest published beta release
+        if: github.event_name == 'workflow_run' || inputs.release_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch || inputs.release_tag }}
+        run: |
+          newest="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | .tag_name' \
+            | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+-beta[1-9][0-9]*$' || true; } \
+            | sort -V | tail -n 1)"
+          if [[ -z "${newest}" || "${RELEASE_TAG}" != "${newest}" ]]; then
+            echo "::error::Only the newest published beta release (${newest:-none}) can be published, not ${RELEASE_TAG}."
+            exit 1
+          fi
+
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
