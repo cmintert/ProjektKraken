@@ -33,11 +33,15 @@ class WorldSwitchCoordinator(BaseCoordinator):
         """Observe the existing shutdown result without owning the shutdown."""
         super().__init__(main_window)
         self._pending: World | None = None
-        self._saving = False
+        self._awaited_save: tuple[str, str, int] | None = None
+        self._resume = False
         self._review = QTimer(self)
         self._review.setInterval(REVIEW_INTERVAL_MS)
         self._review.timeout.connect(self._review_close)
         main_window.shutdown_finished.connect(self._on_shutdown_finished)
+        editors = main_window.editor_coordinator
+        editors.prompted_save_requested.connect(self._on_prompted_save)
+        editors.editor_save_finished.connect(self._on_save_finished)
 
     def request(self, world: World) -> None:
         """Close through the draft prompts, then reopen Kraken in this world."""
@@ -46,10 +50,38 @@ class WorldSwitchCoordinator(BaseCoordinator):
 
     def _attempt_close(self) -> None:
         self._review.stop()
-        self._saving = False
+        self._awaited_save = None
+        self._resume = False
         self.main_window.close()
         if self._pending is not None:
             self._review.start()
+
+    @Slot(str, str, object)
+    def _on_prompted_save(
+        self, item_type: str, item_id: str, revision: int | None
+    ) -> None:
+        """Remember the save the user chose, however soon it completes."""
+        if self._pending is None:
+            return
+        if revision is not None:
+            self._awaited_save = (item_type, item_id, revision)
+            return
+        # Nothing was sent: either the draft matched the saved record already,
+        # or the editor needs a correction and the switch ends.
+        window = self.main_window
+        editor = window.event_editor if item_type == "event" else window.entity_editor
+        self._resume = not editor.has_unsaved_changes()
+
+    @Slot(str, str, int, bool)
+    def _on_save_finished(
+        self, item_type: str, item_id: str, revision: int, complete: bool
+    ) -> None:
+        """Continue after exactly the awaited save; other saves do not count."""
+        if self._awaited_save != (item_type, item_id, revision):
+            return
+        self._awaited_save = None
+        self._resume = complete
+        QTimer.singleShot(0, self, self._review_close)
 
     @Slot()
     def _review_close(self) -> None:
@@ -61,26 +93,30 @@ class WorldSwitchCoordinator(BaseCoordinator):
             return
         if QApplication.activeModalWidget() is not None:
             return
-        editors = (window.event_editor, window.entity_editor)
-        if any(editor.save_pending for editor in editors):
-            self._saving = True
+        if self._resume:
+            self._attempt_close()
             return
+        if self._awaited_save is not None:
+            item_type = self._awaited_save[0]
+            editor = (
+                window.event_editor if item_type == "event" else window.entity_editor
+            )
+            # A result normally arrives as a signal; an abandoned draft has none.
+            if editor.save_pending:
+                return
         if (
             window.app_coordinator.settings.transition_pending
             or window.ai_search_manager.close_pending
             or window.app_coordinator.map_edits.is_waiting
         ):
             return
-        # Choosing Save in the draft prompt only saves; continue once it is done.
-        if self._saving and not any(e.has_unsaved_changes() for e in editors):
-            self._attempt_close()
-            return
         self._cancel()
 
     def _cancel(self) -> None:
         self._review.stop()
         world, self._pending = self._pending, None
-        self._saving = False
+        self._awaited_save = None
+        self._resume = False
         if world is not None:
             logger.info("World switch cancelled before shutdown")
             self.main_window.status_bar.showMessage(

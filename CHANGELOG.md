@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 2bd4444a
+**Commit:** 1b771ffb
 ---
 
 # Changelog
@@ -36,6 +36,10 @@ All notable changes to this project will be documented in this file.
 
 - *(2027-01-01)* **Restart logging**: The session log now records whether the
   restart after a world switch worked, including the command if it failed.
+
+- *(2027-01-01)* **World switch drafts**: Saving a draft from the prompt now
+  always continues the switch, however fast the save is. **Cancel** keeps the
+  current world even while an autosave is running.
 
 ### Maintenance
 

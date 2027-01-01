@@ -15,6 +15,11 @@ from src.services.world_storage_settings import WorldStorageSettings
 pytestmark = pytest.mark.ci_fast
 
 
+class _Editors(QObject):
+    prompted_save_requested = Signal(str, str, object)
+    editor_save_finished = Signal(str, str, int, bool)
+
+
 class _Window(QObject):
     """Window state observed by the coordinator, with a scripted close."""
 
@@ -30,6 +35,7 @@ class _Window(QObject):
         self.ai_search_manager = SimpleNamespace(close_pending=False)
         self.event_editor = self._editor()
         self.entity_editor = self._editor()
+        self.editor_coordinator = _Editors()
         self.status_bar = MagicMock()
         self.closes = 0
         self.on_close = lambda: None
@@ -43,6 +49,18 @@ class _Window(QObject):
     def close(self):
         self.closes += 1
         self.on_close()
+
+    def save_from_prompt(self, item_type):
+        editor = getattr(self, f"{item_type}_editor")
+        editor.save_pending = True
+        editor.has_unsaved_changes.return_value = True
+        self.editor_coordinator.prompted_save_requested.emit(item_type, "id", 7)
+
+    def finish_save(self, item_type, *, complete):
+        editor = getattr(self, f"{item_type}_editor")
+        editor.save_pending = False
+        editor.has_unsaved_changes.return_value = not complete
+        self.editor_coordinator.editor_save_finished.emit(item_type, "id", 7, complete)
 
     def start_shutdown(self):
         self._shutdown_coordinator.pending = True
@@ -109,26 +127,111 @@ def test_cancelled_prompt_drops_the_switch(window, switch, world, qapp, qtbot):
     assert not relaunch.relaunch_requested(qapp)
 
 
-@pytest.mark.parametrize("saved", [True, False])
-def test_saving_the_draft_continues_the_switch(window, switch, world, qtbot, saved):
-    editor = window.entity_editor
-
-    def save_draft():
-        editor.save_pending = True
-        editor.has_unsaved_changes.return_value = True
-
-    window.on_close = save_draft
+@pytest.mark.parametrize("delay", [0, 1, 40])
+@pytest.mark.parametrize("item_type", ["event", "entity"])
+def test_saving_the_draft_continues_the_switch(
+    window, switch, world, qtbot, delay, item_type
+):
+    """The save may finish before or after the coordinator first looks."""
+    switch._review.setInterval(20)
+    window.on_close = lambda: window.save_from_prompt(item_type)
     switch.request(world)
+    window.on_close = window.start_shutdown
+    if delay:
+        qtbot.wait(delay)
+    window.finish_save(item_type, complete=True)
+    qtbot.waitUntil(lambda: window.closes == 2)
+    window.status_bar.showMessage.assert_not_called()
+    window.finish()
+    assert _selected() == world.path.resolve()
+
+
+def test_second_draft_is_saved_before_the_switch(window, switch, world, qtbot):
+    window.on_close = lambda: window.save_from_prompt("event")
+    switch.request(world)
+    window.on_close = lambda: window.save_from_prompt("entity")
+    window.finish_save("event", complete=True)
+    qtbot.waitUntil(lambda: window.closes == 2)
+    window.on_close = window.start_shutdown
+    window.finish_save("entity", complete=True)
+    qtbot.waitUntil(lambda: window.closes == 3)
+
+
+@pytest.mark.parametrize("delay", [0, 40])
+def test_failed_or_outdated_save_ends_the_switch(window, switch, world, qtbot, delay):
+    window.on_close = lambda: window.save_from_prompt("entity")
+    switch.request(world)
+    if delay:
+        qtbot.wait(delay)
+    window.finish_save("entity", complete=False)
+    qtbot.waitUntil(lambda: window.status_bar.showMessage.called)
+    assert window.closes == 1
+
+
+def test_cancel_wins_over_an_autosave_already_under_way(window, switch, world, qtbot):
+    window.entity_editor.save_pending = True
+    switch.request(world)
+    qtbot.waitUntil(lambda: window.status_bar.showMessage.called)
+    window.finish_save("entity", complete=True)
     qtbot.wait(30)
     assert window.closes == 1
-    window.on_close = window.start_shutdown
-    editor.has_unsaved_changes.return_value = not saved
-    editor.save_pending = False
-    if saved:
-        qtbot.waitUntil(lambda: window.closes == 2)
-    else:
+
+
+def test_an_unrelated_save_does_not_continue_the_switch(window, switch, world, qtbot):
+    window.on_close = lambda: window.save_from_prompt("entity")
+    switch.request(world)
+    window.editor_coordinator.editor_save_finished.emit("entity", "id", 1, True)
+    window.editor_coordinator.editor_save_finished.emit("event", "id", 7, True)
+    qtbot.wait(30)
+    assert window.closes == 1
+    window.status_bar.showMessage.assert_not_called()
+
+
+def test_abandoned_save_without_a_result_ends_the_switch(window, switch, world, qtbot):
+    window.on_close = lambda: window.save_from_prompt("entity")
+    switch.request(world)
+    window.entity_editor.save_pending = False
+    qtbot.waitUntil(lambda: window.status_bar.showMessage.called)
+    assert window.closes == 1
+
+
+@pytest.mark.parametrize("dirty", [True, False])
+def test_save_that_sent_nothing(window, switch, world, qtbot, dirty):
+    def prompt():
+        window.entity_editor.has_unsaved_changes.return_value = dirty
+        window.editor_coordinator.prompted_save_requested.emit("entity", "id", None)
+        window.on_close = window.start_shutdown
+
+    window.on_close = prompt
+    switch.request(world)
+    if dirty:
         qtbot.waitUntil(lambda: window.status_bar.showMessage.called)
         assert window.closes == 1
+    else:
+        qtbot.waitUntil(lambda: window.closes == 2)
+
+
+@pytest.mark.parametrize("item_type", ["event", "entity"])
+@pytest.mark.parametrize("choice", ["Save", "Discard", "Cancel"])
+def test_prompt_announces_only_a_chosen_save(qapp, monkeypatch, item_type, choice):
+    from PySide6.QtWidgets import QMessageBox
+
+    from src.app.coordinators.editor_coordinator import EditorCoordinator
+
+    main = QObject()
+    main.event_editor = MagicMock(current_event_id="id")
+    main.entity_editor = MagicMock(current_entity_id="id")
+    editor = getattr(main, f"{item_type}_editor")
+    editor._pending_save_revision = None
+    editor._on_save.side_effect = lambda: setattr(editor, "_pending_save_revision", 7)
+    button = getattr(QMessageBox.StandardButton, choice)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_args: button)
+    coordinator = EditorCoordinator(main)
+    announced = []
+    coordinator.prompted_save_requested.connect(lambda *args: announced.append(args))
+
+    assert coordinator.check_unsaved_changes(editor) is (choice == "Discard")
+    assert announced == ([(item_type, "id", 7)] if choice == "Save" else [])
 
 
 @pytest.mark.parametrize("owner", ["settings", "ai", "map"])
