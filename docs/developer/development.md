@@ -34,7 +34,15 @@ python -m scripts.install_hooks
 Commits only lint and format changed Python files. An ordinary `git push`
 automatically runs `python -m scripts.preflight push`. It checks all tracked
 source via Ruff and mypy; dependency, complexity, semantic-visual, test-inventory
-and schema contracts; strict Sphinx; then the `smoke or ci_fast` regression suite.
+and schema contracts; strict Sphinx; the affected tests; then the
+`smoke or ci_fast` regression suite.
+
+The affected tests are the test files that import a `src` module changed since the
+base commit, plus changed test files. Their `smoke` and `ci_fast` cases are left
+to the regression suite. Each file runs in its own process, and all failures are
+reported. This finds outdated fake windows and editors before the full regression
+on GitHub. It cannot find a test that reaches a changed module only indirectly.
+
 The native push hook reads every ref supplied by Git and requires a clean
 checkout with every pushed commit matching HEAD (annotated tags are peeled).
 Commit or stash local changes before pushing. Check out another branch before

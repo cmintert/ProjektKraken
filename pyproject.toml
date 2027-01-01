@@ -1,6 +1,6 @@
 [project]
 name = "ProjektKraken"
-version = "0.30.1"
+version = "0.30.2.dev0"
 description = "Project Kraken - A Timeline/Wiki Application"
 requires-python = ">=3.13"
 authors = [

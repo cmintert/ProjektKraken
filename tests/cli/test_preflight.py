@@ -15,11 +15,14 @@ pytestmark = pytest.mark.ci_fast
 def test_push_runs_deep_quality_and_curated_regressions() -> None:
     """Every normal push must verify more than the remote smoke suite."""
     commands = [" ".join(command) for _, command in make_steps("push", "base123")]
-    assert len(commands) == 12
+    assert len(commands) == 13
     assert any("tests/cli/test_cli_contract.py" in value for value in commands)
     assert any("scripts.check_help_inspection" in value for value in commands)
     assert any("scripts.build_help" in value for value in commands)
     assert any("smoke or ci_fast" in value for value in commands)
+    assert any(
+        "scripts.affected_tests --base-ref base123" in value for value in commands
+    )
     assert any("scripts.check_test_policy" in value for value in commands)
     assert any(
         "scripts.check_complexity_policy --base-ref base123" in value

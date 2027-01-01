@@ -99,8 +99,8 @@ Kraken does not simulate what happens next.
 
 **Projekt Kraken v0.30.1 Beta 1 — Windows x64**
 
-This checkout corresponds to `0.30.1-beta1`. See the Releases page for published
-packages.
+The latest published package is `0.30.1-beta1`. A source checkout with a `.dev0`
+version contains later, unreleased work.
 
 Download the [latest release](https://github.com/cmintert/ProjektKraken/releases),
 extract the complete ZIP archive, and launch `ProjektKraken.exe`. Keep `_internal`

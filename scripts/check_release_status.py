@@ -47,7 +47,7 @@ def get_runtime_version() -> str:
     """Return the authoritative application runtime version."""
     try:
         content = VERSION_PATH.read_text(encoding="utf-8")
-        match = re.search(r'VERSION\s*=\s*"(\d+\.\d+\.\d+)"', content)
+        match = re.search(r'VERSION\s*=\s*"(\d+\.\d+\.\d+(?:\.dev\d+)?)"', content)
         if match:
             return match.group(1)
         return "Version not found in version.py"

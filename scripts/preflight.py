@@ -157,6 +157,12 @@ def make_steps(mode: str, base_ref: str) -> list[tuple[str, list[str]]]:
     else:
         steps.append(
             (
+                "Affected tests",
+                [py, "-m", "scripts.affected_tests", "--base-ref", base_ref],
+            )
+        )
+        steps.append(
+            (
                 "Fast regression",
                 [py, "-m", "pytest", "-m", "smoke or ci_fast", "-q", "--maxfail=1"],
             )

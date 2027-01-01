@@ -50,13 +50,13 @@ try {
     }
 
     $versionSource = Get-Content -Raw -LiteralPath "src\core\version.py"
-    $versionMatch = [regex]::Match($versionSource, 'VERSION\s*=\s*"(?<value>\d+\.\d+\.\d+)"')
+    $versionMatch = [regex]::Match($versionSource, 'VERSION\s*=\s*"(?<value>\d+\.\d+\.\d+(\.dev\d+)?)"')
     if (-not $versionMatch.Success) {
         throw "Could not read VERSION from src/core/version.py."
     }
     $version = $versionMatch.Groups["value"].Value
     $projectSource = Get-Content -Raw -LiteralPath "pyproject.toml"
-    $projectMatch = [regex]::Match($projectSource, '(?m)^version\s*=\s*"(?<value>\d+\.\d+\.\d+)"')
+    $projectMatch = [regex]::Match($projectSource, '(?m)^version\s*=\s*"(?<value>\d+\.\d+\.\d+(\.dev\d+)?)"')
     if (-not $projectMatch.Success -or $projectMatch.Groups["value"].Value -ne $version) {
         throw "pyproject.toml and runtime versions do not match."
     }

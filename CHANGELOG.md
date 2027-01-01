@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** a03938cf
+**Commit:** 6334224c
 ---
 
 # Changelog
@@ -15,6 +15,15 @@ All notable changes to this project will be documented in this file.
 
 - *(2027-01-01)* **Release**: Bumped project and application metadata to
   version 0.30.1.
+
+- *(2027-01-01)* **Development version**: Source checkouts after the published
+  0.30.1 beta now report 0.30.2.dev0, and the release skill sets such a version
+  after each release.
+
+### Maintenance
+
+- *(2027-01-01)* **Push checks**: A push now also runs the tests that import a
+  changed module, so outdated test stand-ins fail before the GitHub regression.
 
 ## [0.30.1]
 

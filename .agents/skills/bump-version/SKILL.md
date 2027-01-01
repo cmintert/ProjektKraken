@@ -14,7 +14,9 @@ tagging as one ordered workflow.
 1. Read the repository instructions and inspect git status, staged and
    unstaged diffs, recent release commits, and existing tags.
 2. Validate the requested version as MAJOR.MINOR.PATCH. Stop for confirmation
-   if it is equal to or lower than the current version.
+   if it is equal to or lower than the current version. A current X.Y.Z.devN
+   counts as lower than X.Y.Z, and the release may be any version above the
+   last published one.
 3. Confirm that neither the plain release tag, a conflicting v-prefixed tag,
    nor the requested beta tag exists. ProjektKraken uses lightweight plain
    release tags such as `0.18.8` and beta package tags such as `0.19.5-beta1`.
@@ -146,6 +148,19 @@ with `git ls-remote --tags origin X.Y.Z-betaN`.
    **Review deployments**. Do not ask earlier, and do not approve it yourself.
 2. After the run succeeds, verify with `gh release view X.Y.Z-betaN` that the
    prerelease has both the ZIP and its `.zip.sha256` file.
+
+## 6. Open the next development version
+
+Do this only after step 5 has verified the published release, so that later
+commits cannot be mistaken for it.
+
+1. Set the version in pyproject.toml and src/core/version.py to the next patch
+   version with `.dev0`, for example `0.30.2.dev0` after `0.30.1`. It does not
+   fix the next release number. Leave RELEASE_DATE, the download instructions
+   and the release notes on the published release.
+2. Add the change to Unreleased and commit it as
+   `chore(release): open X.Y.Z development`, with the same approval and push
+   rules as above. Never tag a `.dev0` version.
 
 Report the commit hash, tag, build result, checks run, release link, and whether
 anything was left uncommitted or unpushed.
