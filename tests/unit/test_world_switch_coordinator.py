@@ -172,3 +172,31 @@ def test_failed_relaunch_tells_the_user(monkeypatch, result):
     ):
         assert relaunch.relaunch() is started
     assert report.called is not started
+
+
+@pytest.mark.parametrize("started", [True, False])
+def test_restart_outcome_reaches_the_log_before_it_closes(monkeypatch, caplog, started):
+    from src.app import entry, startup_check
+
+    reports, order = [], []
+    monkeypatch.setattr(
+        relaunch.QProcess, "startDetached", lambda *_args: (started, 4321)
+    )
+    monkeypatch.setattr(
+        startup_check, "report_startup_failure", lambda *args: reports.append(args)
+    )
+    monkeypatch.setattr(
+        entry, "shutdown_logging", lambda: order.append(len(caplog.records))
+    )
+    monkeypatch.setattr(entry, "shutdown_runtime_diagnostics", lambda: None)
+    monkeypatch.setenv("PYINSTALLER_RESET_ENVIRONMENT", "")
+    caplog.set_level("INFO")
+
+    entry.cleanup_app(restart=True)
+
+    written = "\n".join(r.getMessage() for r in caplog.records[: order[0]])
+    assert ("process 4321" in written) is started
+    assert ("could not restart" in written) is not started
+    assert len(reports) == (0 if started else 1)
+    if reports:
+        assert sys.executable in reports[0][1]

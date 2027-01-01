@@ -272,20 +272,20 @@ def _configure_editor_click_trace(
 
 def _end_session(app: QApplication) -> None:
     """Release this process's resources before a requested restart."""
-    restart = relaunch_requested(app)
-    cleanup_app(app)
-    if restart:
-        relaunch()
+    cleanup_app(app, restart=relaunch_requested(app))
 
 
-def cleanup_app(app: QApplication | None = None) -> None:
+def cleanup_app(app: QApplication | None = None, *, restart: bool = False) -> None:
     """Performs global cleanup operations before exit."""
     # QApplication owns native widgets, including closed windows still held by
     # Python. Destroy them while logging and Qt diagnostics can capture teardown.
     if app is not None and shiboken6.isValid(app):
         shiboken6.delete(app)
-    logger.info("Shimmying down the drain pipe...Shutting down logging.")
     try:
+        # Logs are separate for each process, so record the restart in this one.
+        if restart:
+            relaunch()
+        logger.info("Shimmying down the drain pipe...Shutting down logging.")
         shutdown_logging()
     finally:
         shutdown_runtime_diagnostics()

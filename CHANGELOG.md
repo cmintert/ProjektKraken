@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 15aee60f
+**Commit:** 2bd4444a
 ---
 
 # Changelog
@@ -33,6 +33,9 @@ All notable changes to this project will be documented in this file.
 
 - *(2027-01-01)* **Link to entry**: A link chosen while autosave runs is now
   added. If the text changed in the meantime, Kraken says why no link was added.
+
+- *(2027-01-01)* **Restart logging**: The session log now records whether the
+  restart after a world switch worked, including the command if it failed.
 
 ### Maintenance
 

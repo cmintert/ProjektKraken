@@ -40,12 +40,17 @@ def relaunch() -> bool:
     program, arguments, directory = relaunch_command(sys.argv)
     started = QProcess.startDetached(program, arguments, directory)
     # PySide returns (started, process id) for this overload.
-    if started[0] if isinstance(started, tuple) else started:
+    ok, pid = started if isinstance(started, tuple) else (started, None)
+    if ok:
+        logger.info("Restarted Kraken as process %s", pid)
         return True
+    command = f"Program: {program}\nArguments: {arguments}\nFolder: {directory}"
+    logger.error("Kraken could not restart itself\n%s", command)
     from src.app.startup_check import report_startup_failure
 
     report_startup_failure(
         "Kraken switched worlds but could not restart itself.\n\n"
-        "Start Kraken again to open the selected world."
+        "Start Kraken again to open the selected world.",
+        command,
     )
     return False
