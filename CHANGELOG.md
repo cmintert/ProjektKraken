@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-31
-**Commit:** 98deab49
+**Last Updated:** 2027-01-01
+**Commit:** a7c3c9d7
 ---
 
 # Changelog
@@ -15,6 +15,13 @@ All notable changes to this project will be documented in this file.
 
 - *(2026-12-30)* **Release**: Bumped project and application metadata to
   version 0.30.0.
+
+### Fixed
+
+- *(2027-01-01)* **Dated descriptions**: Text written for an Event without a
+  clock time stays on that Event and no longer overwrites the entity's original
+  description. If another uncertain change might apply, Kraken asks where the
+  text belongs.
 
 ### Maintenance
 

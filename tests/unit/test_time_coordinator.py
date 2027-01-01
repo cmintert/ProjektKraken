@@ -382,3 +382,108 @@ def test_real_timeline_context_follows_authoring_guard(
     else:
         assert widget.get_playhead_time() == owners[0].lore_date
     EventItem.set_calendar_converter(None)
+
+
+@pytest.fixture
+def viewing(coordinator, fake_window):
+    """Show the world at one of two Events with a clean Entity selected."""
+    from src.core.events import Event
+
+    events = [Event(id=key, name=key, lore_date=20.0) for key in ("first", "second")]
+    fake_window.data_coordinator.cached_events = events
+    fake_window.entity_editor.current_entity_id = "entity"
+    fake_window.entity_editor.has_unsaved_changes.return_value = False
+    fake_window.entity_editor._temporal_time = 20.0
+    fake_window.entity_editor._temporal_state = None
+
+    def move(time):
+        fake_window.timeline.get_playhead_time.return_value = time
+        coordinator.on_playhead_changed(time)
+
+    fake_window.timeline.set_playhead_time.side_effect = move
+
+    def show(event_id):
+        fake_window.event_editor.current_event_id = event_id
+        coordinator.show_world_at_event(event_id)
+
+    return show
+
+
+def _resolved_event(coordinator):
+    """Return the Event ID sent with the next worker request."""
+    with (
+        patch("src.app.coordinators.time_coordinator.invoke_queued") as invoke,
+        patch(
+            "src.app.coordinators.time_coordinator.Q_ARG",
+            side_effect=lambda _type, value: value,
+        ),
+    ):
+        coordinator.resolve_selected_entity()
+    assert invoke.call_args.args[1] == "resolve_entity_state"
+    return invoke.call_args.args[-1]
+
+
+def test_viewed_event_follows_navigation_and_playhead(
+    coordinator, fake_window, viewing
+):
+    assert _resolved_event(coordinator) == ""
+    viewing("first")
+    assert _resolved_event(coordinator) == "first"
+    viewing("second")
+    assert _resolved_event(coordinator) == "second"
+    fake_window.timeline.get_playhead_time.return_value = 20.0 + 1e-12
+    assert _resolved_event(coordinator) == "second"
+    assert coordinator.current_playhead_time == 20.0
+    fake_window.timeline.set_playhead_time(21.0)
+    assert _resolved_event(coordinator) == ""
+    fake_window.timeline.set_playhead_time(20.0)
+    assert _resolved_event(coordinator) == ""
+
+
+@pytest.mark.parametrize("change", ["deleted", "moved", "renamed"])
+def test_viewed_event_ends_when_its_date_no_longer_applies(
+    coordinator, fake_window, viewing, change
+):
+    viewing("first")
+    event = fake_window.data_coordinator.cached_events[0]
+    if change == "deleted":
+        fake_window.data_coordinator.cached_events = []
+    elif change == "moved":
+        event.lore_date = 30.0
+    else:
+        event.name = "Renamed"
+    coordinator._drop_moved_viewed_event()
+    assert _resolved_event(coordinator) == ("first" if change == "renamed" else "")
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "save", "failure"])
+def test_viewed_event_waits_for_the_draft_guard(
+    coordinator, fake_window, viewing, outcome
+):
+    viewing("first")
+    fake_window.data_coordinator.cached_events[1].lore_date = 40.0
+    editor = fake_window.entity_editor
+    editor.has_unsaved_changes.return_value = True
+    editor._temporal_save_pending = True
+    with patch("src.app.coordinators.time_coordinator.QMessageBox") as dialog:
+        dialog.return_value.addButton.side_effect = ["save", "discard", "cancel"]
+        dialog.return_value.clickedButton.return_value = (
+            "cancel" if outcome == "cancel" else "save"
+        )
+        viewing("second")
+    editor.has_unsaved_changes.return_value = False
+    if outcome == "save":
+        editor._temporal_state = {"viewed_event_id": "first"}
+        coordinator.on_temporal_save_completed()
+        assert _resolved_event(coordinator) == "second"
+        return
+    if outcome == "failure":
+        coordinator.on_temporal_save_failed()
+    assert _resolved_event(coordinator) == "first"
+
+
+def test_save_dated_to_an_event_keeps_viewing_at_it(coordinator, fake_window, viewing):
+    fake_window.timeline.set_playhead_time(20.0)
+    fake_window.entity_editor._temporal_state = {"viewed_event_id": "second"}
+    coordinator.on_temporal_save_completed()
+    assert _resolved_event(coordinator) == "second"

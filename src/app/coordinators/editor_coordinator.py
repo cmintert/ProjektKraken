@@ -109,7 +109,7 @@ class EditorCoordinator(BaseCoordinator):
         for patch in request["patches"]:
             if (
                 patch["field"] == "description"
-                and patch.get("scope", "source") == "source"
+                and patch.get("scope", "source") in {"source", "baseline"}
                 and request["expected"]["description_source"]["kind"] == "baseline"
             ):
                 self._append_wiki_cmd_if_enabled(

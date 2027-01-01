@@ -106,6 +106,14 @@ class AttributeHistory(QObject):
             .get(key, {})
         )
 
+    def _undecided(self, key: str) -> bool:
+        state = self.editor._temporal_state or {}
+        return needs_decision(
+            self._source(key),
+            self.editor._temporal_time or 0.0,
+            uncertain=key in state.get("ambiguous_attributes", {}),
+        )
+
     def acknowledge(self, submitted: dict[str, AttributeIntent]) -> None:
         """Drop only decisions consumed by this save."""
         for key, intent in submitted.items():
@@ -139,9 +147,7 @@ class AttributeHistory(QObject):
                 del self.intents[key]
         old = self.pending
         self.pending = [
-            k
-            for k in changed
-            if k not in self.intents and needs_decision(self._source(k), now)
+            k for k in changed if k not in self.intents and self._undecided(k)
         ]
         self._preview = False
         if old != self.pending:
@@ -432,9 +438,7 @@ class AttributeHistory(QObject):
         elif intent:
             chosen = f"Correcting {label}"
         ask = self.key in self.pending or (
-            self._preview
-            and not intent
-            and needs_decision(source, self.editor._temporal_time or 0.0)
+            self._preview and not intent and self._undecided(self.key)
         )
         same_time = source.get("event_date") == self.editor._temporal_time
         self.panel.present(self.key, label, date, now, ask, chosen, same_time)

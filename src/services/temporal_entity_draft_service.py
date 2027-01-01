@@ -26,9 +26,17 @@ class AttributeIntent:
         return {"scope": "dated", "event_name": self.event_name}
 
 
-def needs_decision(source: dict[str, Any], lore_time: float) -> bool:
-    """Only direct corrections at the same instant or on the baseline are implicit."""
-    return source.get("kind") == "relation" and source.get("event_date") != lore_time
+# Attribute keys never start with an underscore, so this cannot collide with one.
+DESCRIPTION_CHOICE = "_description"
+
+
+def needs_decision(
+    source: dict[str, Any], lore_time: float, *, uncertain: bool = False
+) -> bool:
+    """Only same-instant corrections and uncontested baseline edits are implicit."""
+    if source.get("kind") == "relation":
+        return source.get("event_date") != lore_time
+    return uncertain and source.get("kind") == "baseline"
 
 
 def same_value(left: Any, right: Any) -> bool:
@@ -66,10 +74,10 @@ class NoChanges:
 
 @dataclass(frozen=True)
 class ChoiceRequired:
-    """A visible attribute needs an explicit author decision."""
+    """A visible field needs an explicit author decision."""
 
     key: str
-    kind: Literal["addition", "removal", "history"]
+    kind: Literal["addition", "removal", "history", "description"]
 
 
 @dataclass(frozen=True)
@@ -106,14 +114,18 @@ class TemporalEntityDraftService:
     ) -> NoChanges | ChoiceRequired | PreparedSave:
         """Return the next missing choice or an independent complete payload.
 
-        Choices are the existing dialog results: a destination for an addition,
-        or a complete removal patch. No partial payload escapes preparation.
+        Choices are the existing dialog results: a destination for an addition or
+        a contested description, or a complete removal patch. No partial payload escapes preparation.
         """
         draft = deepcopy(snapshot)
         decisions = deepcopy(choices)
         original = _visible(draft.state["attributes"])
         current = _visible(draft.attributes)
         patches = _description_patches(draft)
+        if patches and _description_contested(draft):
+            if DESCRIPTION_CHOICE not in decisions:
+                return ChoiceRequired(DESCRIPTION_CHOICE, "description")
+            patches[0].update(decisions[DESCRIPTION_CHOICE])
         for key, value in current.items():
             if key in original and same_value(original[key], value):
                 continue
@@ -125,7 +137,9 @@ class TemporalEntityDraftService:
             elif key in draft.intents:
                 patch.update(draft.intents[key].destination())
             elif needs_decision(
-                draft.state.get("attribute_sources", {}).get(key, {}), draft.lore_time
+                draft.state.get("attribute_sources", {}).get(key, {}),
+                draft.lore_time,
+                uncertain=key in draft.state.get("ambiguous_attributes", {}),
             ):
                 return ChoiceRequired(key, "history")
             patches.append(patch)
@@ -155,6 +169,16 @@ def _description_patches(draft: TemporalEntityDraftSnapshot) -> list[dict[str, A
     if draft.description_event is not None:
         patch.update({"scope": "dated", **draft.description_event})
     return [patch]
+
+
+def _description_contested(draft: TemporalEntityDraftSnapshot) -> bool:
+    """Whether an uncertain dated change competes with an implicit baseline edit."""
+    source = draft.state.get("description_source") or {}
+    return (
+        draft.description_event is None
+        and source.get("kind") == "baseline"
+        and "description" in draft.state.get("ambiguous_attributes", {})
+    )
 
 
 def _metadata(draft: TemporalEntityDraftSnapshot, same_keys: bool) -> dict[str, Any]:

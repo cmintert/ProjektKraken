@@ -89,8 +89,20 @@ class TemporalEntityEditCommand(BaseCommand):
 
     def _current_state(self, db_service: DatabaseService) -> dict[str, Any]:
         return TemporalEntitySnapshotService(db_service).build(
-            self.entity_id, self.lore_time
+            self.entity_id, self.lore_time, self.expected.get("viewed_event_id")
         )["state"]
+
+    @property
+    def checkpoint_event_id(self) -> str | None:
+        """Resolve the saved result at the Event the author explicitly chose."""
+        chosen = [
+            (patch["field"] != "description", patch["event_id"])
+            for patch in self.patches
+            if patch.get("scope") == "dated" and patch.get("event_id")
+        ]
+        if chosen:
+            return min(chosen, key=lambda item: item[0])[1]
+        return self.expected.get("viewed_event_id")
 
     def _verify(self, state: dict[str, Any]) -> None:
         for patch in self.patches:
@@ -241,7 +253,7 @@ class TemporalEntityEditCommand(BaseCommand):
                 )
                 self._created_relation_ids.append(relation_id)
             checkpoint = TemporalEntitySnapshotService(db_service).build(
-                self.entity_id, self.lore_time
+                self.entity_id, self.lore_time, self.checkpoint_event_id
             )
             self._is_executed = True
             return CommandResult(

@@ -595,12 +595,12 @@ def test_checkpoint_failure_rolls_back_edit(editor, db_service, qtbot):
     build = TemporalEntitySnapshotService.build
     calls = 0
 
-    def fail_after_write(service, entity_id, time):
+    def fail_after_write(service, entity_id, time, viewed_event_id=None):
         nonlocal calls
         calls += 1
         if calls == 2:
             raise ValueError("Checkpoint resolution failed")
-        return build(service, entity_id, time)
+        return build(service, entity_id, time, viewed_event_id)
 
     with patch.object(TemporalEntitySnapshotService, "build", fail_after_write):
         result = command.execute(db_service)
@@ -658,12 +658,12 @@ def test_composite_checkpoint_failure_rolls_back_children(db_service):
     build = TemporalEntitySnapshotService.build
     calls = 0
 
-    def fail_final_snapshot(service, entity_id, time):
+    def fail_final_snapshot(service, entity_id, time, viewed_event_id=None):
         nonlocal calls
         calls += 1
         if calls == 3:
             raise ValueError("Final checkpoint failed")
-        return build(service, entity_id, time)
+        return build(service, entity_id, time, viewed_event_id)
 
     with patch.object(TemporalEntitySnapshotService, "build", fail_final_snapshot):
         with pytest.raises(ValueError, match="Final checkpoint failed"):

@@ -337,6 +337,12 @@ another change here** before typing.
 Use **Start a new description at this time** when a description should change from that
 point onward, rather than correcting the source currently shown.
 
+After **Show world at this event**, that Event's own changes apply even when its date
+has no clock time. Text you write for it is saved to that Event, and the entity
+baseline stays as it was. If another Event with an uncertain date might also change the
+description, autosave waits and **Save Changes** asks whether the text belongs to the
+entity baseline or to this time.
+
 When removing a visible dated attribute, distinguish making it absent at this time from
 removing its source override. Removing an override can reveal an earlier or baseline
 value.
@@ -1116,12 +1122,14 @@ is deliberate and is different from hiding the inspector.
 
 (help-inspect-src-gui-widgets-entity-editor-entityeditorwidget-new-attribute-destination-baseline)=
 
-**Entity baseline** — Store the new attribute in the Entity’s ordinary baseline. A dated
-absence can still hide it at the viewed time; review the warning before accepting.
+**Entity baseline** — Store the new attribute, or the edited description, in the Entity’s
+ordinary baseline. A dated absence can still hide an attribute at the viewed time; review
+the warning before accepting.
 
 (help-inspect-src-gui-widgets-entity-editor-entityeditorwidget-new-attribute-destination-dated)=
 
-**At this time** — Start a dated attribute change using an event at the viewed time.
+**At this time** — Start a dated attribute or description change using an event at the
+viewed time.
 This is different from changing the Entity baseline.
 
 (help-inspect-src-gui-widgets-entity-editor-entityeditorwidget-save-temporal-absent)=

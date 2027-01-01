@@ -34,6 +34,7 @@ class ResolvedEntityState:
     ambiguous_attributes: dict[str, list[Any]] = field(default_factory=dict)
     temporal_warnings: list[str] = field(default_factory=list)
     living_status: LivingStatus | None = None
+    viewed_event_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a serializable snapshot suitable for queued Qt delivery."""
@@ -50,6 +51,8 @@ class ResolvedEntityState:
         }
         if self.living_status is not None:
             snapshot["living_status"] = self.living_status.to_dict()
+        if self.viewed_event_id is not None:
+            snapshot["viewed_event_id"] = self.viewed_event_id
         return snapshot
 
 
