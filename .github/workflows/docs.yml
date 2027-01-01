@@ -1,21 +1,38 @@
 name: Build and Deploy Sphinx Docs
 
-# Validate each beta tag. Publish by dispatch from the Pages deployment branch.
+# Validate each beta tag. Publish its manual once the Windows package workflow has
+# released it. That run uses the default branch, which the Pages environment allows,
+# and GITHUB_TOKEN releases do not trigger `release` workflows.
 on:
+  workflow_run:
+    workflows: ["Windows Beta Package"]
+    types: [completed]
   push:
     tags:
       - '*-beta*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing beta tag to publish; leave empty to publish main"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # Untagged package test builds are dispatched, so only tag pushes count here.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || (inputs.release_tag && format('refs/tags/{0}', inputs.release_tag)) || github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -39,13 +56,16 @@ jobs:
           path: docs/_build/html
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: write
       id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

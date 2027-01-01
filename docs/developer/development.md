@@ -71,8 +71,8 @@ packaged-world data safety acceptance tests, before publication.
 GitHub checks a small `smoke` subset, repository-wide Ruff, and changed-source
 policy contracts on pushes to main and pull requests. Dependency contracts have
 a separate cheap job. Full mypy and full regression are manual-dispatch options,
-and documentation publishes only on manual dispatch or a beta tag. Local hooks
-can be bypassed: do not release or tag unverified commits.
+and the documentation website publishes with each release, as described below.
+Local hooks can be bypassed: do not release or tag unverified commits.
 
 While developing, run focused tests as needed:
 
@@ -157,10 +157,9 @@ links or assets fail generation with diagnostics. External reference URLs remain
 visible text. A failed generation preserves the previous bundle, but stale
 content is rejected by the reader until regeneration succeeds.
 
-Local push/release preflight rebuilds Help. Website publication triggers remain
-unchanged. Source Help resolves relative to the repository regardless of the
-working directory; reading does not invoke Sphinx or generate files. Source
-freshness includes all manual files and builder inputs. Installed Help is fixed
+Local push/release preflight rebuilds Help. Source Help resolves relative to the
+repository regardless of the working directory; reading does not invoke Sphinx
+or generate files. Source freshness includes all manual files and builder inputs. Installed Help is fixed
 to the exact release source and needs neither Python nor Internet to read.
 
 The PyInstaller spec always regenerates Help before analysis. The Windows
@@ -188,6 +187,26 @@ For Help-only verification of an extracted executable, use the internal
 It validates and renders the installed manual before MainWindow/world startup,
 so it requires no selected world or saved application settings. Run it from a
 different working directory to check resource independence.
+
+## Documentation website
+
+The [documentation website](https://cmintert.github.io/ProjektKraken/) shows the
+manual of the latest release. `.github/workflows/docs.yml` handles it in two steps:
+
+1. Pushing a beta tag builds the manual as a check. Nothing is published yet.
+2. When the tag's **Windows Beta Package** run succeeds, including the approved
+   prerelease, the workflow rebuilds the manual from the tagged commit and
+   publishes it.
+
+A release rebuilt by dispatching the package workflow does not publish the
+website. Publish the manual of an existing tag by hand with:
+
+```text
+gh workflow run docs.yml --ref main -f release_tag=<existing-beta-tag>
+```
+
+Without `release_tag`, the same command publishes the current `main`, which shows
+the development version number.
 
 ## Project directories
 
