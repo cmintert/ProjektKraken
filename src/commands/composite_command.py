@@ -195,7 +195,7 @@ class CompositeCommand(BaseCommand):
         return {
             "temporal_entity_checkpoint": TemporalEntitySnapshotService(
                 db_service
-            ).build(edit.entity_id, edit.lore_time)
+            ).build(edit.entity_id, edit.lore_time, edit.checkpoint_event_id)
         }
 
     def _aggregate_lore_effects(

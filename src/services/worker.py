@@ -1072,8 +1072,13 @@ class DatabaseWorker(QObject):
 
     @Slot(str, float)
     @Slot(str, float, int)
+    @Slot(str, float, int, str)
     def resolve_entity_state(
-        self, entity_id: str, time: float, request_id: int = 0
+        self,
+        entity_id: str,
+        time: float,
+        request_id: int = 0,
+        viewed_event_id: str = "",
     ) -> None:
         """Resolves the state of an entity at a specific time using TemporalManager.
 
@@ -1085,7 +1090,9 @@ class DatabaseWorker(QObject):
         try:
             # self.operation_started.emit(f"Resolving state for {entity_id} at {time}...")
             # (Quiet operation for smooth scrubbing)
-            state = self.temporal_manager.get_entity_state_at(entity_id, time)
+            state = self.temporal_manager.get_entity_state_at(
+                entity_id, time, viewed_event_id or None
+            )
             snapshot = state.to_dict()
             snapshot["lore_time"] = time
             snapshot["resolve_request_id"] = request_id

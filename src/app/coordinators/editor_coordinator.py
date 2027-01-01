@@ -65,6 +65,8 @@ class EditorCoordinator(BaseCoordinator):
 
     command_requested = Signal(object)
     editor_save_finished = Signal(str, str, int, bool)
+    # Type, ID and revision (None when nothing was sent) of a prompted save.
+    prompted_save_requested = Signal(str, str, object)
     relation_authoring_finished = Signal(dict)
 
     def __init__(self, main_window: "MainWindow") -> None:
@@ -109,7 +111,7 @@ class EditorCoordinator(BaseCoordinator):
         for patch in request["patches"]:
             if (
                 patch["field"] == "description"
-                and patch.get("scope", "source") == "source"
+                and patch.get("scope", "source") in {"source", "baseline"}
                 and request["expected"]["description_source"]["kind"] == "baseline"
             ):
                 self._append_wiki_cmd_if_enabled(
@@ -824,11 +826,22 @@ class EditorCoordinator(BaseCoordinator):
                 return False
             if hasattr(editor, "_on_save"):
                 editor._on_save()
+                self._announce_prompted_save(editor)
             return False
         elif reply == QMessageBox.StandardButton.Discard:
             return True
         else:  # Cancel
             return False
+
+    def _announce_prompted_save(self, editor: QWidget) -> None:
+        """Identify the save so a waiting transition can match its result."""
+        if editor is self.main_window.event_editor:
+            item_type, item_id = "event", self.main_window.event_editor.current_event_id
+        else:
+            item_type = "entity"
+            item_id = self.main_window.entity_editor.current_entity_id
+        revision = getattr(editor, "_pending_save_revision", None)
+        self.prompted_save_requested.emit(item_type, item_id or "", revision)
 
     def on_editor_dirty_changed(self, editor: QWidget, dirty: bool) -> None:
         """Update the editor panel title with an asterisk if dirty.

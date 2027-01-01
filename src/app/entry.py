@@ -33,6 +33,7 @@ from src.app.constants import (  # noqa: E402
     WINDOW_SETTINGS_APP,
     WINDOW_SETTINGS_KEY,
 )
+from src.app.relaunch import relaunch, relaunch_requested  # noqa: E402
 from src.core.logging_config import (  # noqa: E402
     get_logger,
     setup_logging,
@@ -228,7 +229,7 @@ def main() -> None:
 
         logger.info("Entering Event Loop...")
         exit_code = app.exec()
-        cleanup_app(app)
+        _end_session(app)
         sys.exit(exit_code)
     except Exception as exc:
         record_startup_exception(exc)
@@ -269,14 +270,22 @@ def _configure_editor_click_trace(
     )
 
 
-def cleanup_app(app: QApplication | None = None) -> None:
+def _end_session(app: QApplication) -> None:
+    """Release this process's resources before a requested restart."""
+    cleanup_app(app, restart=relaunch_requested(app))
+
+
+def cleanup_app(app: QApplication | None = None, *, restart: bool = False) -> None:
     """Performs global cleanup operations before exit."""
     # QApplication owns native widgets, including closed windows still held by
     # Python. Destroy them while logging and Qt diagnostics can capture teardown.
     if app is not None and shiboken6.isValid(app):
         shiboken6.delete(app)
-    logger.info("Shimmying down the drain pipe...Shutting down logging.")
     try:
+        # Logs are separate for each process, so record the restart in this one.
+        if restart:
+            relaunch()
+        logger.info("Shimmying down the drain pipe...Shutting down logging.")
         shutdown_logging()
     finally:
         shutdown_runtime_diagnostics()

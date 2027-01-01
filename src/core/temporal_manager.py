@@ -42,19 +42,21 @@ class TemporalManager(QObject):
         self._events = events
         self._cancel = cancel
 
-        # Cache structure: { (entity_id, time): state_dict }
+        # Cache structure: { (entity_id, time, viewed_event_id): state_dict }
         # This is a naive cache. In reality, state is valid for a RANGE.
         # But for MVP playhead scrubbing, exact match or simple LRU is
         # a starting point.
-        self._cache: dict[tuple[str, float], ResolvedEntityState] = {}
+        self._cache: dict[tuple[str, float, str | None], ResolvedEntityState] = {}
 
-    def get_entity_state_at(self, entity_id: str, time: float) -> ResolvedEntityState:
+    def get_entity_state_at(
+        self, entity_id: str, time: float, viewed_event_id: str | None = None
+    ) -> ResolvedEntityState:
         """Returns the resolved state of an entity at a specific time.
 
-        Uses cache if available.
+        Uses cache if available. A viewed Event's own changes hold at its position.
         """
         # 1. Check Cache
-        cache_key = (entity_id, time)
+        cache_key = (entity_id, time, viewed_event_id)
         if cache_key in self._cache:
             return self._cache[cache_key]
 
@@ -83,7 +85,7 @@ class TemporalManager(QObject):
             for item in event.attributes.get("_temporal_v2", {}).get("constraints", [])
         ]
         state = self._resolver.resolve_entity_state(
-            entity, relations, time, converter, anchors, constraints
+            entity, relations, time, converter, anchors, constraints, viewed_event_id
         )
         if entity.type.casefold() == "character":
             outgoing = self._db.get_relations(entity_id)

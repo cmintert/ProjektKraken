@@ -200,7 +200,8 @@ people, places and events while keeping your prose readable.
 
 The selected words become the link’s label. With no selection, the entry’s name is
 inserted at the caret. Cancelling preserves your text and selection; Undo reverses the
-accepted link insertion.
+accepted link insertion. Autosave can run while you choose. If the text itself changes
+in the meantime, Kraken adds no link and asks you to select the place again.
 
 Place the caret inside a link and choose **Peek link** to read its description without
 leaving your writing. Choose **Open link** to visit its inspector. **Return to writing**

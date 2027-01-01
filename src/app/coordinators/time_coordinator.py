@@ -1,6 +1,7 @@
 """Coordinate calendar configuration and current lore time."""
 
 import logging
+import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -17,6 +18,9 @@ if TYPE_CHECKING:
     from src.app.main_window import MainWindow
 
 logger = logging.getLogger(__name__)
+
+# Far below one second; absorbs only scene-coordinate rounding.
+PLAYHEAD_TOLERANCE_DAYS = 1e-6
 
 
 class TimeCoordinator(BaseCoordinator):
@@ -38,6 +42,8 @@ class TimeCoordinator(BaseCoordinator):
         self._follow_after_save: float | None = None
         self._pending_go_to_date: float | None = None
         self._resolve_request_id = 0
+        self._viewed_event: tuple[str, float] | None = None
+        self._pending_viewed_event: tuple[str, float] | None = None
         self.playhead_guard: Callable[[float], bool] | None = None
 
     def _accepts_navigation(self, time: float) -> bool:
@@ -142,6 +148,9 @@ class TimeCoordinator(BaseCoordinator):
         self.main_window.data_coordinator.events_cache_changed.connect(
             self.refresh_selected_event_navigation
         )
+        self.main_window.data_coordinator.events_cache_changed.connect(
+            self._drop_moved_viewed_event
+        )
         self.refresh_selected_event_navigation()
 
     @Slot(str, str, str)
@@ -194,10 +203,31 @@ class TimeCoordinator(BaseCoordinator):
         """Share saved-date navigation across inspector and toolbar routes."""
         event = self._saved_event(event_id)
         if event is not None and event.lore_date is not None:
+            self._pending_viewed_event = (event.id, event.lore_date)
             self.go_to_date(
                 event.lore_date,
                 event_navigation_context(event, self.main_window.calendar_converter),
             )
+            if self._follow_after_save != event.lore_date:
+                self._pending_viewed_event = None
+
+    def _settle_viewed_event(self, time: float) -> None:
+        """Adopt the requested Event once its date is accepted, or leave the old."""
+        pending, self._pending_viewed_event = self._pending_viewed_event, None
+        if pending is not None and pending[1] == time:
+            self._viewed_event = pending
+        elif self._viewed_event is not None and self._viewed_event[1] != time:
+            self._viewed_event = None
+
+    @Slot()
+    def _drop_moved_viewed_event(self) -> None:
+        """Stop viewing at an Event that was deleted or no longer has this date."""
+        if self._viewed_event is None:
+            return
+        event = self._saved_event(self._viewed_event[0])
+        if event is None or event.lore_date != self._viewed_event[1]:
+            self._viewed_event = None
+            self.resolve_selected_entity()
 
     def go_to_date(
         self, target: float, navigation_context: dict[str, Any] | None = None
@@ -235,6 +265,12 @@ class TimeCoordinator(BaseCoordinator):
         ):
             return
         time = float(self.main_window.timeline.get_playhead_time())
+        viewed_id = ""
+        if self._viewed_event is not None and math.isclose(
+            time, self._viewed_event[1], rel_tol=0.0, abs_tol=PLAYHEAD_TOLERANCE_DAYS
+        ):
+            # The playhead is stored in scene pixels, so zoom can round its date.
+            viewed_id, time = self._viewed_event
         self._current_playhead_time = time
         self._resolve_request_id += 1
         invoke_queued(
@@ -243,6 +279,7 @@ class TimeCoordinator(BaseCoordinator):
             Q_ARG(str, entity_id),
             Q_ARG(float, time),
             Q_ARG(int, self._resolve_request_id),
+            Q_ARG(str, viewed_id),
         )
         navigation = getattr(self.main_window, "navigation_coordinator", None)
         trace = getattr(navigation, "click_trace", None)
@@ -260,7 +297,9 @@ class TimeCoordinator(BaseCoordinator):
         target = self._follow_after_save
         self._follow_after_save = None
         editor = self.main_window.entity_editor
+        self._adopt_saved_event()
         if editor.has_unsaved_changes() and editor._temporal_time is not None:
+            self._pending_viewed_event = None
             self.main_window.timeline.set_playhead_time(editor._temporal_time)
             self._current_playhead_time = editor._temporal_time
             self.resolve_selected_entity(after_save=True)
@@ -268,14 +307,23 @@ class TimeCoordinator(BaseCoordinator):
             return
         if target is not None:
             self._current_playhead_time = target
+            self._settle_viewed_event(target)
         self.resolve_selected_entity(after_save=True)
         self._center_accepted_go_to_date()
         self.main_window.timeline.accept_navigation_context()
         if self._current_playhead_time is not None:
             self.viewing_time_changed.emit(self._current_playhead_time)
 
+    def _adopt_saved_event(self) -> None:
+        """Keep viewing at the Event that the accepted save was dated to."""
+        editor = self.main_window.entity_editor
+        event_id = (editor._temporal_state or {}).get("viewed_event_id")
+        if isinstance(event_id, str) and editor._temporal_time is not None:
+            self._viewed_event = (event_id, editor._temporal_time)
+
     def on_temporal_save_failed(self) -> None:
         """Restore a pending exact-date jump when its draft save fails."""
+        self._pending_viewed_event = None
         if self._pending_go_to_date is None:
             return
         self._pending_go_to_date = None
@@ -336,6 +384,7 @@ class TimeCoordinator(BaseCoordinator):
                 self.main_window.timeline.set_playhead_time(old_time)
                 return
         self._current_playhead_time = time
+        self._settle_viewed_event(time)
         self._refresh_relation_time_context()
         self.resolve_selected_entity()
         self.main_window.data_coordinator.on_graph_playhead_changed()

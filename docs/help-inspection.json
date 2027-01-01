@@ -11214,8 +11214,8 @@
     {
       "source": "src/commands/temporal_entity_edit_command.py",
       "symbol": "TemporalEntityEditCommand.execute",
-      "sha256": "d3a2c1a4e1b8c4023951c53aca5af2c403db6305f32196092a28e2672109415b",
-      "review_note": "KRT-42: Reviewed 2026-10-19. Detached source/baseline/dated mutation planning preserves field ownership, hidden metadata, masks and override removal, dated grouping and names. Command-owned validation, atomic writes, ordering, checkpoint acknowledgement and serialized undo/redo are unchanged. Existing temporal Save and ownership-choice explanations remain accurate; no new control or Help wording is needed."
+      "sha256": "78d382ed9fd90a77dcd30f59ba8451d922367ff40ea3cd459d8b8867602f38a5",
+      "review_note": "KRT-322: Resolution now keeps the Event being viewed, so its dated text stays the editable source after a save. The historical editing task describes this."
     },
     {
       "source": "src/commands/temporal_entity_edit_command.py",
@@ -11743,14 +11743,14 @@
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog.__init__",
-      "sha256": "c9b6d5961caa871336523c7217f04ebb54c8cce371c1932f63a034bf2d034534",
-      "review_note": "The Worlds list uses a delegate to show the world name and locations. The Help excerpt explains how paths distinguish same-name worlds."
+      "sha256": "f5129eaa86e26fe9ba593c4a1aca38d5821f571970b4ae2c8f95509216b2ca6a",
+      "review_note": "KRT-322: The dialog now knows which world is open. Controls and labels are unchanged, so the explanations remain accurate."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog._activate_world",
-      "sha256": "894e75568aaf2ad6554065cab31da1c1924a6006cd4b2052f901474faddde30f",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "328a02673f128fddd39315ab0d1200696625d91c673e2b66c9c4da1c67aec864",
+      "review_note": "KRT-322: The dialog hands over the selection and Kraken really restarts. The Select & Restart explanation and the world task were updated."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
@@ -11785,8 +11785,8 @@
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog._delete_world",
-      "sha256": "b94aec2e426a04060cff862770d829c2a3935e9adf5b7337cb2a83d4bdcc1981",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d889a9e9444ac1ca879a0e9c4cfe122e4b1143aabbd6b1d775f22d409054ea19",
+      "review_note": "KRT-322: The open world can never be deleted. The Delete explanation now says so."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
@@ -11821,8 +11821,8 @@
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog._select_world",
-      "sha256": "fccf242b32daf5a107c143ad3e61f33b56e9077881664b41cc13bd1367b2226a",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "eab18c40d1f76697ccae8ea4a715ca516c071a985d3f39a8990a08923b7dbcf0",
+      "review_note": "KRT-322: The already-active check now uses the world that is open. The Select & Restart explanation was updated."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
@@ -13373,8 +13373,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._new_attribute_destination",
-      "sha256": "b3d5c6f2aed1266171f1c454885559f1dcbd9d6006ff80cda43b0ed418d69226",
-      "review_note": "KRT-40: Entity baseline and At this time retain the documented ownership meanings and hidden-baseline confirmation. Stale modal choices are abandoned without submitting or discarding the draft."
+      "sha256": "dfd381399c07271abe31093510c30d43ec7da9b85ca4d4140fd56eca60f01b9d",
+      "review_note": "KRT-322: The same two destinations are now also offered for a description that an uncertain change may affect. The button meanings are unchanged; the historical editing task describes the new question."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -17693,8 +17693,8 @@
     {
       "source": "src/gui/widgets/entity_editor.py",
       "symbol": "EntityEditorWidget._prepare_temporal_choices",
-      "sha256": "d0afe38e7b65d0a12273ed1b90fd5a673a9d6685ad4609f1b8670603ece3a4e1",
-      "review_note": "New and removed fields retain their existing dialogs. Corrections across dates now require the inline decision."
+      "sha256": "8917e1ec6ed8a8460de4ba17d50fdfb412567678f2660e2090e884be8103e953",
+      "review_note": "KRT-322: A contested description now uses the existing destination question. The historical editing task describes it."
     },
     {
       "source": "src/gui/widgets/entity_editor.py",
@@ -17717,8 +17717,8 @@
     {
       "source": "src/services/temporal_entity_draft_service.py",
       "symbol": "TemporalEntityDraftService.prepare",
-      "sha256": "6a294c156937b56e745f02d123c31102f82f4aa7521858bda8f7478db3da6669",
-      "review_note": "The historical editing task covers explicit source and dated patches, implicit baseline and same-time corrections and unresolved drafts."
+      "sha256": "0087fb357843860289909042d430833eab564baf091e7d92649c211023b53d04",
+      "review_note": "KRT-322: A baseline correction that an uncertain change may affect now waits for a decision instead of saving. The historical editing task describes it."
     },
     {
       "source": "src/services/temporal_entity_draft_service.py",
@@ -18540,8 +18540,8 @@
     {
       "source": "src/gui/widgets/attribute_history.py",
       "symbol": "AttributeHistory.changed",
-      "sha256": "94b68644db53a69041e8c2f5ba2d186a507272baf756d8d7ecfd9df3c9440b7c",
-      "review_note": "Reverting a value removes the associated decision and both views share pending choices."
+      "sha256": "9d8645412654c0d68b7612da08008502cb167c046501a3cee5ead31bdd24e12d",
+      "review_note": "KRT-322: A baseline value that an uncertain change may affect now also needs a decision. Reverting a value still clears it, so the explanation remains accurate."
     },
     {
       "source": "src/gui/widgets/attribute_history_panel.py",

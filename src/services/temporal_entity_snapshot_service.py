@@ -14,14 +14,16 @@ class TemporalEntitySnapshotService:
         """Use the caller's database on its owning thread and transaction."""
         self._db = db_service
 
-    def build(self, entity_id: str, lore_time: float) -> TemporalEntityCheckpoint:
+    def build(
+        self, entity_id: str, lore_time: float, viewed_event_id: str | None = None
+    ) -> TemporalEntityCheckpoint:
         """Read resolved state and baseline metadata from the same transaction."""
         entity = self._db.get_entity(entity_id)
         if entity is None:
             raise ValueError("Entity no longer exists")
         state = (
             TemporalManager(self._db)
-            .get_entity_state_at(entity_id, lore_time)
+            .get_entity_state_at(entity_id, lore_time, viewed_event_id)
             .to_dict()
         )
         return {

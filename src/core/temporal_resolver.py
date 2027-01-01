@@ -6,6 +6,7 @@ and merging relation-driven overrides.
 
 import logging
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any
 
 from src.core.calendar import CalendarConverter
@@ -20,6 +21,7 @@ from src.core.temporal_state import ResolvedEntityState, apply_payload, validate
 from src.core.temporal_window import (
     TemporalValidity,
     TemporalWindow,
+    TemporalWindowKind,
     resolve_temporal_window,
 )
 
@@ -37,6 +39,7 @@ class TemporalResolver:
         converter: CalendarConverter | None = None,
         anchors: dict[str, ResolvedTemporalBounds] | None = None,
         constraints: list[TemporalConstraint] | None = None,
+        viewed_event_id: str | None = None,
     ) -> ResolvedEntityState:
         """Compute the resolved state of an entity at a specific time.
 
@@ -45,6 +48,9 @@ class TemporalResolver:
             relations: List of relation dicts targeted at this entity.
                        Must include 'attributes' with 'valid_from', 'payload'.
             time: The timestamp (lore_date) to resolve at.
+            viewed_event_id: Event whose own position is being viewed. Changes
+                that begin with it hold in this view, however coarse its date.
+
         Returns:
             The resolved description and attributes.
 
@@ -54,9 +60,7 @@ class TemporalResolver:
             description=entity.description,
             attributes=dict(entity.attributes),
             description_source={"kind": "baseline"},
-            attribute_sources={
-                key: {"kind": "baseline"} for key in entity.attributes
-            },
+            attribute_sources={key: {"kind": "baseline"} for key in entity.attributes},
             absent_attribute_sources={},
         )
 
@@ -74,6 +78,8 @@ class TemporalResolver:
                 converter=converter,
                 anchors=anchors,
             )
+            if viewed_event_id and rel.get("source_id") == viewed_event_id:
+                window = self._hold_viewed_event(window, rel, time)
             status = window.status_at(time)
             windows[rel.get("id", "")] = window
             # Unscoped legacy relations never supplied temporal payloads.
@@ -148,7 +154,36 @@ class TemporalResolver:
                 current_state.absent_attribute_sources.pop(key, None)
 
         self._refresh_candidate_baselines(current_state)
+        current_state.viewed_event_id = viewed_event_id or None
         return current_state
+
+    @staticmethod
+    def _hold_viewed_event(
+        window: TemporalWindow, rel: dict[str, Any], time: float
+    ) -> TemporalWindow:
+        """Let the viewed Event's own change hold at the position being viewed.
+
+        Only the uncertainty of the Event's own start is set aside, and only for
+        this read. An uncertain end still leaves the change uncertain.
+        """
+        start = window.start_bounds
+        if (
+            not window.semantic
+            or window.error
+            or start is None
+            or start.anchor_id != f"event:{rel.get('source_id')}"
+            or rel.get("source_event_date") != time
+            or window.status_at(time)
+            not in {TemporalValidity.POSSIBLE, TemporalValidity.INDETERMINATE}
+        ):
+            return window
+        begun = replace(window, start=None, start_bounds=None)
+        if (
+            window.kind != TemporalWindowKind.INSTANT
+            and begun.status_at(time) != TemporalValidity.DEFINITE
+        ):
+            return window
+        return TemporalWindow(TemporalWindowKind.INTERVAL, start=time)
 
     @staticmethod
     def _refresh_candidate_baselines(state: ResolvedEntityState) -> None:

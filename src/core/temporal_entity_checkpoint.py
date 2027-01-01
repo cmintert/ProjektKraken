@@ -37,6 +37,8 @@ def parse_temporal_entity_checkpoint(
         state.get("description"), str
     ):
         return None
+    if not isinstance(state.get("viewed_event_id", ""), str):
+        return None
     for key in ("attributes", "attribute_sources", "absent_attribute_sources"):
         if not isinstance(state.get(key), dict):
             return None

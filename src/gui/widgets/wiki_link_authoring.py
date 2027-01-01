@@ -6,8 +6,14 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 import shiboken6
-from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QTextCursor
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QCloseEvent,
+    QHideEvent,
+    QKeyEvent,
+    QTextCursor,
+    QTextDocument,
+)
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -173,18 +179,34 @@ class WikiLinkAuthoring(QObject):
         self.view = view
         self.notice = notice
         self.picker: EntryLinkPicker | None = None
-        self._cursor = QTextCursor()
-        self._revision = -1
+        self._document: QTextDocument | None = None
+        self._text = ""
+        self._anchor = 0
+        self._position = 0
         self._mode = ""
         self._scroll = 0
         view.textChanged.connect(self.cancel_stale)
         view.view_mode_changed.connect(self.cancel_stale)
-        view.document_replacing.connect(self.cancel)
+        view.document_replacing.connect(self._cancel_replaced)
 
     def cancel(self) -> None:
         """Dismiss a picker before replacing its owning authoring context."""
         if self.picker is not None:
             self.picker.close()
+
+    def _cancel_replaced(self) -> None:
+        """Explain why a picker closed when its text was replaced underneath it."""
+        if self.picker is not None:
+            self.picker.close()
+            if not self.view.isReadOnly():
+                # Redrawing the new text hides the notice, so speak afterwards.
+                QTimer.singleShot(0, self, self._explain_change)
+
+    def _explain_change(self) -> None:
+        self.notice.setText(
+            "The text changed while you were choosing. Select the place and try again."
+        )
+        self.notice.show()
 
     def selection_error(self) -> str:
         """Explain ranges that the existing link grammar cannot represent."""
@@ -234,12 +256,14 @@ class WikiLinkAuthoring(QObject):
             self.notice.show()
             return
         self.notice.hide()
-        self._cursor = QTextCursor(view.textCursor())
-        self._revision = view.document().revision()
+        cursor = view.textCursor()
+        self._document = view.document()
+        self._text = view.toPlainText()
+        self._anchor, self._position = cursor.anchor(), cursor.position()
         self._mode = view._view_mode
         self._scroll = view.verticalScrollBar().value()
         items = [row for row in view._completion_items if row[0]]
-        picker = EntryLinkPicker(view, items, self._cursor.selectedText())
+        picker = EntryLinkPicker(view, items, cursor.selectedText())
         self.picker = picker
         picker.chosen.connect(self._accept)
         picker.cancelled.connect(self._cancel)
@@ -257,23 +281,31 @@ class WikiLinkAuthoring(QObject):
         picker.search.setFocus()
 
     def _is_current(self) -> bool:
+        """Compare the text, since recolouring links also advances Qt's revision."""
         view = self.view
         return (
             shiboken6.isValid(view)
             and not view.isReadOnly()
-            and self._cursor.document() == view.document()
-            and self._revision == view.document().revision()
+            and self._document is view.document()
             and self._mode == view._view_mode
+            and self._text == view.toPlainText()
         )
+
+    def _captured_cursor(self) -> QTextCursor:
+        """Rebuild the selection; a redraw of the same text resets live cursors."""
+        cursor = QTextCursor(self.view.document())
+        cursor.setPosition(self._anchor)
+        cursor.setPosition(self._position, QTextCursor.MoveMode.KeepAnchor)
+        return cursor
 
     def cancel_stale(self) -> None:
         """Cancel after changes rather than applying to a relocated range."""
         if self.picker is not None and not self._is_current():
-            self.picker.close()
+            self._cancel_replaced()
 
     def _restore(self) -> None:
         if self._is_current():
-            self.view.setTextCursor(self._cursor)
+            self.view.setTextCursor(self._captured_cursor())
             self.view.verticalScrollBar().setValue(self._scroll)
             self.view.setFocus()
 
@@ -286,21 +318,23 @@ class WikiLinkAuthoring(QObject):
         row = next(
             (row for row in self.view._completion_items if row[0] == item_id), None
         )
-        if not self._is_current() or row is None:
-            if row is None:
+        current = self._is_current()
+        if not current or row is None:
+            if not current:
+                self._explain_change()
+            else:
                 self.notice.setText(
                     "This entry is no longer available. Choose another entry."
                 )
                 self.notice.show()
             self._restore()
             return
-        label = self._cursor.selectedText() if self._cursor.hasSelection() else row[1]
+        cursor = self._captured_cursor()
+        label = cursor.selectedText() if cursor.hasSelection() else row[1]
         if not label or any(char in label for char in "\n\r\u2028\u2029[]|"):
             self.notice.setText("This label cannot be represented as a wiki link.")
             self.notice.show()
             self._restore()
             return
-        self.view.insert_entry_link(
-            self._cursor, label, item_id, preserve_selection=True
-        )
+        self.view.insert_entry_link(cursor, label, item_id, preserve_selection=True)
         self.view.setFocus()

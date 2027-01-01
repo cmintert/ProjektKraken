@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 
 from src.services.temporal_entity_draft_service import (
+    AttributeIntent,
     ChoiceRequired,
     NoChanges,
     PendingTemporalSubmission,
@@ -251,3 +252,13 @@ def test_cross_date_requires_intent_even_with_other_changes(draft):
             "value": "Navy",
             **expected,
         }
+
+
+def test_contested_baseline_attribute_needs_a_decision(draft):
+    draft.state["ambiguous_attributes"] = {"owner": ["Guild", "Crown"]}
+    edited = replace(draft, attributes={"owner": "Navy"})
+    assert TemporalEntityDraftService.prepare(edited, {}) == ChoiceRequired(
+        "owner", "history"
+    )
+    decided = replace(edited, intents={"owner": AttributeIntent("source")})
+    assert isinstance(TemporalEntityDraftService.prepare(decided, {}), PreparedSave)

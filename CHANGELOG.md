@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2026-12-31
-**Commit:** 98deab49
+**Last Updated:** 2027-01-01
+**Commit:** 1b771ffb
 ---
 
 # Changelog
@@ -15,6 +15,31 @@ All notable changes to this project will be documented in this file.
 
 - *(2026-12-30)* **Release**: Bumped project and application metadata to
   version 0.30.0.
+
+### Fixed
+
+- *(2027-01-01)* **Dated descriptions**: Text written for an Event without a
+  clock time stays on that Event and no longer overwrites the entity's original
+  description. If another uncertain change might apply, Kraken asks where the
+  text belongs.
+
+- *(2027-01-01)* **Event choices**: New, renamed, re-dated and deleted Events
+  update the "Date this change" list and attribute history at once, without a
+  restart.
+
+- *(2027-01-01)* **World switching**: **Select & Restart** now closes Kraken and
+  opens it again in the chosen world. Cancelling a prompt keeps the current
+  world, and the open world cannot be deleted.
+
+- *(2027-01-01)* **Link to entry**: A link chosen while autosave runs is now
+  added. If the text changed in the meantime, Kraken says why no link was added.
+
+- *(2027-01-01)* **Restart logging**: The session log now records whether the
+  restart after a world switch worked, including the command if it failed.
+
+- *(2027-01-01)* **World switch drafts**: Saving a draft from the prompt now
+  always continues the switch, however fast the save is. **Cancel** keeps the
+  current world even while an autosave is running.
 
 ### Maintenance
 

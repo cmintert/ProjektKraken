@@ -73,6 +73,7 @@ from src.gui.widgets.tag_editor import TagEditorWidget
 from src.gui.widgets.wiki_text_edit import ResizableWikiTextEditField, WikiTextEdit
 from src.gui.widgets.wrapping_buttons import WrappingPrimaryButton as PrimaryButton
 from src.services.temporal_entity_draft_service import (
+    DESCRIPTION_CHOICE,
     ChoiceRequired,
     NoChanges,
     PendingTemporalSubmission,
@@ -1709,10 +1710,18 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
         state: dict[str, Any],
         snapshot: TemporalEntityDraftSnapshot | None = None,
     ) -> dict[str, Any] | None:
-        """Choose a new attribute's existing baseline/dated ownership explicitly."""
+        """Choose baseline or dated ownership for a new or contested field."""
         choice = QMessageBox(self)
         choice.setWindowTitle("New attribute")
         choice.setText(f"Where should '{key}' begin?")
+        if key == DESCRIPTION_CHOICE:
+            choice.setWindowTitle("Description at an uncertain date")
+            choice.setText("Where should this description apply?")
+            choice.setInformativeText(
+                "A dated change may already affect this description, but its exact "
+                "timing is unknown. Choosing Entity baseline replaces the original "
+                "description."
+            )
         baseline = declare_inspection(
             choice.addButton("Entity baseline", QMessageBox.ButtonRole.AcceptRole),
             "src-gui-widgets-entity-editor-entityeditorwidget-new-attribute-destination-baseline|authoring.details|help-inspect-src-gui-widgets-entity-editor-entityeditorwidget-new-attribute-destination-baseline",
@@ -1848,7 +1857,7 @@ class EntityEditorWidget(BaseEditorMixin, QWidget):
                 return None
             decision = (
                 self._new_attribute_destination(result.key, snapshot.state, snapshot)
-                if result.kind == "addition"
+                if result.kind in {"addition", "description"}
                 else self._removed_attribute_patch(result.key, snapshot.state, snapshot)
             )
             if decision is None or not self._temporal_draft_matches(snapshot):

@@ -559,6 +559,11 @@ class SettingsCoordinator(QObject):
 
         self._request_transition(finish, world_only=False)
 
+    @property
+    def transition_pending(self) -> bool:
+        """Whether an approved action is waiting for settings to be applied."""
+        return self._after_apply is not None
+
     def request_world_transition(self, continuation: Callable[[], None]) -> None:
         """Protect world edits while retaining independent Kraken drafts."""
         self._request_transition(continuation, world_only=True)
