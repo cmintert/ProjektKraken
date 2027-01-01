@@ -160,6 +160,55 @@ def test_stale_picker_does_not_mutate_current_text(writing, change):
     assert not WikiLinkParser.extract_links(current)
 
 
+@pytest.mark.parametrize("mode", ["rich", "source"])
+@pytest.mark.parametrize("start, end", [(4, 4), (4, 7), (7, 4)])
+def test_recoloured_links_do_not_discard_the_choice(writing, mode, start, end):
+    writing.set_wiki_text("See the harbor")
+    if mode == "source":
+        writing.toggle_view_mode()
+    select(writing, start, end)
+    writing.action_link_entry.trigger()
+    revision = writing.editor.document().revision()
+    writing.editor._visual_highlighter.rehighlight()
+    writing.set_completer(items=[(TARGET, "House Bjornaer", "entity")])
+    assert writing.editor.document().revision() > revision
+    picker = writing.link_authoring.picker
+    picker.search.clear()
+    picker.results.setCurrentRow(0)
+    picker.link_button.click()
+    label = "the" if start != end else "House Bjornaer"
+    rest = " harbor" if start != end else "the harbor"
+    assert writing.get_wiki_text() == f"See [[id:{TARGET}|{label}]]{rest}"
+    assert writing.link_notice.isHidden()
+
+
+def test_redraw_of_the_same_text_keeps_the_chosen_place(writing):
+    writing.set_wiki_text("See the harbor")
+    select(writing, 4, 7)
+    writing.action_link_entry.trigger()
+    select(writing, 0, 0)
+    picker = writing.link_authoring.picker
+    picker.search.clear()
+    picker.results.setCurrentRow(0)
+    picker.link_button.click()
+    assert writing.get_wiki_text() == f"See [[id:{TARGET}|the]] harbor"
+
+
+@pytest.mark.parametrize("source_first", [False, True])
+def test_changed_text_explains_why_no_link_was_added(qtbot, source_first):
+    widget = WikiTextEdit(source_first=source_first)
+    qtbot.addWidget(widget)
+    widget.set_completer(items=[(TARGET, "House Bjornaer", "entity")])
+    widget.set_wiki_text("See the harbor")
+    widget.show()
+    widget.action_link_entry.trigger()
+    widget.set_wiki_text("Another text")
+    assert widget.link_authoring.picker is None
+    qtbot.waitUntil(lambda: not widget.link_notice.isHidden(), timeout=1000)
+    assert "text changed" in widget.link_notice.text()
+    assert widget.get_wiki_text() == "Another text"
+
+
 def test_mixed_formatting_whitespace_and_supported_roundtrip(writing):
     writing.set_wiki_text("See House **Bjornaer** and *friends*.")
     select(writing, 4, 18)

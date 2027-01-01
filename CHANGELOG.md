@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** e517c0de
+**Commit:** 15aee60f
 ---
 
 # Changelog
@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 - *(2027-01-01)* **World switching**: **Select & Restart** now closes Kraken and
   opens it again in the chosen world. Cancelling a prompt keeps the current
   world, and the open world cannot be deleted.
+
+- *(2027-01-01)* **Link to entry**: A link chosen while autosave runs is now
+  added. If the text changed in the meantime, Kraken says why no link was added.
 
 ### Maintenance
 
