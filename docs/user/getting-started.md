@@ -17,8 +17,8 @@ database-only backup, see [portability and recovery](portability-and-recovery.md
 1. Open [ProjektKraken Releases](https://github.com/cmintert/ProjektKraken/releases)
    and download both files with the
    same version:
-   - `ProjektKraken-0.30.0-beta1-windows-x64.zip`
-   - `ProjektKraken-0.30.0-beta1-windows-x64.zip.sha256`
+   - `ProjektKraken-0.30.1-beta1-windows-x64.zip`
+   - `ProjektKraken-0.30.1-beta1-windows-x64.zip.sha256`
 2. Put these two files in a folder of their own. Open PowerShell in that
    folder and run:
 
@@ -39,9 +39,9 @@ Keep the `_internal` folder beside `ProjektKraken.exe`; it contains the files
 the application needs.
 
 Use the exact filenames of the release you download and read its release notes
-before updating. Version 0.30.0 upgrades world databases to schema 13. Back up
-the complete world folder and retain the upgrade recovery bundle. To return to
-0.22.0 or earlier, use a compatible pre-upgrade copy. For a source checkout,
+before updating. Version 0.30.1 uses world database schema 13, as 0.30.0 does,
+and upgrades older worlds to it. Back up the complete world folder and retain
+the upgrade recovery bundle. To return to 0.22.0 or earlier, use a compatible pre-upgrade copy. For a source checkout,
 follow the [developer setup](https://github.com/cmintert/ProjektKraken/blob/main/docs/developer/development.md).
 
 (help-world-manage)=

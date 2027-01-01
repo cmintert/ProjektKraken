@@ -28,6 +28,7 @@ reference/index
 :maxdepth: 1
 :caption: Releases
 
+releases/0.30.1-beta1
 releases/0.30.0-beta1
 releases/0.22.0-beta1
 releases/0.21.0-beta1

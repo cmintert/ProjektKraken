@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 1b771ffb
+**Commit:** 2ae4d6d4
 ---
 
 # Changelog
@@ -10,6 +10,13 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+### Changed
+
+- *(2027-01-01)* **Release**: Bumped project and application metadata to
+  version 0.30.1.
+
+## [0.30.1]
 
 ### Changed
 
