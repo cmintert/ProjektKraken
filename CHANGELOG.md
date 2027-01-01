@@ -24,7 +24,7 @@ All notable changes to this project will be documented in this file.
 
 - *(2027-01-01)* **Documentation website**: The manual now publishes to GitHub
   Pages from the tagged commit once its beta release succeeds. A manual dispatch
-  can publish an existing tag. Corrected the developer setup guide, which said
+  can publish the newest release; unreleased and older tags are refused. Corrected the developer setup guide, which said
   that a beta tag alone publishes.
 
 - *(2027-01-01)* **Push checks**: A push now also runs the tests that import a
