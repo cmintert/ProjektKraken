@@ -206,6 +206,38 @@ class TestDataLoading:
         fake_window.timeline.set_events.assert_not_called()
         assert applied == [("event", "event-1", "upsert")]
 
+    def test_dated_event_choices_follow_every_event_change(
+        self, coordinator, fake_window
+    ) -> None:
+        """Entity dating offers new and edited Events without a restart."""
+        from src.core.events import Event
+
+        offered = fake_window.entity_editor.set_dated_events
+
+        def apply(event, operation="upsert"):
+            offered.reset_mock()
+            coordinator.on_lore_mutation_ready(
+                [
+                    {
+                        "object_type": "event",
+                        "operation": operation,
+                        "object_id": event.id,
+                        "snapshot": event.to_dict() if operation == "upsert" else None,
+                        "relations_changed": False,
+                    }
+                ]
+            )
+            offered.assert_called_once()
+            return offered.call_args.args[0]
+
+        event = Event(id="event-1", name="Fire", lore_date=10.0)
+        assert apply(event) == [("event-1", "Fire", 10.0)]
+        event.name = "Great fire"
+        assert apply(event) == [("event-1", "Great fire", 10.0)]
+        event.lore_date = 20.0
+        assert apply(event) == [("event-1", "Great fire", 20.0)]
+        assert apply(event, "delete") == []
+
     def test_incremental_entity_effect_does_not_touch_timeline(
         self, coordinator, fake_window
     ) -> None:

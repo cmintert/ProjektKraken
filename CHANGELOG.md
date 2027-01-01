@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** a7c3c9d7
+**Commit:** 6fc18f89
 ---
 
 # Changelog
@@ -22,6 +22,10 @@ All notable changes to this project will be documented in this file.
   clock time stays on that Event and no longer overwrites the entity's original
   description. If another uncertain change might apply, Kraken asks where the
   text belongs.
+
+- *(2027-01-01)* **Event choices**: New, renamed, re-dated and deleted Events
+  update the "Date this change" list and attribute history at once, without a
+  restart.
 
 ### Maintenance
 

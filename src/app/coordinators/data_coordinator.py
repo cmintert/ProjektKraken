@@ -267,9 +267,7 @@ class DataCoordinator(BaseCoordinator):
         self.scope_items_changed.emit()
         self.events_cache_changed.emit()
         self.main_window.event_editor.update_chronology_events(events)
-        self.main_window.entity_editor.set_dated_events(
-            [(event.id, event.name, event.lore_date) for event in events]
-        )
+        self._publish_dated_events()
         logger.info(f"on_events_ready received {len(events)} events")
         self.main_window.unified_list.set_data(
             self._cached_events, self._cached_entities
@@ -318,6 +316,7 @@ class DataCoordinator(BaseCoordinator):
         self.scope_items_changed.emit()
         if any(effect["object_type"] == "event" for effect in effects):
             self.main_window.event_editor.update_chronology_events(self._cached_events)
+            self._publish_dated_events()
             self.events_cache_changed.emit()
 
         self.main_window.unified_list.apply_lore_effects(effects)
@@ -338,6 +337,12 @@ class DataCoordinator(BaseCoordinator):
                 effect["object_id"],
                 effect["operation"],
             )
+
+    def _publish_dated_events(self) -> None:
+        """Offer the current saved Events when an Entity change is dated."""
+        self.main_window.entity_editor.set_dated_events(
+            [(event.id, event.name, event.lore_date) for event in self._cached_events]
+        )
 
     def _patch_lore_cache(self, effect: LoreMutationEffect) -> None:
         """Patch one effect into coordinator caches using repository ordering."""
