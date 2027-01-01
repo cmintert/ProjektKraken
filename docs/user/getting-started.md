@@ -51,8 +51,9 @@ follow the [developer setup](https://github.com/cmintert/ProjektKraken/blob/main
 1. Open **File → Manage Databases…**.
 2. Choose **Create New** and enter the new world's details, or choose
    **Add World Folder** and select an existing complete world folder.
-3. Select the world in the list and choose **Select & Restart**. Resolve any
-   unfinished work before accepting the restart.
+3. Select the world in the list and choose **Select & Restart**. Kraken closes
+   and opens again in that world. If you have unfinished work, it asks first;
+   **Cancel** keeps the current world open.
 4. The active world name appears in the application title.
 
 Registration leaves the folder where it is. If the configured database is
@@ -123,11 +124,13 @@ worlds with the same name. **Select & Restart** switches to the chosen world.
 (help-inspect-src-gui-dialogs-database-manager-dialog-databasemanagerdialog-init-self-btn-delete)=
 
 **Delete** — Delete the selected managed world after confirmation. This is world
-management, not an ordinary undoable entry deletion; keep a recovery copy first.
+management, not an ordinary undoable entry deletion; keep a recovery copy first. The
+open world cannot be deleted.
 
 (help-inspect-src-gui-dialogs-database-manager-dialog-databasemanagerdialog-init-self-btn-select)=
 
-**Select &amp;&amp; Restart** — Make the selected world active, then restart to open it.
+**Select &amp;&amp; Restart** — Close Kraken and open it again in the selected world.
+Unfinished work is checked first, and cancelling keeps the current world open.
 
 (help-inspect-src-gui-dialogs-database-manager-dialog-databasemanagerdialog-init-self-btn-close)=
 

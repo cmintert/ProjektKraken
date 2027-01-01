@@ -270,6 +270,11 @@ class AISearchManager(QObject):
             self._close_after_ai_save = None
             QTimer.singleShot(0, callback)
 
+    @property
+    def close_pending(self) -> bool:
+        """Whether the window will be closed again after a preference save."""
+        return self._close_after_ai_save is not None
+
     def flush_world_preferences(self, continuation: Callable[[], object]) -> bool:
         """Finish pending edits before the window suspends database commands."""
         self._preference_save_timer.stop()

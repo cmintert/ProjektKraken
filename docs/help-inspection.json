@@ -11743,14 +11743,14 @@
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog.__init__",
-      "sha256": "c9b6d5961caa871336523c7217f04ebb54c8cce371c1932f63a034bf2d034534",
-      "review_note": "The Worlds list uses a delegate to show the world name and locations. The Help excerpt explains how paths distinguish same-name worlds."
+      "sha256": "f5129eaa86e26fe9ba593c4a1aca38d5821f571970b4ae2c8f95509216b2ca6a",
+      "review_note": "KRT-322: The dialog now knows which world is open. Controls and labels are unchanged, so the explanations remain accurate."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog._activate_world",
-      "sha256": "894e75568aaf2ad6554065cab31da1c1924a6006cd4b2052f901474faddde30f",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "328a02673f128fddd39315ab0d1200696625d91c673e2b66c9c4da1c67aec864",
+      "review_note": "KRT-322: The dialog hands over the selection and Kraken really restarts. The Select & Restart explanation and the world task were updated."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
@@ -11785,8 +11785,8 @@
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog._delete_world",
-      "sha256": "b94aec2e426a04060cff862770d829c2a3935e9adf5b7337cb2a83d4bdcc1981",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "d889a9e9444ac1ca879a0e9c4cfe122e4b1143aabbd6b1d775f22d409054ea19",
+      "review_note": "KRT-322: The open world can never be deleted. The Delete explanation now says so."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
@@ -11821,8 +11821,8 @@
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",
       "symbol": "DatabaseManagerDialog._select_world",
-      "sha256": "fccf242b32daf5a107c143ad3e61f33b56e9077881664b41cc13bd1367b2226a",
-      "review_note": "Explicit UI helper/handler dependency; review explanation impact when behavior changes."
+      "sha256": "eab18c40d1f76697ccae8ea4a715ca516c071a985d3f39a8990a08923b7dbcf0",
+      "review_note": "KRT-322: The already-active check now uses the world that is open. The Select & Restart explanation was updated."
     },
     {
       "source": "src/gui/dialogs/database_manager_dialog.py",

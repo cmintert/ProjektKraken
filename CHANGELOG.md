@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 6fc18f89
+**Commit:** e517c0de
 ---
 
 # Changelog
@@ -26,6 +26,10 @@ All notable changes to this project will be documented in this file.
 - *(2027-01-01)* **Event choices**: New, renamed, re-dated and deleted Events
   update the "Date this change" list and attribute history at once, without a
   restart.
+
+- *(2027-01-01)* **World switching**: **Select & Restart** now closes Kraken and
+  opens it again in the chosen world. Cancelling a prompt keeps the current
+  world, and the open world cannot be deleted.
 
 ### Maintenance
 

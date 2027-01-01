@@ -17,6 +17,7 @@ from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from src.app.coordinators.base_coordinator import BaseCoordinator
+from src.app.coordinators.world_switch_coordinator import WorldSwitchCoordinator
 from src.gui.dialogs.database_manager_dialog import DatabaseManagerDialog
 from src.gui.ui_constants import COMPLETION_FEEDBACK_TIMEOUT_MS
 from src.gui.widgets.auto_closing_message_box import AutoClosingMessageBox
@@ -50,6 +51,7 @@ class ImportCoordinator(BaseCoordinator):
         """
         super().__init__(main_window)
         self._transfer: Any = None
+        self._world_switch: WorldSwitchCoordinator | None = None
 
     def transfer_coordinator(self) -> Any:
         """Return the feature coordinator, creating its worker adapter lazily."""
@@ -79,7 +81,10 @@ class ImportCoordinator(BaseCoordinator):
     @Slot()
     def show_database_manager(self) -> None:
         """Shows the Database Manager dialog."""
-        dialog = DatabaseManagerDialog(self.main_window)
+        world = getattr(self.main_window, "current_world", None)
+        dialog = DatabaseManagerDialog(
+            self.main_window, open_world_path=world.path if world is not None else None
+        )
 
         def protect_world_change(reason: str, continuation: Callable[[], None]) -> None:
             self.main_window.app_coordinator.settings.request_world_transition(
@@ -89,8 +94,14 @@ class ImportCoordinator(BaseCoordinator):
             )
 
         dialog.edit_transition_handler = protect_world_change
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            pass
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.requested_world:
+            self.world_switch().request(dialog.requested_world)
+
+    def world_switch(self) -> WorldSwitchCoordinator:
+        """Create the switch on first use, after the window is fully composed."""
+        if self._world_switch is None:
+            self._world_switch = WorldSwitchCoordinator(self.main_window)
+        return self._world_switch
 
     @Slot(str, str)
     def export_single_obsidian(self, item_type: str, item_id: str) -> None:

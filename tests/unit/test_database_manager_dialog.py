@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QMessageBox
 
@@ -75,7 +76,8 @@ def test_select_and_restart_restores_each_worlds_ai_preferences(qtbot, tmp_path)
             qtbot.addWidget(dialog)
             _select_world(dialog, world.path)
             dialog.btn_select.click()
-            assert storage.active_world_path() == world.path.resolve()
+            assert dialog.requested_world.path == world.path
+            storage.set_active_world_path(world.path)
             _assert_ai_preferences_after_restart(qtbot, root, storage, preferences)
 
 
@@ -226,7 +228,8 @@ def test_select_external_world_requires_and_remembers_approval(qtbot, tmp_path):
     inspected = World.inspect(world.path)
     assert inspected is not None
     assert dialog.storage_settings.is_external_path_approved(inspected)
-    assert dialog.storage_settings.active_world_path() == world.path.resolve()
+    assert dialog.requested_world.path == world.path
+    assert dialog.storage_settings.active_world_path() is None
 
 
 def test_link_and_revoke_external_database(qtbot, tmp_path):
@@ -303,5 +306,33 @@ def test_select_world_does_not_change_settings_until_transition_accepts(
     )
     dialog._select_world()
     assert len(requests) == 1 and activated == []
+    assert dialog.requested_world is None
     requests[0]()
-    assert activated == [world.path]
+    assert dialog.requested_world.path == world.path
+    assert dialog.result() == DatabaseManagerDialog.DialogCode.Accepted
+    # The coordinator saves the selection once the open world has closed.
+    assert activated == []
+
+
+@pytest.mark.parametrize("saved", ["open", "other", "none"])
+def test_open_world_cannot_be_deleted(qtbot, tmp_path, monkeypatch, saved):
+    """The saved selection may already name another world."""
+    opened = World.create(tmp_path, "Open world")
+    other = World.create(tmp_path, "Other world")
+    with patch(
+        "src.gui.dialogs.database_manager_dialog.ensure_worlds_directory",
+        return_value=tmp_path,
+    ):
+        dialog = DatabaseManagerDialog(open_world_path=opened.path)
+        qtbot.addWidget(dialog)
+    target = {"open": opened.path, "other": other.path, "none": None}[saved]
+    monkeypatch.setattr(dialog.storage_settings, "active_world_path", lambda: target)
+    _select_world(dialog, opened.path)
+    with (
+        patch.object(QMessageBox, "warning") as warning,
+        patch.object(QMessageBox, "question") as question,
+    ):
+        dialog._delete_world()
+    warning.assert_called_once()
+    question.assert_not_called()
+    assert opened.path.is_dir()

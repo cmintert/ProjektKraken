@@ -18,7 +18,6 @@ from PySide6.QtCore import (
     QSettings,
     QSize,
     Qt,
-    Signal,
     Slot,
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette
@@ -157,14 +156,15 @@ class DatabaseManagerDialog(QDialog):
     be registered from other locations.
     """
 
-    # Signal to indicate a restart is requested
-    restart_required = Signal()
-
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, parent: Optional[QWidget] = None, *, open_world_path: Path | None = None
+    ) -> None:
         """Initialize the database manager dialog.
 
         Args:
             parent: Parent widget.
+            open_world_path: Folder of the world this session has open. The saved
+                selection can differ from it, so it decides what may be deleted.
 
         """
         super().__init__(parent)
@@ -172,6 +172,10 @@ class DatabaseManagerDialog(QDialog):
         self.resize(720, 440)
         main_layout = QVBoxLayout(self)
 
+        self._open_world_path = (
+            open_world_path.resolve(strict=False) if open_world_path else None
+        )
+        self.requested_world: World | None = None
         self._transition_generation = 0
         self.finished.connect(self._invalidate_transition)
         self.edit_transition_handler: (
@@ -597,8 +601,10 @@ class DatabaseManagerDialog(QDialog):
         active_world_name = settings.value(SETTINGS_ACTIVE_DB_KEY, None)
         active_world_path = self.storage_settings.active_world_path()
 
-        if active_world_path == world.path or (
-            active_world_path is None and world.name == active_world_name
+        if (
+            self._is_open(world)
+            or active_world_path == world.path
+            or (active_world_path is None and world.name == active_world_name)
         ):
             QMessageBox.warning(
                 self,
@@ -640,7 +646,7 @@ class DatabaseManagerDialog(QDialog):
 
     @Slot()
     def _select_world(self) -> None:
-        """Handle selection of a world to make active (requires restart)."""
+        """Request a restart in the selected world after its checks pass."""
         if not self.world_manager:
             return
 
@@ -652,9 +658,10 @@ class DatabaseManagerDialog(QDialog):
         active_world_name = settings.value(SETTINGS_ACTIVE_DB_KEY, None)
         active_world_path = self.storage_settings.active_world_path()
 
-        if active_world_path == world.path or (
+        selected = active_world_path == world.path or (
             active_world_path is None and world.name == active_world_name
-        ):
+        )
+        if selected and (self._open_world_path is None or self._is_open(world)):
             QMessageBox.information(self, "Info", "This world is already active.")
             return
 
@@ -691,19 +698,15 @@ class DatabaseManagerDialog(QDialog):
             self._activate_world(world)
 
     def _activate_world(self, world: World) -> None:
-        """Record world selection only after draft protection accepts."""
+        """Hand over the selection; it is saved once the open world has closed."""
         if not world.db_path.is_file():
             return
-        settings = QSettings()
-        self.storage_settings.register_world_path(world.path)
-        self.storage_settings.set_active_world_path(world.path)
-        settings.setValue(SETTINGS_ACTIVE_DB_KEY, world.name)
-        logger.info(f"Switched active world to: {world.name}")
-
-        QMessageBox.information(
-            self,
-            "Restart Required",
-            f"Successfully switched to '{world.name}'.\n\n"
-            "Please restart the application to load the new world.",
-        )
+        self.requested_world = world
         self.accept()
+
+    def _is_open(self, world: World) -> bool:
+        """Compare with the world in use rather than the saved selection."""
+        return (
+            self._open_world_path is not None
+            and world.path.resolve(strict=False) == self._open_world_path
+        )

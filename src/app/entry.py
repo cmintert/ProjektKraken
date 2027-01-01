@@ -33,6 +33,7 @@ from src.app.constants import (  # noqa: E402
     WINDOW_SETTINGS_APP,
     WINDOW_SETTINGS_KEY,
 )
+from src.app.relaunch import relaunch, relaunch_requested  # noqa: E402
 from src.core.logging_config import (  # noqa: E402
     get_logger,
     setup_logging,
@@ -228,7 +229,7 @@ def main() -> None:
 
         logger.info("Entering Event Loop...")
         exit_code = app.exec()
-        cleanup_app(app)
+        _end_session(app)
         sys.exit(exit_code)
     except Exception as exc:
         record_startup_exception(exc)
@@ -267,6 +268,14 @@ def _configure_editor_click_trace(
         if enabled_for_probe
         else EditorClickTrace(window, trace_path)
     )
+
+
+def _end_session(app: QApplication) -> None:
+    """Release this process's resources before a requested restart."""
+    restart = relaunch_requested(app)
+    cleanup_app(app)
+    if restart:
+        relaunch()
 
 
 def cleanup_app(app: QApplication | None = None) -> None:
