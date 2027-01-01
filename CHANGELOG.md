@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 6334224c
+**Commit:** 05f1ecf6
 ---
 
 # Changelog
@@ -21,6 +21,11 @@ All notable changes to this project will be documented in this file.
   after each release.
 
 ### Maintenance
+
+- *(2027-01-01)* **Documentation website**: The manual now publishes to GitHub
+  Pages from the tagged commit once its beta release succeeds. A manual dispatch
+  can publish an existing tag. Corrected the developer setup guide, which said
+  that a beta tag alone publishes.
 
 - *(2027-01-01)* **Push checks**: A push now also runs the tests that import a
   changed module, so outdated test stand-ins fail before the GitHub regression.
