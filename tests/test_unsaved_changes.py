@@ -87,6 +87,9 @@ def test_entity_editor_dirty_tracking(entity_editor):
 class MockEditor(QWidget):
     """Minimal editor for the unsaved-change decision boundary."""
 
+    current_event_id: str | None = None
+    current_entity_id: str | None = None
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.unsaved = False

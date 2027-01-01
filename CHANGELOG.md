@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-01
-**Commit:** 092f2be7
+**Commit:** a03938cf
 ---
 
 # Changelog
@@ -22,6 +22,9 @@ All notable changes to this project will be documented in this file.
 
 - *(2027-01-01)* **Assistant edit test**: The stand-in main window now has an
   entity editor, so the release regression covers the refreshed Event list.
+
+- *(2027-01-01)* **Unsaved changes test**: The stand-in editor now names its
+  open item, which a save from the prompt reports.
 
 ### Changed
 
