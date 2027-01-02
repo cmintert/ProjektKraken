@@ -82,7 +82,7 @@ incremental parsing is worth its complexity.
 Keep Tab navigation and the existing user-facing modes intact. Before any
 rollout, validate context, mode clarity and reversibility under authoring
 contracts 5, 6 and 9, then apply the
-[Wiki Editor release gate](../../../developer/wiki-editor-beta-release-gate.md).
+[Wiki Editor release gate](../../../internal/wiki-editor-beta-release-gate.md).
 No production UI, focus behavior, colors or controls changed. Native visual,
 theme, narrow-width, human and reader reviews remain outstanding.
 

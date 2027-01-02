@@ -31,13 +31,13 @@ Offscreen 320 px editor before/after and 360 px generated Help excerpt captures
 were visually inspected in dark/light themes; Windows Segoe UI fonts were loaded
 explicitly for the offscreen renderer. Local captures: `docs/ux/evidence/krt141/`.
 
-Documentation review ([form](../developer/documentation-review.md)): existing
+Documentation review ([form](../internal/documentation-review.md)): existing
 `user/wiki-editor-markdown.md` control reference serves description authors;
 the preferred Format route, Save Changes, one-step Undo and result were checked
 against production actions, serializer and command persistence. `writing.edit`
 and the existing action-body excerpt anchor remain unchanged. The changed handler
 fingerprint was individually reviewed. Independent human prose/live Help/native
-DPI approval and [reader observations](../developer/documentation-reader-testing.md)
+DPI approval and [reader observations](../internal/documentation-reader-testing.md)
 remain pending; automated/offscreen checks do not establish those outcomes.
 
 KRT-149 follow-up (2026-11-10): the owner screenshot exposed a collision between

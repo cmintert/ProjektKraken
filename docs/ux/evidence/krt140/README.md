@@ -85,8 +85,8 @@ the retired layer-properties anchor; new controls have dedicated inspection
 bindings. Offline Help and strict Sphinx validation are recorded separately from
 human reader performance.
 
-Using the [documentation review form](../../../developer/documentation-review.md)
-and [reader observation form](../../../developer/documentation-reader-testing.md),
+Using the [documentation review form](../../../internal/documentation-review.md)
+and [reader observation form](../../../internal/documentation-reader-testing.md),
 human prose review, live Help review and unassisted reader testing remain pending.
 For authoring acceptance, start from an empty world under KA-04/KA-20 rules:
 create a map, put two features in a group, change only one feature, then change

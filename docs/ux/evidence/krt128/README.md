@@ -78,6 +78,6 @@ offline Help generation and strict Sphinx passed.
 | Human prose/live Help approval | Pending |
 | Reader testing | Pending; no completion-time or usability-improvement claim |
 
-Review uses the [documentation review form](../../../developer/documentation-review.md).
+Review uses the [documentation review form](../../../internal/documentation-review.md).
 Future reader observations follow the
-[reader-testing protocol](../../../developer/documentation-reader-testing.md).
+[reader-testing protocol](../../../internal/documentation-reader-testing.md).

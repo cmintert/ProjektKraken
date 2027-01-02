@@ -43,7 +43,7 @@
 - Quality checks: `python -m ruff check`, `python -m mypy src`.
 - Mypy is repository-wide and must be clean before pushing. Use a narrow
   `# type: ignore[code]` only for a verified third-party stub/runtime mismatch,
-  with an explanatory comment. See `docs/developer/contributing.md`.
+  with an explanatory comment. See `docs/internal/contributing.md`.
 - Reuse `tests/conftest.py` fixtures (`qapp`, `db_service`, `init_theme_manager`); avoid ad-hoc Qt/DB fixture copies.
 - Watch for test pitfalls: shared `MockQSettings._storage`, teardown validity checks (`shiboken6.isValid(...)`), and debounce/timer-driven UI behavior.
 
@@ -82,16 +82,21 @@
 
 ## Read First
 - `README.md`, `.github/copilot-instructions.md`,
-  `docs/developer/architecture.md`
+  `docs/developer/architecture.md` (summary) and the relevant sections of
+  `docs/internal/architecture.md` (full detail)
 - `src/app/worker_manager.py`, `src/app/connection_manager.py`, `src/app/coordinators/`
 - `src/commands/base_command.py`, `src/services/worker.py`, `tests/conftest.py`
 
 ## Project Skills
 
-- Documentation follows `docs/developer/documentation.md`: choose a primary
+- Documentation follows `docs/internal/documentation.md`: choose a primary
   Diátaxis purpose, verify operational claims, preserve contextual Help IDs and
   anchors, and record rendered and human review separately. Use the linked review
   and reader-testing forms; build success is not reader-performance evidence.
+- `docs/developer/` is the published summary: approved pages only, at most 1,000
+  words each, no issue numbers. Write technical detail, decisions and evidence in
+  `docs/internal/`. Change a summary only when the overall picture changes, and
+  tell the user when you do. Run `python -m scripts.check_public_docs`.
 - For a read-only maintainability review of existing code or a proposed change,
   use `.agents/skills/engineering-steward/SKILL.md` before deciding to refactor.
 - For local implementation of one explicitly selected Linear issue, use

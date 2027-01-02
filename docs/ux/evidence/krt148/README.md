@@ -121,8 +121,8 @@ existing toolbar routes remained visible. Generated Help search for “active it
 hidden by filters” reaches `explorer.browsing` among the first five results; the
 existing Search inspection excerpt retains its target and explains the pin.
 
-Use the existing [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing protocol](../../../developer/documentation-reader-testing.md)
+Use the existing [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing protocol](../../../internal/documentation-reader-testing.md)
 for any later independent review and reader evidence. The owner authorized
 commit using the passed tests on 2026-11-10. Normal commit hooks remain enabled;
 the delivery hash is recorded in Linear after commit. No push was authorized.

@@ -68,7 +68,7 @@ Existing Import/Export routes, review choices and Help meanings are unchanged.
 There is no new UI presentation, keyboard owner or contract exception; the
 existing draft/review and reversibility contracts 5/9 remain in force.
 
-[Documentation review](../../../developer/documentation-review.md) and
-[reader observations](../../../developer/documentation-reader-testing.md) are
+[Documentation review](../../../internal/documentation-review.md) and
+[reader observations](../../../internal/documentation-reader-testing.md) are
 separate from automated validation. Rendered documentation and human approval
 are recorded separately; no participant results are claimed.

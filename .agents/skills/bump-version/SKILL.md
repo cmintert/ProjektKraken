@@ -42,6 +42,20 @@ Update the current authoritative files:
 - docs/index.md: list the new release notes first under Releases.
 - CHANGELOG.md: roll the current unreleased changes into the new release.
 
+Review the published documentation against the changes since the last release tag.
+Use the changelog, git log and the matching files in docs/internal/.
+
+1. Developer pages in docs/developer/: propose an update only where the overall
+   picture changed: a layer, thread rule, storage format, command, test suite or
+   contribution step. Ignore internal detail.
+2. User manual in docs/user/: list each page whose steps, defaults, saving or
+   recovery behavior changed, also when the labels stayed the same. Check the
+   behavior in the code and propose the correction.
+3. Put the updates in a separate commit in the release pull request. Show the user
+   each changed passage with the reason, or say that no page needs a change.
+4. Wait for the user's review. Never publish rewritten text without it.
+5. Run python -m scripts.check_public_docs and python -m scripts.check_manual_names.
+
 Take the schema version from CURRENT_VERSION in
 src/services/migrations/steps.py, not from the changelog.
 

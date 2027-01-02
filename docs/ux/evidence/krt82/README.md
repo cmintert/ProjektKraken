@@ -81,7 +81,7 @@ progress survive an interrupted renderer; process failure cannot count as a pass
 The owner's screenshot acceptance is recorded separately above. Existing release
 preflight requires an approved, current manifest with hashed, decodable native
 captures and records at all four OS scales. Follow the
-[release reviewer checklist](../../../developer/action-label-release-gate.md).
+[release reviewer checklist](../../../internal/action-label-release-gate.md).
 Automated captures cannot populate native approval. Commit, push and release are
 separately authorized delivery steps.
 

@@ -2,7 +2,7 @@
 
 ## Change and acceptance boundary
 
-The [authoring standard](../../../developer/documentation.md) applies to all
+The [authoring standard](../../../internal/documentation.md) applies to all
 current documentation. This rollout revises all twelve existing user-manual
 pages, adds one tutorial and four explanation pages, and aligns contributor
 and agent guidance. Developer, reference and historical release collections
@@ -105,12 +105,12 @@ Automated tests of those contracts do not establish human comprehension.
 
 ## Human review and reader rounds
 
-Use the [review form](../../../developer/documentation-review.md) for each
+Use the [review form](../../../internal/documentation-review.md) for each
 approved batch. Record reviewer/date, exact revision and pages/topics, live
 contexts, corrections and re-review. No owner approval is inferred from the
 instruction to implement this plan.
 
-Independent rounds use the [six-task protocol](../../../developer/documentation-reader-testing.md),
+Independent rounds use the [six-task protocol](../../../internal/documentation-reader-testing.md),
 with separate novice and experienced cohorts of 3–5 readers as relevant.
 The owner explicitly requested that the schedule remain **Pending**. No round
 owner or milestone has been agreed. This is not a scheduled study. No participants,

@@ -22,7 +22,7 @@ Make one maintenance decision a developer can verify. Leave sound code alone.
 
 ## Investigate
 
-1. Read AGENTS.md and relevant sections of docs/developer/architecture.md.
+1. Read AGENTS.md and relevant sections of docs/internal/architecture.md.
    Search KRT titles, descriptions, decisions and related commits, including
    completed work. Check whether a local or pending change already addresses
    the concern. Disclose unavailable history. Never reopen a settled decision

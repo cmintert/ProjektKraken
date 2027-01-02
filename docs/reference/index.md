@@ -4,7 +4,6 @@
 :maxdepth: 1
 
 cli
-cli-verification
 configuration
 ../user/markdown-reference
 database-schema

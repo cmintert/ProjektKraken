@@ -88,7 +88,7 @@ samples, separate cold routing latency and per-mode eligible counts are retained
 
 ## Documentation review
 
-Review follows the [documentation form](../../../../developer/documentation-review.md).
+Review follows the [documentation form](../../../../internal/documentation-review.md).
 Reader: Timeline users tracing saved Follow Event sources. Primary purpose:
 control reference, with a short how-to route. Canonical page:
 `docs/user/timeline-and-calendars.md`; topic `timeline.viewing`; excerpt
@@ -108,5 +108,5 @@ wording and updated for these four modes. The rest of the document was retained.
 
 Human reviewer/date, live Help contexts, owner acceptance and independent reader
 rounds are **pending**. Use the
-[reader-testing form](../../../../developer/documentation-reader-testing.md) for
+[reader-testing form](../../../../internal/documentation-reader-testing.md) for
 future observations. KRT-115 remains In Progress pending the remaining acceptance.

@@ -31,11 +31,13 @@ source_suffix = {
     ".rst": "restructuredtext",
 }
 
-# Generated research is being removed separately and is deliberately never
-# part of the published manual.
+# Generated research, internal records and interface evidence stay in the
+# repository and are never part of the published manual.
 exclude_patterns = [
     "_build",
     "Gemini/**",
+    "internal/**",
+    "ux/**",
     "Thumbs.db",
     ".DS_Store",
 ]

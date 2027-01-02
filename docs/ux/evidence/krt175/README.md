@@ -51,8 +51,8 @@ baseline regeneration is used.
 | Human prose/live Help approval | Pending |
 | Reader-round owner/cohort/date | Pending; no participant-performance claim |
 
-Use the [documentation review form](../../../developer/documentation-review.md)
-and [reader protocol](../../../developer/documentation-reader-testing.md) for
+Use the [documentation review form](../../../internal/documentation-review.md)
+and [reader protocol](../../../internal/documentation-reader-testing.md) for
 human acceptance. Offscreen evidence does not establish native DPI/GPU usability.
 
 ## Verification

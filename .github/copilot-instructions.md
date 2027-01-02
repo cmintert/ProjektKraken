@@ -85,12 +85,14 @@ For styling:
 
 ## References
 
-Documentation follows `docs/developer/documentation.md`. Choose a primary
+Documentation follows `docs/internal/documentation.md`. Choose a primary
 Diátaxis purpose, verify UI wording and save/recovery behavior, and preserve Help
 IDs, excerpts and anchors. Record source/rendered checks separately from human
-approval and reader testing using the guide's forms.
+approval and reader testing using the guide's forms. `docs/developer/` is a short
+published summary without issue numbers; put technical detail in `docs/internal/`.
 
 - `README.md` for developer commands and product context.
-- `docs/developer/architecture.md` for deeper architecture details.
-- `docs/developer/testing.md` for test strategy and expectations.
+- `docs/developer/architecture.md` for the overview and
+  `docs/internal/architecture.md` for deeper architecture details.
+- `docs/internal/testing.md` for test strategy and expectations.
 - `AGENTS.md` for repository-wide agent instructions and critical invariants.

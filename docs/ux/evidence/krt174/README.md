@@ -42,8 +42,8 @@ ambiguity, temporal/scale rules and source editing. Source review covers the
 projector, coordinates, reader, coordinator, menu and overlay. Menu inspection
 bindings and fingerprints are reviewed individually. Human prose/live Help
 approval and reader-round owner/cohort/date remain Pending under the
-[review form](../../../developer/documentation-review.md) and
-[reader protocol](../../../developer/documentation-reader-testing.md).
+[review form](../../../internal/documentation-review.md) and
+[reader protocol](../../../internal/documentation-reader-testing.md).
 
 ## Verification boundaries
 

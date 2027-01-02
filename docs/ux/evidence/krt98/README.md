@@ -1,7 +1,7 @@
 # KRT-98 — Relation handling preparation
 
 Base revision: `34d8c45326036d63cfa276779dc78d72a2297bb3`.
-See [relation handling boundaries](../../../developer/relation-handling.md) for
+See [relation handling boundaries](../../../internal/relation-handling.md) for
 ownership, consumer contracts and deferred work.
 
 ## Reproduce presentation evidence

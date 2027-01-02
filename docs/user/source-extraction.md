@@ -101,8 +101,7 @@ files that reused the same UUID pool without reconciling their identities first.
 Prompt v4.0 was exercised on a full chapter and, separately, in an isolated
 Frederick II extraction from the same chapter. The targeted first response
 contained 20 Entities, 8 Events and 35 Relations. It passed native import checks
-and exact undo/redo checks against KRT-121 revision
-`b2064f1fd1563b27d5ff24187b6c847b09655ee0`. Selected source checks found the
+and exact undo/redo checks. Selected source checks found the
 ordinary details, attributed concerns and distinct future account preserved.
 
 This is limited test evidence, not an exhaustive completeness benchmark. The

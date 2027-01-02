@@ -1,8 +1,6 @@
 # Commands and History
 
-Commands represent user-visible mutations and make undo and redo possible.
-
-## Required contract
+Every change that a user can undo is a command.
 
 ```python
 class ExampleCommand(BaseCommand):
@@ -18,36 +16,22 @@ class ExampleCommand(BaseCommand):
         ...
 ```
 
-Do not pass a service into the constructor. Commands are created on the main
-thread and executed with the worker-owned service.
+The main thread creates a command and the database worker runs it. That is why the
+constructor must not take a service.
 
-Commands must:
+## Rules
 
-- retain enough state for undo;
-- return a `CommandResult`;
-- serialize only stable data;
-- preserve failure information;
-- leave undo and redo stacks unchanged when execution fails.
+- Keep everything that undo needs.
+- Return a `CommandResult`, also when the command fails.
+- Store only plain data that can be saved as JSON. History survives a restart.
+- Use `BaseCommand._assign_tags()` and `_sync_tags()` for tags.
+- Use the managed asset stores to change files, so that a failure can restore them.
 
-Use `BaseCommand._assign_tags()` and `_sync_tags()` for tag work.
+## What history guarantees
 
-## Persistent and session artifacts
+A change and its undo information are saved in one transaction. If either fails, neither
+is kept. Undo and redo never run at the same time. Kraken doesn't skip a damaged history
+entry to reach an older one.
 
-The command coordinator maintains overlap guards so undo and redo cannot run
-concurrently. Some large binary mutations store reversible artifacts outside
-the serialized command payload. Preserve those lifecycles when extending maps
-or rasters.
-
-Worker entry points delegate to `execute_with_history`: command effects and the
-ordered history transition share one transaction. Persistence errors propagate
-instead of producing a successful action without undo information. Outcome hooks
-wait for the outer transaction; asset stores journal touched paths and restore
-them on rollback. Commands must continue to serialize complete undo state and
-must use the managed asset stores for filesystem changes.
-
-The `HistoryStore` manifest owns stack ordering and branch invalidation. Both
-stacks cross the queued worker boundary as detached dictionaries; startup never
-skips an invalid active record to expose older history. Session-only commands
-form restart boundaries. The hierarchy command preserves exact key presence,
-including legacy nulls, without overwriting unrelated map attributes.
-
+Some actions can be undone only until the world is closed. They mark the point where
+older history ends after a restart.

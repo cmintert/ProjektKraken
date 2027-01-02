@@ -5,7 +5,7 @@ description: Write or revise ProjektKraken user documentation from verified appl
 
 # ProjektKraken User Documentation
 
-Read [Documentation Authoring and Maintenance](../../../docs/developer/documentation.md)
+Read [Documentation Authoring and Maintenance](../../../docs/internal/documentation.md)
 before writing. It is the canonical policy for documentation type, editorial
 style, terminology, review and acceptance. Do not impose a fixed feature-page
 template or create another policy copy.

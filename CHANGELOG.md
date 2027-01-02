@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-02
-**Commit:** 2f7c5b02
+**Commit:** eb8e0b4f
 ---
 
 # Changelog
@@ -12,6 +12,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+
+- *(2027-01-02)* **Developer documentation**: The website now has eight short developer
+  pages. Full technical notes moved to `docs/internal`, and interface evidence stays in
+  `docs/ux`; both are still in the repository but no longer published. Issue numbers
+  are gone from every published page.
+
+- *(2027-01-02)* **Documentation limits**: A new check allows only approved developer
+  pages, limits each to 1,000 words and rejects issue numbers in published pages. The
+  release steps now include a reviewed update of these pages and the user manual.
 
 - *(2027-01-02)* **Getting started**: The first manual page now builds a small world
   from nothing, with pictures. It no longer needs the Northwatch sample, which is

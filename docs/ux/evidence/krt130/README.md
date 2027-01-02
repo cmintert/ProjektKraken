@@ -111,5 +111,5 @@ remain independent of provisional presentation.
 | Human prose/live Help approval | Pending |
 | Reader performance testing | Pending; no independent usability or completion-time claim |
 
-Review follows the [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing protocol](../../../developer/documentation-reader-testing.md).
+Review follows the [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing protocol](../../../internal/documentation-reader-testing.md).
