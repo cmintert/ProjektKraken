@@ -2,7 +2,7 @@
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
 **Last Updated:** 2027-01-02
-**Commit:** a0785ee0
+**Commit:** 2f7c5b02
 ---
 
 # Changelog
@@ -15,7 +15,8 @@ All notable changes to this project will be documented in this file.
 
 - *(2027-01-02)* **Getting started**: The first manual page now builds a small world
   from nothing, with pictures. It no longer needs the Northwatch sample, which is
-  not part of the download. Pictures in offline Help fit the Help window.
+  not part of the download. It also explains how to recover from a mistake.
+  Pictures in offline Help fit the Help window.
 
 - *(2027-01-02)* **Manual names and paths**: 77 control explanations use the text on
   screen instead of variable names. Corrected outdated Settings and layout menu

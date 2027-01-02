@@ -18,7 +18,7 @@ def test_push_runs_deep_quality_and_curated_regressions() -> None:
     assert len(commands) == 14
     assert any("tests/cli/test_cli_contract.py" in value for value in commands)
     assert any("scripts.check_help_inspection" in value for value in commands)
-    assert any("scripts.check_manual_names" in value for value in commands)
+    assert any(value.endswith(" -m scripts.check_manual_names") for value in commands)
     assert any("scripts.build_help" in value for value in commands)
     assert any("smoke or ci_fast" in value for value in commands)
     assert any(
@@ -43,7 +43,7 @@ def test_release_checks_entire_suite_without_double_fast_run() -> None:
     assert len(commands) == 14
     assert any("tests/cli/test_cli_contract.py" in value for value in commands)
     assert any("scripts.check_help_inspection" in value for value in commands)
-    assert any("scripts.check_manual_names" in value for value in commands)
+    assert any(value.endswith(" -m scripts.check_manual_names") for value in commands)
     assert any("scripts.build_help" in value for value in commands)
     assert any(
         "scripts.check_action_labels --matrix full" in value for value in commands

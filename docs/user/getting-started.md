@@ -40,8 +40,8 @@ Both names now appear under **Project**.
 
 First, link them in the text:
 
-1. In Ada's description, double-click the word "Greywick" and choose
-   **Link to entry**.
+1. In Ada's description, double-click the word "Greywick" to select
+   it. Then choose **Link to entry** above the text.
 2. Click Greywick in the list, choose **Link**, then **Save Changes**.
 
 ![Choosing Greywick as the entry to link to](images/quickstart/link.png)
@@ -62,8 +62,8 @@ Any PNG or JPG works, even a photo of a sketch.
 
 1. Choose **New… → Create Map**, pick your image and give it a name.
 2. Open the **Map** tab and choose **Fit to View**. New maps start out tiny.
-3. Choose **Add Marker**, click a spot, then choose **Confirm**.
-4. Double-click Greywick in the list.
+3. Choose **Add Marker**, click a spot, then choose **Confirm** below the map.
+4. A list of your entries opens. Double-click Greywick.
 
 ![A marker placed on a map of a coast](images/quickstart/place.png)
 
@@ -93,6 +93,11 @@ Kraken what is true from then on.
 
 **Source** below the text should now start with "The Great Fire". Kraken created the
 event for you, and the old description stays as it was.
+
+**Made a mistake?** Before you save, choose **Discard** to get the saved text back.
+After you save, choose **Undo** from the **Edit** menu at the top of the window. It
+takes back one save at a time. Undoing the first save also removes The Great Fire. Then
+go to the right date and try again.
 
 ![Naming the fire while starting the new description](images/quickstart/dlg.png)
 
