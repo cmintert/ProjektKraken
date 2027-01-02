@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+import imagesize
 from docutils import nodes
 from sphinx import addnodes
 from sphinx.application import Sphinx
@@ -16,6 +17,9 @@ from sphinx.builders import Builder
 from sphinx.errors import SphinxError
 
 from src.core.help_bundle import file_hash
+
+# Qt shows images at full size; wider ones would make the Help window scroll sideways.
+MAX_IMAGE_WIDTH = 560
 
 TAGS = {
     "paragraph": "p",
@@ -171,7 +175,9 @@ class QtRenderer:
         dest.write_bytes(source.read_bytes())
         alt = html.escape(str(node.get("alt", "")), quote=True)
         relative = posixpath.relpath(target, posixpath.dirname(self.docname) or ".")
-        return f'<img src="{relative}" alt="{alt}">'
+        width = min(imagesize.get(source)[0], MAX_IMAGE_WIDTH)
+        size = f' width="{width}"' if width > 0 else ""
+        return f'<img src="{relative}" alt="{alt}"{size}>'
 
 
 class HelpBuilder(Builder):

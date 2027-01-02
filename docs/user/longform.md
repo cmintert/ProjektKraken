@@ -27,7 +27,7 @@ Undo restores the removal and hierarchy.
 connections and document memberships. Review the confirmation carefully.
 
 If displayed content appears out of date, use **Refresh**, or enable **Settings →
-Auto-Refresh Longform Editor**. Refresh updates the view; it does not recover deleted
+Kraken → Writing → Auto-refresh Longform**. Refresh updates the view; it does not recover deleted
 world content.
 
 For recovery, use Undo for supported edits. Follow the canonical
@@ -93,7 +93,7 @@ resulting file to check it. Export does not change the world's outline or text.
 
 ## Tips and gotchas
 
-- Enable **Settings → Auto-Refresh Longform Editor** when you want changes to
+- Enable **Settings → Kraken → Writing → Auto-refresh Longform** when you want changes to
   appear immediately.
 - Very large documents may be easier to maintain as several top-level sections.
 - Wiki links remain useful after Markdown or Obsidian export.
@@ -113,8 +113,7 @@ excluded entry does not create a duplicate world entry.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-self-outline-actions-menu)=
 
-**Outline actions menu** — Open the Outline actions menu menu to choose a related
-operation. Opening the menu does not apply any of its actions.
+**Outline actions menu** — Move, promote, demote or remove the selected outline item.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-self-btn-open-inspector)=
 
@@ -163,8 +162,7 @@ changes network exposure; review the sharing controls before enabling it.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-self-search-input)=
 
-**Search input** — Find matching items in Longform. Searching changes the displayed
-matches without editing their content.
+**Find text…** — Type text to find it in the document. Searching does not change anything.
 
 (help-inspect-src-gui-widgets-longform-editor-longformeditorwidget-setup-ui-btn-prev)=
 
@@ -199,8 +197,7 @@ changes. This is separate from applying or saving them.
 
 (help-inspect-src-gui-widgets-longform-outline-longformoutlinewidget-show-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Outline row menu** — Right-click an outline item to move, promote, demote or remove it.
 
 (help-inspect-src-gui-widgets-longform-outline-longformoutlinewidget-populate-actions-menu-action)=
 

@@ -641,7 +641,7 @@ Type `[[` in a description to search for an event or entity. Select a
 suggestion to insert the link. Hold **Ctrl** and click a link to navigate to its
 target.
 
-**Settings → Auto-Create Relations from Wikilinks** controls whether saving a
+**Settings → This World → Writing → Auto-create relations from WikiLinks** controls whether saving a
 wiki link also creates a `mentions` relation.
 
 ## Common workflow: build a character
@@ -655,8 +655,8 @@ wiki link also creates a `mentions` relation.
 
 Save the description and other edited fields before treating this workflow as
 complete. Reopen the character to check its content and review relation
-direction separately. For a guided introduction with prepared checkpoints,
-use the [Northwatch tutorial](northwatch-tutorial.md).
+direction separately. For a guided introduction, follow
+[Getting started](getting-started.md).
 
 (help-authoring-delete)=
 
@@ -833,8 +833,7 @@ location.
 
 (help-inspect-src-gui-dialogs-entity-creation-dialog-entitycreationdialog-init-self-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**Create / Cancel** — **Create** adds the entity with this name and type. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-fast-inject-dialog-fastinjectdialog-setup-ui-self-list-widget)=
 
@@ -917,8 +916,7 @@ caption.
 
 (help-inspect-src-gui-dialogs-relation-dialog-relationeditdialog-init-self-button-box)=
 
-**Button box** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** keeps the relation as you edited it. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-attribute-editor-attributeeditorwidget-init-self-btn-add)=
 
@@ -1016,8 +1014,7 @@ entries.
 
 (help-inspect-src-gui-widgets-editor-presentation-editorpresentation-install-focus-button-self-focus-button)=
 
-**Focus button** — Enter or leave the focused writing presentation while retaining the
-same live description, caret and scroll position.
+**Focus writing** — Enter or leave Focus writing. Your text, caret and scroll position stay as they are.
 
 (help-inspect-src-gui-widgets-editor-presentation-editorpresentation-install-toolbar-menus-button)=
 
@@ -1261,8 +1258,7 @@ larger size.
 
 (help-inspect-src-gui-widgets-gallery-widget-gallerywidget-show-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Image menu** — Right-click an image to view it, edit its caption or remove it.
 
 (help-inspect-src-gui-widgets-gallery-widget-gallerywidget-show-context-menu-view-action)=
 
@@ -1290,13 +1286,11 @@ is possible but not established. Saved relation data is unchanged.
 
 (help-inspect-src-gui-widgets-relation-authoring-relationauthoring-init-menu-button)=
 
-**Menu button** — Open the Menu button menu to choose a related operation. Opening the
-menu does not apply any of its actions.
+**More actions** — Add a detailed relation, or open the selected one in the full relation editor.
 
 (help-inspect-src-gui-widgets-relation-authoring-relationauthoring-init-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**More actions menu** — Choose **Add detailed relation…** or **Full relation editor…**.
 
 (help-inspect-src-gui-widgets-relation-authoring-relationauthoring-init-addaction)=
 
@@ -1337,8 +1331,7 @@ and custom details. Apply remains a deliberate separate action.
 
 (help-inspect-src-gui-widgets-relation-authoring-relationauthoring-actions-self-apply-button)=
 
-**Apply button** — Submit the prepared connection or refinement. Review the source,
-target and meaning first; changes wait for the save result.
+**Connect / Apply** — Save the prepared connection or your changes to it. Check the source, target and meaning first.
 
 (help-inspect-src-gui-widgets-relation-authoring-relationauthoring-actions-cancel)=
 
@@ -1557,8 +1550,7 @@ from the entry's main description.
 
 (help-inspect-src-gui-widgets-sheet-builder-sheetbuilderwidget-show-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Sheet row menu** — Right-click a row in the sheet to see the actions for it.
 
 (help-inspect-src-gui-widgets-sheet-builder-sheetbuilderwidget-build-row-context-menu-act)=
 
@@ -1622,7 +1614,7 @@ contents before deleting it.
 
 (help-inspect-src-gui-widgets-tag-editor-tageditorwidget-init-self-tag-input)=
 
-**Tag input** — Type a tag and press Enter….
+**Type a tag and press Enter…** — Type a tag and press Enter to add it to this entry.
 
 (help-inspect-src-gui-widgets-tag-editor-tageditorwidget-init-self-btn-add)=
 
@@ -1660,8 +1652,7 @@ separate from connecting it to another entry.
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-init-self-new-menu)=
 
-**New menu** — Open the New menu menu to choose a related operation. Opening the menu
-does not apply any of its actions.
+**New… menu** — Create an event, an entity or a map.
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-init-self-action-create-event)=
 
