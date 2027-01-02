@@ -92,5 +92,5 @@ Simple synthetic IME preedit and commit passed. Complex replacement ranges,
 native IME sessions, clipboard variants, drag and drop, screen readers and
 human visual acceptance remain open. No authoring benchmark, database
 lifecycle or release acceptance is claimed. Keep the existing inspector
-until the [release gate](../../../developer/wiki-editor-beta-release-gate.md)
+until the [release gate](../../../internal/wiki-editor-beta-release-gate.md)
 and production integration checks are met.

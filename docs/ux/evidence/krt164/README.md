@@ -42,8 +42,8 @@ the existing 20-task catalog remain relevant; no participant timings are claimed
 | Human prose/live Help approval | Pending |
 | Independent reader observations | Pending; no completion-rate/task-time evidence claimed |
 
-See the [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing protocol](../../../developer/documentation-reader-testing.md).
+See the [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing protocol](../../../internal/documentation-reader-testing.md).
 
 ## Verification record
 
@@ -101,7 +101,7 @@ are under `renders/krt165/`. This is offscreen component evidence, not native-DP
 or full-application human acceptance. Ruff, repository mypy (688 source files),
 visual/complexity/Help inspection policies, offline Help and strict Sphinx passed.
 
-Documentation review ([form](../../../developer/documentation-review.md)):
+Documentation review ([form](../../../internal/documentation-review.md)):
 the existing how-to in `docs/user/maps.md` serves map authors editing a saved
 region. The preferred route, named operands, separate Use cut/Confirm and
 Cancel/Escape behavior were verified against controls, coordinator and database
@@ -110,7 +110,7 @@ excerpt anchor remain intact. Two affected source fingerprints were individually
 reviewed. Generated cutter Help explicitly covers both drawn and existing-region
 cutters and was rendered in dark/light at 380 px. Human prose/live Help approval
 and independent observations under the
-[reader-testing protocol](../../../developer/documentation-reader-testing.md)
+[reader-testing protocol](../../../internal/documentation-reader-testing.md)
 remain pending.
 
 Delivery review on 2026-11-15: CodeRabbit CLI 0.9.3 completed an authenticated

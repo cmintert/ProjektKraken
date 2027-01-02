@@ -130,7 +130,7 @@ Viewing/World current time and undo. Existing KRT-114 six-theme toggle/focus/
 disabled evidence is retained; this refinement adds dark/light normal/narrow
 route evidence and maximum-selection-width geometry checks.
 
-Review follows the [documentation form](../../../../developer/documentation-review.md).
+Review follows the [documentation form](../../../../internal/documentation-review.md).
 Reader: Timeline users tracing saved Follow Event sources; primary purpose:
 control reference. Canonical page: `docs/user/timeline-and-calendars.md`, topic
 `timeline.viewing`, anchor `help-inspect-timeline-show-dependencies`. The small
@@ -140,7 +140,7 @@ source reviews were updated individually.
 
 Native Windows/DPI, live Help/focus/overflow, human prose approval and tracing a
 selected connection are **pending**. Use the existing
-[reader-testing form](../../../../developer/documentation-reader-testing.md) for
+[reader-testing form](../../../../internal/documentation-reader-testing.md) for
 later observations. Keep this issue and parent acceptance open. The local commit
 reuses the recorded checks; no new test suite was run for that delivery. Normal
 commit hooks remain enabled. Push, package and release are separate actions.

@@ -6,7 +6,7 @@ description: Refactor an authorized ProjektKraken hotspot with measured strict i
 # Incremental refactoring
 
 1. Inspect the worktree and authorized issue. Preserve unrelated edits. Read
-   `docs/developer/contributing.md` and run
+   `docs/internal/contributing.md` and run
    `python -m scripts.check_complexity_policy --format json` before editing.
    Record the targeted callable ID, measured complexity, and required behavior.
 2. Select one bounded responsibility seam within the authorized scope. For an

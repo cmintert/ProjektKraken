@@ -152,8 +152,8 @@ artifact cleanup or personal-world replacement was performed.
 | Native Windows scale/theme acceptance | Bounded observations above only; broader supported DPI/text scale review pending. |
 | Reader round and independent saved outcomes | Pending; no participant cohort, timing or newcomer-completion claim. |
 
-Use the [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing protocol](../../../developer/documentation-reader-testing.md)
+Use the [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing protocol](../../../internal/documentation-reader-testing.md)
 for remaining human review. Automated checks do not establish comprehension or
 benchmark improvement. KRT-111 stays In Progress for continued feature work
 and outstanding owner acceptance after the development checkpoint.

@@ -173,8 +173,8 @@ oversized evidence is explicit rather than asserted absent.
 | Human approval | Pending; no reviewer/date or participant observations recorded |
 | Reader round | Pending owner, cohort and agreed milestone; task cards below are prepared, not completed observations |
 
-Use the [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing form](../../../developer/documentation-reader-testing.md)
+Use the [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing form](../../../internal/documentation-reader-testing.md)
 when recording human review and independent outcomes.
 
 ## Packaged and independent conversation gates

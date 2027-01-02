@@ -56,4 +56,4 @@ worker. It does not measure live worker scheduling or debounce latency.
 Cross-format edits can require Source. Rich emphasis needs a representable
 span. Complex IME replacements remain outside the adapter's tested input
 support. Native Windows DPI, live LanguageTool, human writing and
-[reader review](../../../developer/documentation-review.md) remain pending.
+[reader review](../../../internal/documentation-review.md) remain pending.

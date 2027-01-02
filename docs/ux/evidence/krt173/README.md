@@ -47,8 +47,8 @@ has a plain-language reason and does not silently launch a manual preview.
 | Human prose/live Help approval | Pending |
 | Reader-round owner/cohort/date | Pending; no participant observations or completion-time claim |
 
-The [review form](../../../developer/documentation-review.md) and
-[reader protocol](../../../developer/documentation-reader-testing.md) govern
+The [review form](../../../internal/documentation-review.md) and
+[reader protocol](../../../internal/documentation-reader-testing.md) govern
 future human review. Automated checks do not establish reader performance.
 
 ## Verification

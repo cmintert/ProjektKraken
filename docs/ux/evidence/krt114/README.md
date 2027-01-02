@@ -93,8 +93,8 @@ was changed. The excerpt and search verification reached `timeline.viewing` at
 | Human prose / live Help approval | Pending |
 | Reader round / independent task performance | Pending; no participant or benchmark result claimed |
 
-Use the [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing protocol](../../../developer/documentation-reader-testing.md)
+Use the [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing protocol](../../../internal/documentation-reader-testing.md)
 for later human acceptance. Keep KRT-114 In Progress while native/owner acceptance
 remains pending.
 

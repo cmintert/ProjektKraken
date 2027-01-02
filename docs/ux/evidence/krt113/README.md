@@ -271,7 +271,7 @@ Windows DPI behavior or independent human readability.
 
 ## Documentation review record
 
-This uses the [documentation review form](../../../developer/documentation-review.md).
+This uses the [documentation review form](../../../internal/documentation-review.md).
 
 | Field | Record |
 | --- | --- |
@@ -284,7 +284,7 @@ This uses the [documentation review form](../../../developer/documentation-revie
 | Recovery | Cancel returns to the draft; Undo restores the accepted operation. Remove or replace references before deleting a source. Preserve the reported recovery bundle after upgrade. |
 | Human reviewer/date | **Pending** |
 | Native live Help/focus/modal ownership | **Pending** |
-| Reader-round owner/cohort/date | **Pending**, using the [reader-testing form](../../../developer/documentation-reader-testing.md); no participant results recorded. |
+| Reader-round owner/cohort/date | **Pending**, using the [reader-testing form](../../../internal/documentation-reader-testing.md); no participant results recorded. |
 | Human approval | **Pending**; automated results do not supply acceptance. |
 
 ## Remaining delivery limits

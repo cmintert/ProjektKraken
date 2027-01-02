@@ -3,7 +3,7 @@
 The CLI contract suite is `tests/cli/test_cli_contract.py`. It runs as the
 named **CLI contract** step in local push and release preflight. Every group is
 invoked through both Python module entry points for help; executable examples
-in the root README, CLI README, and [canonical reference](cli.md) have their
+in the root README, CLI README, and [canonical reference](../reference/cli.md) have their
 module and flags checked against real parsers. Mutation tests use disposable
 world folders and local backup directories.
 

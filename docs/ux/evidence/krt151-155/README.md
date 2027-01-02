@@ -77,8 +77,8 @@ not relax production authentication, path or permission rules.
 The canonical guide is [Local AI access](../../../user/local-ai-access.md), with
 reference additions for failures/recovery, concurrency, calendars, time and audit
 semantics. Existing topic/heading anchors and Help entry points are retained.
-Use the [documentation review](../../../developer/documentation-review.md) and
-[reader observation](../../../developer/documentation-reader-testing.md) forms.
+Use the [documentation review](../../../internal/documentation-review.md) and
+[reader observation](../../../internal/documentation-reader-testing.md) forms.
 
 The Settings disclosure now names calendar/relationship reads and live time
 observations. Authoring contracts 1/2/4/5/6/7/8/9 retain the same local Enable/Stop

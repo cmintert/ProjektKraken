@@ -114,7 +114,7 @@ Changes remain uncommitted.
 | Full-app live Help review | Pending |
 | Independent reader round | Pending; no participant observations or task-time improvement claimed |
 
-Use the [documentation review form](../../../developer/documentation-review.md)
-and [reader-testing protocol](../../../developer/documentation-reader-testing.md)
+Use the [documentation review form](../../../internal/documentation-review.md)
+and [reader-testing protocol](../../../internal/documentation-reader-testing.md)
 for subsequent human review. All implementation issues remain open while the
 changes are uncommitted.

@@ -64,8 +64,8 @@ visible route, cell keyboard ownership, Save Changes, Undo and GFM limitations.
 Existing Help IDs remain; `writing.tables` resolves to the table section.
 Changed handler fingerprints are reviewed individually.
 
-[Documentation review](../../../developer/documentation-review.md) and
-[reader-observation](../../../developer/documentation-reader-testing.md) evidence
+[Documentation review](../../../internal/documentation-review.md) and
+[reader-observation](../../../internal/documentation-reader-testing.md) evidence
 remain distinct. Human prose/live Help approval, independent reader outcomes
 and formal native-DPI coverage remain pending. Owner in-app table acceptance is
 recorded above.

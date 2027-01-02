@@ -1,8 +1,6 @@
 # Database and Storage
 
-## Portable worlds
-
-Each world contains:
+## A world is a folder
 
 ```text
 worlds/<World Name>/
@@ -11,57 +9,49 @@ worlds/<World Name>/
 └── assets/
 ```
 
-The SQLite database uses strict columns for stable fields and JSON attributes
-for extensible feature data.
+The `.kraken` file is a SQLite database. Images and other files are in `assets/`. Copy
+or move the whole folder, never the database alone.
 
-The complete folder is the supported storage unit and may be registered from a
-local drive, removable drive, mapped drive, UNC share, or synchronized folder.
-Self-contained manifest database paths must be relative, end in `.kraken`, and
-resolve inside the world folder. Absolute paths, drive paths, UNC paths, `..`, and
-symlink escapes are rejected in this mode.
+A world can also link to a database outside its folder. The user must approve that on
+each computer. See [Portability and recovery](../user/portability-and-recovery.md).
 
-## Advanced external database mode
-
-An existing `.kraken` file outside the world folder can be linked through World
-Manager. The manifest records `storage_mode: external_database`, but that field is
-not authorization. ProjektKraken binds approval of the fully resolved database path
-to the manifest folder in local `QSettings`. A copied manifest therefore cannot
-carry trust to another installation or folder.
-
-External approvals can be revoked in World Manager. Missing external databases are
-reported and never opened through SQLite's create-if-missing behavior. External
-storage reduces portability, separates asset and database backup concerns, and is
-unsafe for simultaneous multi-user SQLite editing. Synchronization tools can also
-produce conflicting database copies.
-
-## Data conventions
+## Conventions
 
 - IDs are `str(uuid.uuid4())`.
 - Timestamps are floats.
-- Lore time is stored as float days.
-- Domain models remain dataclasses with `to_dict()` and `from_dict()`.
+- Dates in the world are stored as days, so `1.0` is one day.
+- Stable fields have their own columns. Other fields are in a JSON `attributes` column.
+- Models are dataclasses with `to_dict()` and `from_dict()`.
 
-## Access rules
+Only the database worker uses `DatabaseService`. Repositories hold the SQL for each
+table. Put changes that belong together in one transaction.
 
-All runtime database access occurs through the worker-owned
-`DatabaseService`. Repositories organize table-specific access but do not
-change the thread-ownership rule.
+## Schema
 
-Use transactions for multi-part mutations. Database state is canonical; the UI
-renders snapshots derived from it.
-
-## Schema reference
-
-The generated [database schema](../reference/database-schema.md) is extracted
-from `src/services/migrations/schema.py`. Regenerate it after changing the schema:
+The [schema reference](../reference/database-schema.md) is generated from
+`src/services/migrations/schema.py`. After a schema change, run:
 
 ```text
 python docs/generate_schema_docs.py
 ```
 
-## Versioned migrations
+## Upgrades
 
-See [migration authoring and recovery](database-migrations.md). Writable opens
-inspect the schema before repositories are connected. Recognized older worlds
-receive a verified recovery bundle and one atomic upgrade; failed upgrades block
-editing. Read-only opens report pending steps without upgrading.
+Each world records its schema version, which is independent of the app version. When
+Kraken opens an older world, it:
+
+1. checks that it recognizes the world,
+2. writes a verified recovery bundle,
+3. applies all missing upgrades in one transaction.
+
+If a step fails, the world stays as it was and can't be edited. Kraken reports where the
+bundle is. An older app refuses a world with a newer schema.
+
+## Add an upgrade
+
+1. Add a new numbered step under `src/services/migrations`. Never change or renumber a
+   step that has shipped.
+2. Update the schema for new worlds and the check for the new version.
+3. Don't commit, roll back or delete files in a step. The runner does that.
+4. Add a test with an old world, and one that fails halfway.
+5. Regenerate the schema reference.

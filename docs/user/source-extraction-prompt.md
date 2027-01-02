@@ -1,7 +1,6 @@
 # Source extraction prompt
 
-**Version 4.0.** Lore exchange v2; tested against KRT-121 revision
-`b2064f1fd1563b27d5ff24187b6c847b09655ee0` on 1 November 2026.
+**Version 4.0.** Lore exchange v2; tested on 1 November 2026.
 This is a reusable external-assistant prompt with limited validation evidence.
 See [Extract source material into lore](source-extraction.md) for preparation,
 named-subject scope, review, test results and limitations.

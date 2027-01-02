@@ -35,7 +35,7 @@ acceptance criterion as met or not met, with the evidence.
 
 ```text
 Implement Linear issue KRT-309. Read AGENTS.md and
-docs/developer/performance-measurement.md first. You may write code and commit
+docs/internal/performance-measurement.md first. You may write code and commit
 locally. Do not push or release. Use disposable worlds only.
 
 Stop once before measuring: propose the pass marks, the sizes and the
@@ -79,7 +79,7 @@ tell me which fixes need a second review, which another session does.
 
 ```text
 Implement Linear issue KRT-311. Read AGENTS.md and
-docs/developer/release-regression.md first. Do not push or release. Work only on
+docs/internal/release-regression.md first. Do not push or release. Work only on
 disposable copies of worlds. No Windows package is built for this milestone.
 
 1. Confirm the checkout is clean and record the commit.
@@ -100,7 +100,7 @@ start again from 1. Record the commit and each result on KRT-311.
 
 ```text
 Assist me with Linear issue KRT-312 by following
-docs/developer/milestone-v-acceptance.md. Read AGENTS.md first. Do the steps
+docs/internal/milestone-v-acceptance.md. Read AGENTS.md first. Do the steps
 marked "Agent", one step at a time, and wait after telling me what to do in the
 steps marked "You". Never change AI access permissions, never approve a review
 proposal for me, and never open or change a world other than the disposable one.
