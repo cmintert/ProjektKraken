@@ -72,7 +72,7 @@ python -m scripts.check_dependencies
 | `src/gui` | Windows, panels and dialogs |
 | `src/commands` | Changes that can be undone |
 | `src/services` | Storage, background work, import, export, analysis and AI |
-| `src/core` | Data models and rules without any interface or storage code |
+| `src/core` | Data models, rules and shared basics such as dates and themes |
 | `tests` | Unit, integration, interface and regression tests |
 | `docs` | This documentation |
 
