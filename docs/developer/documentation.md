@@ -37,7 +37,7 @@ Diátaxis recognizes four kinds of technical documentation.
 
 | Type | Reader's need | Kraken example |
 | -- | -- | -- |
-| Tutorial | Teach me | Build a changing kingdom using the Northwatch demo |
+| Tutorial | Teach me | Build a small world whose town changes after a fire |
 | How-to guide | Help me accomplish something | Record a ruler's succession with an uncertain date |
 | Reference | Tell me exactly how this works | Relation boundary modes and their effects |
 | Explanation | Help me understand | Why viewing time differs from world current time |
@@ -60,9 +60,9 @@ It must:
 * Explain how to recover from likely mistakes.
 * End with a result the reader can recognize.
 
-For Kraken, tutorials should preferably use the Northwatch demo world or another maintained example.
+For Kraken, tutorials start from an empty world that the reader creates. They must not need a sample world that is missing from the download.
 
-A suitable introductory tutorial might establish a kingdom, record a succession, change a border, and inspect the world at different dates.
+[Getting started](../user/getting-started.md) is the introductory tutorial. It builds the Saltmere example and ends with the town at two dates.
 
 Do not burden the reader with advanced data structures, alternative methods, or configuration details unrelated to the exercise.
 
@@ -229,9 +229,9 @@ Examples of concepts requiring controlled vocabulary:
 * Route point
 * World Context
 
-Use exact application wording when instructing readers to interact with the interface.
+Use exact application wording when instructing readers to interact with the interface. Never derive a name from a variable or class. `python -m scripts.check_manual_names` reports such names, as well as menu paths the application does not have.
 
-For example, do not write **Tools → AI Settings** if the current application uses **Settings → AI Search Index and Settings…**.
+For example, do not write **Tools → AI Settings** if the current application uses **Settings → Kraken → AI**.
 
 A conceptual term and its UI label may differ. Explain the relationship explicitly rather than silently using them interchangeably.
 
@@ -254,6 +254,8 @@ A procedure should:
 9. Explain important exceptions and recovery routes.
 
 Small related actions may be combined when doing so improves clarity.
+
+Keep the steps together. Put limits, exceptions and advanced behavior after the last step, under their own heading.
 
 Do not repeat the same procedure across several chapters. Link to its canonical location.
 
@@ -291,7 +293,7 @@ Examples must serve understanding rather than decoration.
 
 Use consistent, realistic worldbuilding scenarios.
 
-Prefer the Northwatch demo world for maintained introductory material. Its events, characters, places, and historical transitions should remain consistent across related tutorials.
+Use the Saltmere example for introductory material. Its events, characters and places should remain consistent across related pages.
 
 A fictional example may be used to explain a concept without depending on a particular demo version, but it must not be presented as an existing saved world state unless verified.
 
@@ -313,7 +315,9 @@ Use diagrams for conceptual relationships, such as the difference between a sour
 
 Provide meaningful alternative text. Do not rely on color alone to communicate a distinction.
 
-Avoid screenshots for simple instructions that can be expressed accurately in one sentence.
+Introductory pages need pictures. So does each main map, timeline and graph task. Avoid screenshots for simple instructions that can be expressed accurately in one sentence.
+
+Store manual pictures under `docs/user/images/`. Offline Help rejects images outside `docs/user/` and limits their width to its window.
 
 ## 7. Contextual Help preservation contract
 
@@ -447,6 +451,7 @@ Use the current repository commands, including:
 
 ```text
 python -m scripts.check_help_inspection
+python -m scripts.check_manual_names
 python -m scripts.build_help
 python docs/generate_schema_docs.py --check
 python -m sphinx -n -W --keep-going -b html docs docs/_build/html
@@ -670,6 +675,17 @@ Help-only executable probe from a separate working directory. Look for
 `help-1.json` and `help-1.5.json` in the package reports directory.
 These offscreen runs check rendering and search data at two Qt scale factors.
 Record native display, assistive technology and reader observations separately.
+
+## Checking names and menu paths
+
+`scripts/check_manual_names.py` compares the manual with the text in the application
+source. It rejects control names taken from variables, names that say nothing, such as
+"Buttons", and menu paths with a part that does not exist. It runs in preflight and CI.
+
+`docs/manual-descriptive-names.json` lists controls that are described because they
+show no usable text. New or changed descriptions must be recorded there by hand. The
+check cannot tell whether an explanation is true, or whether an existing menu item is
+listed under the wrong menu. Review both against the running application.
 
 ## Maintaining interface inspection
 

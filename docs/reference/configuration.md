@@ -16,5 +16,5 @@
 | `LMSTUDIO_API_KEY` | Supplies an optional local-server API key |
 | `PK_SEMANTIC_COMPLETION_ENABLE_EMBEDDING` | Enables embedding-backed semantic completion |
 
-Desktop AI settings are normally configured per world through
-**Settings → AI Search Index and Settings…**.
+In the desktop app, set up providers and models under **Settings → Kraken → AI**.
+Prompts, templates and index exclusions are under **Settings → This World → AI**.

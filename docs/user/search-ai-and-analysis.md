@@ -414,8 +414,8 @@ by the configured provider.
 
 (help-inspect-src-gui-dialogs-ai-settings-dialog-aisettingsdialog-create-generative-ai-page-self-openai-gen-enabled)=
 
-**Enable OpenAI generation** — Enable the OpenAI text-generation configuration. Requests
-use the configured credentials and model.
+**Enable OpenAI generation** — Not available in this release. Only LM Studio can generate text,
+so Kraken does not use the OpenAI settings below.
 
 (help-inspect-src-gui-dialogs-ai-settings-dialog-aisettingsdialog-create-generative-ai-page-self-openai-api-key-input)=
 
@@ -429,8 +429,8 @@ by the configured provider.
 
 (help-inspect-src-gui-dialogs-ai-settings-dialog-aisettingsdialog-create-generative-ai-page-self-google-gen-enabled)=
 
-**Enable Google generation** — Enable the Google text-generation configuration. Requests
-use the configured project, location, credentials and model.
+**Enable Google generation** — Not available in this release. Only LM Studio can generate text,
+so Kraken does not use the Google settings below.
 
 (help-inspect-src-gui-dialogs-ai-settings-dialog-aisettingsdialog-create-generative-ai-page-self-google-project-input)=
 
@@ -453,8 +453,8 @@ request.
 
 (help-inspect-src-gui-dialogs-ai-settings-dialog-aisettingsdialog-create-generative-ai-page-self-anthropic-gen-enabled)=
 
-**Enable Anthropic generation** — Enable the Anthropic text-generation configuration.
-Requests use the configured credentials and model.
+**Enable Anthropic generation** — Not available in this release. Only LM Studio can generate text,
+so Kraken does not use the Anthropic settings below.
 
 (help-inspect-src-gui-dialogs-ai-settings-dialog-aisettingsdialog-create-generative-ai-page-self-anthropic-api-key-input)=
 
@@ -640,8 +640,7 @@ separate authored change.
 
 (help-inspect-src-gui-dialogs-analysis-run-dialog-analysisrundialog-build-ui-self-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**Start / Cancel** — **Start** runs the analysis with these settings. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-analysis-run-dialog-analysisrundialog-date-spin-spin)=
 
@@ -684,13 +683,12 @@ replacement before accepting it.
 
 (help-inspect-src-gui-dialogs-graph-filter-dialog-graphfilterdialog-init-self-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies the filter to the graph. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-ai-search-panel-aisearchpanelwidget-init-self-search-input)=
 
-**Search input** — Find matching items in world search. Searching changes the displayed
-matches without editing their content.
+**Enter search query…** — Type what you want to find in your world. Searching does not
+change anything.
 
 (help-inspect-src-gui-widgets-ai-search-panel-aisearchpanelwidget-init-self-btn-search)=
 
@@ -699,8 +697,7 @@ matches without editing their content.
 
 (help-inspect-src-gui-widgets-ai-search-panel-aisearchpanelwidget-init-self-filter-combo)=
 
-**Filter combo** — Choose which items are shown in world search. Filtering leaves the
-saved world entries and connections unchanged.
+**Filter** — Choose which kinds of entries appear in the results.
 
 (help-inspect-src-gui-widgets-ai-search-panel-aisearchpanelwidget-init-self-top-k-spin)=
 
@@ -808,8 +805,7 @@ source. Select a lifespan row with a death source to enable the button.
 
 (help-inspect-src-gui-widgets-graph-view-graph-filter-bar-graphfilterbar-setup-ui-self-search-input)=
 
-**Search input** — Find matching items in Graph. Searching changes the displayed matches
-without editing their content.
+**Search nodes…** — Type a name to find it in the graph.
 
 (help-inspect-src-gui-widgets-graph-view-graph-filter-bar-graphfilterbar-setup-ui-self-adv-filter-btn)=
 
@@ -818,11 +814,11 @@ entries and connections unchanged.
 
 (help-inspect-src-gui-widgets-graph-view-graph-filter-bar-graphfilterbar-setup-ui-self-tag-combo)=
 
-**Tag combo** — Show only graph nodes with the selected tag. Tags are not changed.
+**Tag Filter** — Show only entries with the selected tag.
 
 (help-inspect-src-gui-widgets-graph-view-graph-filter-bar-graphfilterbar-setup-ui-self-rel-type-combo)=
 
-**Rel type combo** — Show only graph edges with the selected relation type.
+**Relation type filter** — Show only connections of the selected type.
 
 (help-inspect-src-gui-widgets-graph-view-graph-filter-bar-graphfilterbar-setup-ui-self-lexicon-btn)=
 
@@ -835,8 +831,8 @@ This World → Graph**. Choose Apply to update the graph.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-template-combo)=
 
-**Template combo** — Choose a reusable task. It is copied only when you select Use
-Template and does not change the configured Persona.
+**Task Template** — Choose a reusable task. It reaches your prompt only when you choose
+**Use Template**.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-use-template-btn)=
 
@@ -844,16 +840,17 @@ Template and does not change the configured Persona.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-provider-combo)=
 
-**Provider combo** — LM Studio is supported. Cloud providers are planned but disabled.
+**Provider** — The service that writes the text. Only LM Studio works in this release.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-max-tokens-spin)=
 
-**Max tokens spin** — Set the token limit for the corresponding AI operation. This is a
-generation/retrieval limit, not a character count.
+**Max Tokens** — The longest answer the model may give, counted in tokens. A token is
+roughly a short word or part of a word.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-temperature-spin)=
 
-**Temperature spin** — Temperature (0-200%, where 100% = 1.0).
+**Temp** — How freely the model varies its wording, from 0 to 200 percent. 100 percent is a
+temperature of 1.0.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-rag-cb)=
 
@@ -862,7 +859,7 @@ task. This is separate from deterministic World Context.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-rag-limit-input)=
 
-**Rag limit input** — Set the number of context items to retrieve (1–20).
+**Number of context items** — How many passages from your world to include, from 1 to 20.
 Press Enter or leave the field to save the value.
 
 (help-inspect-src-gui-widgets-llm-generation-widget-llmgenerationwidget-init-self-spatial-cb)=
@@ -1002,8 +999,7 @@ connections or **This World → AI** for world prompts and indexing exclusions.
 
 (help-inspect-src-gui-dialogs-lexicon-editor-dialog-lexiconeditordialog-setup-ui-button-box)=
 
-**Button box** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** saves the graph styles. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-lexicon-editor-dialog-lexiconeditordialog-add-node-row-color-btn)=
 

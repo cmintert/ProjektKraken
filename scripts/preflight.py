@@ -104,6 +104,7 @@ def make_steps(mode: str, base_ref: str) -> list[tuple[str, list[str]]]:
         ),
         ("Generated schema", [py, "docs/generate_schema_docs.py", "--check"]),
         ("Inspection Help review", [py, "-m", "scripts.check_help_inspection"]),
+        ("Manual names and menu paths", [py, "-m", "scripts.check_manual_names"]),
         ("Offline Help bundle", [py, "-m", "scripts.build_help"]),
         (
             "Strict documentation",

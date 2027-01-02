@@ -449,8 +449,7 @@ to the world.
 
 (help-inspect-src-gui-dialogs-import-preview-dialog-importpreviewdialog-init-ui-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**Import / Cancel** — **Import** imports the records as previewed. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-paste-json-import-dialog-pastejsonimportdialog-init-ui-self-json-edit)=
 
@@ -459,8 +458,7 @@ changes are applied.
 
 (help-inspect-src-gui-dialogs-paste-json-import-dialog-pastejsonimportdialog-init-ui-self-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**Import / Cancel** — **Import** continues with the JSON you pasted. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-transfer-csv-dialog-transfercsvdialog-init-self-kind)=
 
@@ -479,8 +477,7 @@ edit the imported file.
 
 (help-inspect-src-gui-dialogs-transfer-csv-dialog-transfercsvdialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** uses this column mapping. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-transfer-csv-dialog-transfercsvdialog-populate-choices)=
 

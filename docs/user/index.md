@@ -5,8 +5,8 @@
 This manual describes the capabilities available in the current ProjektKraken
 desktop application. It is organized around tasks.
 
-Start with [installation and world setup](getting-started.md), then follow
-[Explore a changing kingdom](northwatch-tutorial.md) with the Northwatch sample.
+New to Kraken? [Getting started](getting-started.md) takes you from an empty world
+to a town that changes over time, in about 15 minutes.
 For a specific job, choose a task chapter below or press F1 from your work.
 The [time model](temporal-model.md), [representations](representations.md),
 [World Context](world-context-model.md) and [portability](portability-and-recovery.md)
@@ -106,7 +106,6 @@ for the current task, or search the manual, if a target has no explanation.
 :maxdepth: 1
 
 getting-started
-northwatch-tutorial
 workspace
 events-entities-relations
 wiki-editor-markdown
@@ -126,6 +125,7 @@ temporal-model
 representations
 world-context-model
 portability-and-recovery
+northwatch-tutorial
 ```
 
 ProjektKraken saves world content as you work. Undo and redo remain available

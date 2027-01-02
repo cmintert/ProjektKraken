@@ -916,8 +916,7 @@ independent of the feature's saved map coordinate.
 
 (help-inspect-src-gui-dialogs-icon-metadata-dialog-iconmetadatadialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**Save / Cancel** — **Save** stores the icon details. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-icon-picker-dialog-iconpickerdialog-setup-ui-self-search)=
 
@@ -984,8 +983,7 @@ resize its saved geometry.
 
 (help-inspect-src-gui-dialogs-layer-properties-dialog-layerpropertiesdialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies these properties. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-map-edit-transition-dialog-mapedittransitiondialog-init-self-apply-button)=
 
@@ -1025,17 +1023,15 @@ from adding a dated journey location.
 
 (help-inspect-src-gui-dialogs-map-object-picker-dialog-mapobjectpickerdialog-init-self-cancel-buttons)=
 
-**Cancel buttons** — Cancel this MapObjectPicker operation without accepting its pending
-changes. This is separate from applying or saving them.
+**Cancel** — Close the picker without linking an entry.
 
 (help-inspect-src-gui-dialogs-raster-notes-dialog-rasternotesdialog-init-self-text-edit)=
 
-**Text edit** — Add notes about this raster layer….
+**Layer notes** — Write notes about this raster layer.
 
 (help-inspect-src-gui-dialogs-raster-notes-dialog-rasternotesdialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** keeps the notes. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-raster-orphan-warning-dialog-rasterorphanwarningdialog-init-ref-list)=
 
@@ -1093,8 +1089,7 @@ unchanged. Inspecting a button never accepts or rejects the dialog.
 
 (help-inspect-src-gui-dialogs-temporal-validity-dialog-temporalvaliditydialog-init-self-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies the visibility dates. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-temporal-validity-dialog-temporalvaliditydialog-optional-date-enabled)=
 
@@ -1140,8 +1135,7 @@ the menu does not apply a change.
 
 (help-inspect-src-gui-widgets-map-feature-actions-featureactionpresenter-show-canvas-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Feature menu** — Right-click a feature on the map to see what you can do with it.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-header-self-temporal-count-button)=
 
@@ -1205,24 +1199,21 @@ layer's configured display scale.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-paint-value-selector-self-paint-value-spin)=
 
-**Paint value spin** — Raw raster value to paint (0–65535) — drag to scrub, double-
-click to type.
+**Value** — The value to paint, from 0 to 65535. Drag to change it, or double-click to type.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-entity-picker-self-entity-picker-combo)=
 
-**Entity picker combo** — Shows the mapped class for the current paint value. Select a
-class here to jump to its value, or type a value above to auto-highlight the matching
-class.
+**Paint as** — The class that belongs to the current paint value. Choose a class to jump
+to its value.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-falloff-curve-combo-self-falloff-curve-combo)=
 
-**Falloff curve combo** — Cosine: smooth S-curve (default) | Linear: uniform ramp |
-Gaussian: tight centre, rapid falloff.
+**Curve** — How the brush fades towards its edge. **Cosine** is smooth and the default,
+**Linear** fades evenly, and **Gaussian** has a tight centre that fades quickly.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-gradient-sub-combo-self-gradient-sub-combo)=
 
-**Gradient sub combo** — Select gradient style (only applies when Gradient tool is
-active).
+**Gradient style** — Choose the gradient style. It applies only to the Gradient tool.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-edit-action-row-self-btn-edit-toggle)=
 
@@ -1252,7 +1243,7 @@ target.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-layer-settings-self-blend-combo)=
 
-**Blend combo** — How this layer blends with layers below it.
+**Blend mode** — How this layer mixes with the layers below it.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-layer-settings-self-btn-notes)=
 
@@ -1260,7 +1251,7 @@ target.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-layer-settings-self-preset-combo)=
 
-**Preset combo** — Apply a saved brush preset to the current layer.
+**Preset** — Apply a saved brush preset to the current layer.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-build-layer-settings-self-btn-query)=
 
@@ -1287,8 +1278,8 @@ or adjacent slider.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-show-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Layers menu** — Right-click a row in Layers to rename, lock, hide or delete it, open its
+properties, or add a group or raster layer.
 
 (help-inspect-src-gui-widgets-map-map-layer-panel-maplayerpanel-show-context-menu-action-jump)=
 
@@ -1369,8 +1360,7 @@ total width.
 
 (help-inspect-src-gui-widgets-map-map-scale-dialog-mapscaledialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** saves the map width. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-map-marker-size-dialog-markersizedialog-init-self-mode-selector)=
 
@@ -1388,8 +1378,7 @@ behavior.
 
 (help-inspect-src-gui-widgets-map-marker-size-dialog-markersizedialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies the size behavior. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-map-raster-layer-dialog-rasterlayerdialog-init-self-name-edit)=
 
@@ -1420,8 +1409,7 @@ source image file is retained.
 
 (help-inspect-src-gui-widgets-map-raster-layer-dialog-rasterlayerdialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** creates the raster layer. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-map-raster-layer-dialog-rasterlayerdialog-build-value-range-group-self-display-min-edit)=
 
@@ -1477,11 +1465,11 @@ linked entry.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-build-gradient-ui-self-stretch-min-spin)=
 
-**Stretch min spin** — Minimum value mapped to the start colour — drag to scrub.
+**Stretch range, lower value** — The value shown in the start colour. Drag to change it.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-build-gradient-ui-self-stretch-max-spin)=
 
-**Stretch max spin** — Maximum value mapped to the end colour — drag to scrub.
+**Stretch range, upper value** — The value shown in the end colour. Drag to change it.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-build-gradient-ui-btn-auto-stretch)=
 
@@ -1525,11 +1513,12 @@ Event.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-build-linked-item-controls-self-linked-name-edit)=
 
-**Linked name edit** — Link this colour map to a world entity or event by name.
+**Linked Entity / Event (optional)** — Type a name to link this colour map to an entry.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-add-stop-row-pos-spin)=
 
-**Pos spin** — Stop position along the gradient (0 = start, 100 = end) — drag to scrub.
+**Colour stop position** — Where this colour sits in the gradient, from 0 (start) to 100
+(end). Drag to change it.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-add-stop-row-color-btn)=
 
@@ -1542,7 +1531,8 @@ are calculated between stops.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-add-entry-row-spin)=
 
-**Spin** — Raster pixel value for this class — drag to scrub, double-click to type.
+**Class value** — The raster value that stands for this class. Drag to change it, or
+double-click to type.
 
 (help-inspect-src-gui-widgets-map-raster-palette-editor-rasterpaletteeditor-add-entry-row-btn)=
 
@@ -1785,8 +1775,7 @@ session-only view does not change their existence dates or bypass manual hiding.
 
 (help-inspect-src-gui-widgets-map-widget-mapwidget-show-map-overflow-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Map settings menu** — Set the scale, arrange detail maps or delete the map.
 
 (help-inspect-src-gui-widgets-map-widget-mapwidget-show-map-overflow-menu-master-action)=
 
@@ -1819,8 +1808,7 @@ a layer is a separate operation.
 
 (help-inspect-src-gui-dialogs-icon-picker-dialog-projecticoncard-show-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Icon menu** — Right-click one of this world's icons to edit or delete it.
 
 (help-inspect-src-gui-dialogs-icon-picker-dialog-projecticoncard-show-context-menu-edit)=
 
@@ -1832,13 +1820,11 @@ apply any of its actions.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-feature-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Map feature menu** — Right-click a feature on the map to see what you can do with it.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-trajectory-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Journey menu** — Right-click a journey on the map to edit it.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-trajectory-context-menu-edit-action)=
 
@@ -1847,8 +1833,8 @@ saves the complete track; Cancel discards the working copy.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-map-background-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Map background menu** — Right-click an empty spot to add a marker or start drawing a path
+or region there.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-map-background-context-menu-add-action)=
 
@@ -1872,8 +1858,7 @@ allowed range shown beside the field.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-border-strength-dialog-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies the border width. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-feature-style-dialog-stroke-btn)=
 
@@ -1892,8 +1877,7 @@ remove a world relation.
 
 (help-inspect-src-gui-widgets-map-interaction-handler-interactionhandler-show-feature-style-dialog-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies the style. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-map-raster-stats-panel-rasterstatspanel-init-close-btn)=
 

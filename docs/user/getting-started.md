@@ -1,14 +1,120 @@
 # Getting Started
 
-## What this does
+In about 15 minutes you build a tiny world with one town, one harbour master and
+one very bad night. You start with an empty world and need no sample files. If
+Kraken isn't installed yet, begin with [Install and launch](#install-and-launch).
 
-Each ProjektKraken world is a portable folder containing its lore database,
-manifest, and assets. You can move or back up the whole folder without
-separating its content.
+![The Kraken window with the project list on the left, the entry editor in the middle and the timeline below](images/quickstart/ws.png)
 
-Install Kraken, open a world, then use the [Northwatch tutorial](northwatch-tutorial.md)
-to see how its history changes. For the storage model and the limits of a
-database-only backup, see [portability and recovery](portability-and-recovery.md).
+**Project** lists everything in your world. The editor shows the entry you are
+working on. The **Timeline** sets the date you are looking at.
+
+## 1. Create your world
+
+1. Open **File → Manage Databases…** and choose **Create New**.
+2. Name it `Saltmere`. The description can stay empty.
+3. Select Saltmere and choose **Select & Restart**.
+
+Kraken closes and opens again in your new world. The window title now ends in
+"Saltmere".
+
+![The buttons at the bottom of the window, including Create New and Select & Restart](images/quickstart/manager.png)
+
+## 2. Add a place and a person
+
+People, places, factions and objects are all *entities*.
+
+1. Choose **New… → Create Entity**. Name it `Greywick`, set the type to
+   **Location** and choose **Create**.
+2. Click into the description. If you can't see it, scroll down or enlarge the
+   window. Write: "A busy harbour town of timber houses. Four thousand people live
+   here."
+3. Choose **Save Changes**.
+4. Create a second entity, `Ada Venn`, with the type **Character**. Write: "Harbour
+   master of Greywick. She keeps the lighthouse lit and the smugglers nervous."
+5. Choose **Save Changes**.
+
+Both names now appear under **Project**.
+
+## 3. Link them
+
+First, link them in the text:
+
+1. In Ada's description, double-click the word "Greywick" and choose
+   **Link to entry**.
+2. Click Greywick in the list, choose **Link**, then **Save Changes**.
+
+![Choosing Greywick as the entry to link to](images/quickstart/link.png)
+
+Then record how they are related:
+
+1. On Ada's **Connections** tab, choose **Connect…**.
+2. Type `Greywick`, pick it and choose **Connect**.
+3. Choose **Edit**, replace the meaning with `harbour master of` and choose **Apply**.
+
+The **Graph** tab draws your relationships.
+
+![The graph with a line from Ada Venn to Greywick](images/quickstart/graph.png)
+
+## 4. Put the town on a map
+
+Any PNG or JPG works, even a photo of a sketch.
+
+1. Choose **New… → Create Map**, pick your image and give it a name.
+2. Open the **Map** tab and choose **Fit to View**. New maps start out tiny.
+3. Choose **Add Marker**, click a spot, then choose **Confirm**.
+4. Double-click Greywick in the list.
+
+![A marker placed on a map of a coast](images/quickstart/place.png)
+
+## 5. Add an event
+
+An *event* is something that happens on a date.
+
+1. Choose **New… → Create Event** and name it `Ada takes office`.
+2. Click it in the Project list to open it.
+3. Set the date to `3 May 8`. That's the 3rd of May in year 8.
+4. Add a line about what happened, then choose **Save Changes**.
+
+![The event editor with the date 3 May 8](images/quickstart/event.png)
+
+## 6. Let an event change the town
+
+Imagine half of Greywick burns down. You don't overwrite the old town. You tell
+Kraken what is true from then on.
+
+1. Above the timeline, choose **Go to date → Enter a date…**. Replace the date with
+   `14 March 12` and choose **OK**.
+2. Click Greywick and open its **Overview** tab.
+3. Choose **Start a new description at this time**. Keep **Create a new event…**,
+   choose **OK** and name it `The Great Fire`.
+4. Replace the text with: "Half the harbour is ash. Nine hundred people are left,
+   living in tents." Choose **Save Changes**.
+
+**Source** below the text should now start with "The Great Fire". Kraken created the
+event for you, and the old description stays as it was.
+
+![Naming the fire while starting the new description](images/quickstart/dlg.png)
+
+## 7. Travel through time
+
+Keep Greywick open. Use **Go to date** again and enter `1 January 10`, then
+`14 March 12`. The town changes with the date.
+
+Year 10:
+
+![Greywick in year 10, described as a busy harbour town](images/quickstart/d10.png)
+
+Year 12:
+
+![Greywick in year 12, described after the fire](images/quickstart/d12.png)
+
+## Now build your own
+
+Write entries, link them, date your events and let them change things. Next, try
+[borders that move](maps.md#dated-path-and-region-geometry) or
+[your own calendar](timeline-and-calendars.md). This is a beta, so
+[keep backups](import-export-and-backups.md#back-up-and-restore).
 
 ## Install and launch
 
@@ -46,7 +152,11 @@ follow the [developer setup](https://github.com/cmintert/ProjektKraken/blob/main
 
 (help-world-manage)=
 
-## Create or open a world
+## Manage worlds
+
+Each world is one folder with its database, manifest and images. Copy the whole
+folder to move or back up a world. [Portability and recovery](portability-and-recovery.md)
+explains what a database-only backup leaves out.
 
 1. Open **File → Manage Databases…**.
 2. Choose **Create New** and enter the new world's details, or choose
@@ -69,14 +179,6 @@ worlds/
     ├── My World.kraken
     └── assets/
 ```
-
-## First workflow
-
-Follow [Explore a changing kingdom](northwatch-tutorial.md) to compare two
-dates in a prepared world. To start writing your own world instead, follow
-{ref}`Create an event or entity <help-authoring-create>`, then
-{ref}`Add details <help-authoring-details>`. The creation and editing procedures
-remain in that chapter so their save and recovery instructions have one home.
 
 ## Tips and gotchas
 

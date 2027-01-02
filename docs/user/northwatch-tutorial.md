@@ -1,5 +1,11 @@
 # Explore a changing kingdom
 
+```{note}
+This tutorial needs the Northwatch sample world, which is not part of the download.
+If you are new to Kraken, follow [Getting started](getting-started.md) instead. It
+needs no sample.
+```
+
 In this tutorial, you will watch a border, an army and a ruler change together,
 then distinguish a dated succession from a report whose exact day is unknown.
 You do not need to edit the sample to complete it.

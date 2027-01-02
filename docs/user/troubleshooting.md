@@ -44,7 +44,7 @@ the packaged app has no console.
 
 ## A saved layout prevents startup
 
-If the application opens, choose **Layouts → Reset Layout**. This restores the
+If the application opens, choose **Workspaces → Reset workspace layout**. This restores the
 default panel arrangement without deleting world folders.
 
 If it does not open, this menu is unavailable. Report the startup failure with
@@ -72,7 +72,7 @@ resume only after the underlying save problem is resolved.
 ## A panel seems to be missing
 
 Choose the panel under **View → Panels**. Kraken reopens its current zone and
-activates the panel wherever you moved it. Use **Layouts → Reset Layout** when
+activates the panel wherever you moved it. Use **Workspaces → Reset workspace layout** when
 necessary.
 
 ## Changes are not where expected

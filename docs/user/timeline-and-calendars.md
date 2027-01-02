@@ -88,7 +88,7 @@ worlds, or receiving changed saved timing cancels the current preview.
   Follow Event connections appear. On narrow timelines, open **More actions**
   and the **Dependencies** submenu. The current mode appears in its label.
   Choices take effect immediately and are remembered on this computer; the
-  same choices are available in **Settings → Timeline**.
+  same choices are available in **Settings → Kraken → Timeline**.
 - Open **Go to date** above the timeline and choose **Go to selected event**
   to move the playhead to the selected event's saved date and center the view.
   This option is disabled when the selected object is not an available event.
@@ -379,8 +379,7 @@ Previewing does not change an Event date.
 
 (help-inspect-src-gui-dialogs-calendar-config-dialog-calendarconfigdialog-setup-ui-self-button-box)=
 
-**Button box** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**Save / Cancel** — **Save** stores the calendar. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-grouping-config-dialog-groupingconfigdialog-setup-ui-self-list-widget)=
 
@@ -407,8 +406,8 @@ remain unchanged.
 
 (help-inspect-src-gui-dialogs-grouping-config-dialog-groupingconfigdialog-setup-ui-self-button-box)=
 
-**Button box** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Apply / Cancel** — **OK** applies the grouping and closes the dialog. **Apply** keeps
+it open. **Cancel** closes the dialog and drops changes you have not applied.
 
 (help-inspect-src-gui-dialogs-temporal-evidence-dialog-temporalevidencedialog-init-self-claims)=
 
@@ -508,7 +507,7 @@ field.
 
 (help-inspect-src-gui-widgets-compact-date-widget-compactdatewidget-setup-ui-self-txt-date)=
 
-**Txt date** — Enter date text (e.g. '15 Jan 3019').
+**Date** — Type a date, for example `15 Jan 3019`.
 
 (help-inspect-src-gui-widgets-compact-date-widget-calendarpopup-setup-ui-self-spin-year)=
 
@@ -535,13 +534,13 @@ chosen date.
 
 (help-inspect-src-gui-widgets-event-editor-eventeditorwidget-build-temporal-description-fields-self-chronology-button)=
 
-**Chronology button** — Record Before, After or Same transition as another Event.
-Chronology constrains ordering without inventing missing date precision.
+**Chronology…** — Record that this Event comes before, after or together with another one,
+even when you don't know the exact dates.
 
 (help-inspect-src-gui-widgets-event-editor-eventeditorwidget-build-temporal-description-fields-self-temporal-evidence-button)=
 
-**Temporal evidence button** — Record separate source-date claims and choose which
-source supplies the Event date. Conflicting claims remain separate.
+**Date evidence…** — Record what different sources say about the date, and choose which one
+the Event uses.
 
 (help-inspect-src-gui-widgets-event-editor-eventeditorwidget-build-temporal-description-fields-self-btn-show-world-at-event)=
 
@@ -611,8 +610,7 @@ Navigation changes Viewing time without changing World current time.
 
 (help-inspect-src-gui-widgets-timeline-init-timelinewidget-init-self-date-navigation-menu)=
 
-**Date navigation menu** — Open the Date navigation menu menu to choose a related
-operation. Opening the menu does not apply any of its actions.
+**Go to date menu** — Go to the selected event, or enter a date.
 
 (help-inspect-src-gui-widgets-timeline-init-timelinewidget-init-self-selected-event-date-action)=
 
@@ -647,7 +645,7 @@ direct connections to the selected Event. **Show dependency trail** (**Trail**)
 shows its whole connected network, including branches and merges. **Off** hides
 connections. Selected is the default for new installations; Selected and Trail
 show none without a selected Event. The choice is saved on this computer and
-synchronized with **Settings → Timeline**. Changing modes preserves Event dates,
+synchronized with **Settings → Kraken → Timeline**. Changing modes preserves Event dates,
 placement, selection, Viewing time and undo history.
 
 | Choice | Connections shown |
@@ -666,7 +664,7 @@ To follow a trail, select an Event, open **Dependencies: Selected**, then choose
 **Show dependency trail**. Select another Event to follow its network. To return
 to direct connections, choose **Selected**. In a narrow panel, use the same
 submenu under **More actions**. The choice is saved immediately on this computer
-and stays synchronized with **Settings → Timeline**. Existing installations
+and stays synchronized with **Settings → Kraken → Timeline**. Existing installations
 retain their previous display choice: enabled becomes All and disabled becomes
 Off.
 
@@ -736,8 +734,7 @@ Event and another Event. Accept the dialog to save it.
 
 (help-inspect-src-gui-dialogs-event-chronology-dialog-eventchronologydialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** keeps the order you entered. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-event-chronology-dialog-eventchronologydialog-add-row-order)=
 
@@ -766,13 +763,12 @@ to save the revised constraints.
 
 (help-inspect-src-gui-dialogs-go-to-date-dialog-gotodatedialog-init-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** moves the playhead to the date. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-widgets-timeline-group-band-manager-groupbandmanager-on-context-menu-requested-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Group menu** — Right-click a Timeline group to change its colour or remove it from the
+grouping.
 
 (help-inspect-src-gui-widgets-timeline-group-band-manager-groupbandmanager-on-context-menu-requested-rename-action)=
 

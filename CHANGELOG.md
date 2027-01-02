@@ -1,8 +1,8 @@
 ---
 **Project:** ProjektKraken  
 **Document:** Project Changelog  
-**Last Updated:** 2027-01-01
-**Commit:** 05f1ecf6
+**Last Updated:** 2027-01-02
+**Commit:** a0785ee0
 ---
 
 # Changelog
@@ -13,6 +13,14 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- *(2027-01-02)* **Getting started**: The first manual page now builds a small world
+  from nothing, with pictures. It no longer needs the Northwatch sample, which is
+  not part of the download. Pictures in offline Help fit the Help window.
+
+- *(2027-01-02)* **Manual names and paths**: 77 control explanations use the text on
+  screen instead of variable names. Corrected outdated Settings and layout menu
+  paths, and stated that cloud text generation is not available.
+
 - *(2027-01-01)* **Release**: Bumped project and application metadata to
   version 0.30.1.
 
@@ -21,6 +29,10 @@ All notable changes to this project will be documented in this file.
   after each release.
 
 ### Maintenance
+
+- *(2027-01-02)* **Manual check**: Pushes and CI reject control names and menu paths
+  that the application does not show. The writing rules ask for steps first, names
+  from the screen and introductory pages without a sample world.
 
 - *(2027-01-01)* **Documentation website**: The manual now publishes to GitHub
   Pages from the tagged commit once its beta release succeeds. A manual dispatch

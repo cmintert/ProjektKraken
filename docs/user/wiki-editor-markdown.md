@@ -37,7 +37,7 @@ enable folding, or **Always open** for a fixed block. Click the arrow or use
 Reopening and interactive publication use the saved default. Static exports
 show the full text. Use Source for nested callouts.
 
-Under **Settings → Writing → Markdown**, choose the application defaults
+Under **Settings → Kraken → Writing**, choose the application defaults
 for new callouts, how highlighted text looks and whether to subdue completed
 tasks. These preferences leave existing Markdown intact.
 
@@ -379,8 +379,8 @@ One Undo restores the formatting.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-contextmenuevent-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Description menu** — Right-click in the text to link to an entry, open a link or use the
+usual editing commands.
 
 (help-inspect-src-gui-widgets-wiki-text-edit-wikitexteditview-contextmenuevent-ignore-action)=
 

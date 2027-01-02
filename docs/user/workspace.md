@@ -556,8 +556,7 @@ These explanations describe the software operation. Inspecting a control does no
 
 (help-inspect-src-gui-dialogs-filter-dialog-filterdialog-init-self-buttons)=
 
-**Buttons** — Review the dialog’s choices, then use its acceptance or cancellation
-action. Inspecting a button never accepts or rejects the dialog.
+**OK / Cancel** — **OK** applies the filter. **Cancel** closes the dialog and changes nothing.
 
 (help-inspect-src-gui-dialogs-keyboard-shortcuts-dialog-keyboardshortcutsdialog-init-close-btn)=
 
@@ -677,8 +676,7 @@ while retaining its live editing state.
 
 (help-inspect-src-gui-widgets-overflow-toolbar-overflowtoolbar-init-self-overflow-menu)=
 
-**Overflow menu** — Open the Overflow menu menu to choose a related operation. Opening
-the menu does not apply any of its actions.
+**More actions menu** — Use the toolbar actions that don't fit at this width.
 
 (help-inspect-src-gui-widgets-overflow-toolbar-overflowtoolbar-add-button-action)=
 
@@ -687,18 +685,15 @@ Inspection retains that control's own task explanation.
 
 (help-inspect-src-gui-widgets-splitter-tab-inspector-draggabletabwidget-init-self-overflow-button)=
 
-**Overflow button** — Open the Overflow button menu to choose a related operation.
-Opening the menu does not apply any of its actions.
+**More actions** — Open the inspector's sections and layout actions.
 
 (help-inspect-src-gui-widgets-splitter-tab-inspector-draggabletabwidget-init-self-overflow-menu)=
 
-**Overflow menu** — Open the Overflow menu menu to choose a related operation. Opening
-the menu does not apply any of its actions.
+**More actions menu** — Use the inspector's section and layout actions.
 
 (help-inspect-src-gui-widgets-splitter-tab-inspector-draggabletabwidget-show-layout-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Inspector layout menu** — Split the active section below, or reset the inspector layout.
 
 (help-inspect-src-gui-widgets-splitter-tab-inspector-draggabletabwidget-show-layout-menu-split)=
 
@@ -733,7 +728,7 @@ at the top with **Active item · Hidden by filters**.
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-init-self-filter-combo)=
 
-**Filter combo** — Choose which entry category appears in the results. An active
+**Category filter** — Choose which entry category appears in the results. An active
 entry excluded by this filter stays at the top with **Active item · Hidden by filters**.
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-init-self-btn-filter)=
@@ -747,7 +742,7 @@ button to remove its text, and choose **All Items** to remove the category filte
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-init-self-sort-combo)=
 
-**Sort combo** — Choose whether Explorer results are ordered by name, creation time,
+**Sort order** — Choose whether Explorer results are ordered by name, creation time,
 lore date or type. An active entry hidden by filters stays first. Sorting does not
 alter event dates.
 
@@ -774,8 +769,7 @@ authored colors or Timeline date meaning.
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-show-context-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Entry menu** — Right-click an entry to export it to Obsidian or delete it.
 
 (help-inspect-src-gui-widgets-unified-list-unifiedlistwidget-show-context-menu-export-action)=
 
@@ -785,8 +779,7 @@ entries.
 
 (help-inspect-src-gui-workspace-pane-container-panecontainer-show-tab-menu-menu)=
 
-**Menu** — Open the Menu menu to choose a related operation. Opening the menu does not
-apply any of its actions.
+**Panel tab menu** — Right-click a panel's tab to move it to another zone.
 
 (help-inspect-src-gui-workspace-pane-container-panecontainer-show-tab-menu-action)=
 
